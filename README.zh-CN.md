@@ -4,7 +4,7 @@
 
 **一个本地 MCP Server：给 Agent 一个独立于主桌面的私有 Windows 桌面（用户屏幕上看不见、不抢用户鼠标键盘），并内置一个在这个桌面里干活的 Harness。**
 
-> 状态：**v26.0 Alpha 8**（桌面后端 + Rust 原生 UIA + 支持跨会话 `vd_attach` 的 stdio MCP Server + 内置任务 Harness + 重做后的 Electron 监视台：窄侧栏、全幅主舞台、底部停靠区、按需拉出的操作抽屉与 `Ctrl K` 命令面板 + 自检 CLI）。许可：**AGPLNC-3.0**。
+> 状态：**v26.0 Alpha 9**（桌面后端 + Rust 原生 UIA + 支持 stdio **与 Streamable HTTP**、支持跨会话 `vd_attach` 的 MCP Server + 内置任务 Harness + 已打包分发的 Electron 监视台 + 自检 CLI）。许可：**AGPLNC-3.0**。
 
 ## Alpha 1 有什么
 
@@ -12,11 +12,11 @@
 |---|---|
 | `vdmcp-core` | Windows 桌面后端：建私有桌面对象（`CreateDesktopW`）、在它上面启动程序（`lpDesktop = WinSta0\<name>`）、枚举窗口、离屏截图（`PrintWindow(PW_RENDERFULLCONTENT)`）、向窗口投递输入（`PostMessageW`）、结束进程。非 Windows 目标返回 `Unsupported`。 |
 | `vdmcp-uia` | UI Automation 层：Rust 原生 `IUIAutomation` 扫描（客户区裁剪）、移植自 PrimaPoint 的文本匹配（100 / 82+n / 68+n，最高分 ≥ 82 且领先 ≥ 6 才命中）、稳定性探针、语义动作（Invoke → Toggle → SelectionItem → LegacyIAccessible → PostMessage 点击回退）、ValuePattern 读写、窗口签名。不使用 `FromPoint` / `WindowFromPoint`。 |
-| `vdmcp-mcp` → 二进制 `vdmcp-mcp` | stdio MCP Server（换行分隔的 JSON-RPC 2.0），共 13 个工具：`vd_status`、`vd_open`、`vd_list`、`vd_attach`、`vd_windows`、`vd_launch`、`vd_screenshot`（PNG 图像块）、`vd_scan`、`vd_find`、`vd_act`、`vd_input`、`vd_close`、`vd_close_desktop`。`vd_attach` 可加入同一窗口站里由其他会话创建的 `vdmcp-<pid>-<n>` 桌面（附着桌面不归本会话所有，`vd_close_desktop` 只解除附着）。`vd_windows` / `vd_status` 只列出可见且非空的窗口。只接受属于受管（自建或附着）桌面的窗口句柄；进程声明 PMv2 DPI 感知。 |
+| `vdmcp-mcp` → 二进制 `vdmcp-mcp` | MCP Server，支持 stdio（换行分隔的 JSON-RPC 2.0）或加 `--http` 后的 Streamable HTTP（默认 `127.0.0.1:7331/mcp`、`Mcp-Session-Id`、仅本机 `Origin`、可选 Bearer token），共 13 个工具：`vd_status`、`vd_open`、`vd_list`、`vd_attach`、`vd_windows`、`vd_launch`、`vd_screenshot`（PNG 图像块）、`vd_scan`、`vd_find`、`vd_act`、`vd_input`、`vd_close`、`vd_close_desktop`。`vd_attach` 可加入同一窗口站里由其他会话创建的 `vdmcp-<pid>-<n>` 桌面（附着桌面不归本会话所有，`vd_close_desktop` 只解除附着）。`vd_windows` / `vd_status` 只列出可见且非空的窗口。只接受属于受管（自建或附着）桌面的窗口句柄；进程声明 PMv2 DPI 感知。 |
 | `vdmcp-harness` → 二进制 `vdmcp-harness` | 内置任务 Harness：自己是一个 MCP Server（`vd_task_start`、`vd_task_run`、`vd_task_step`、`vd_task_status`、`vd_task_screenshot`、`vd_task_close`），同时是 `vdmcp-mcp` 的 stdio MCP 客户端。一个任务拥有一个私有桌面；`launch`、`find`、`act`、`input`、`expect` 等步骤都是通过调用 `vdmcp-mcp` 工具执行的。 |
 | `vdmcpd` → 二进制 `vdmcp` | CLI：`vdmcp doctor`、`vdmcp desktop list`、`vdmcp desktop smoke`、`vdmcp desktop uia-smoke`、`vdmcp desktop mcp-smoke`、`vdmcp desktop harness-smoke`。 |
 | `vdmcp-target` | 冒烟测试用的探针窗口（自绘色块 + 文字、记录点击/字符/按键、把输入同步进标题栏；另有 Button "Increment"、CheckBox "Enable me"、Static "Count: N"、Edit(id 101)）。 |
-| `monitor/` → Electron 应用 `VirtualDesktopMCP · 监视台` | **Alpha 8 监视台**：PrimaFrame Quantum on Electron 风格壳（main → preload → renderer），React 19 + TypeScript + Vite + Lucide 图标，Sails 设计令牌；窄侧栏合并桌面与任务桌面列表，主舞台全幅展示窗口预览，底部单一停靠区承载控件/活动/任务，操作收进按需拉出的抽屉，`Ctrl K` 打开命令面板。它把 `vdmcp-mcp` 作为 stdio 子进程拉起，让人看着私有桌面干活：新建/关闭桌面、启动程序、看 `PrintWindow` 截图、扫描 UIA 控件、查找 / 调用 / 设值、投递原始输入、查看操作日志；「任务」标签懒加载 `vdmcp-harness` 驱动 `vd_task_*`；侧栏列出 Harness 任务桌面，可一键附着（`vd_attach`，由监视台自己的会话发起）并在主舞台人工接管。 |
+| `monitor/` → Electron 应用 `VirtualDesktopMCP · 监视台` | **Alpha 9 监视台（已打包）**：PrimaFrame Quantum on Electron 风格壳（main → preload → renderer），React 19 + TypeScript + Vite + Lucide 图标，Sails 设计令牌；窄侧栏合并桌面与任务桌面列表，主舞台全幅展示窗口预览，底部单一停靠区承载控件/活动/任务，操作收进按需拉出的抽屉，`Ctrl K` 打开命令面板。它把 `vdmcp-mcp` 作为 stdio 子进程拉起，让人看着私有桌面干活：新建/关闭桌面、启动程序、看 `PrintWindow` 截图、扫描 UIA 控件、查找 / 调用 / 设值、投递原始输入、查看操作日志；「任务」标签懒加载 `vdmcp-harness` 驱动 `vd_task_*`；侧栏列出 Harness 任务桌面，可一键附着（`vd_attach`，由监视台自己的会话发起）并在主舞台人工接管。 |
 
 ### 「虚拟桌面」是怎么实现的
 
@@ -54,6 +54,8 @@ cargo run -p vdmcpd -- desktop harness-smoke --harness target\debug\vdmcp-harnes
 `vd_open` → `vd_launch` → `vd_windows` / `vd_screenshot` / `vd_scan` → `vd_find` → `vd_act` → `vd_close` → `vd_close_desktop`。
 想观看或接管其他会话拥有的桌面（例如 Harness 的任务桌面 `vdmcp-<pid>-<n>`），调用 `vd_attach {desktop}` 后复用同一套 `vd_*` 工具；对它调用 `vd_close_desktop` 只会解除附着。
 
+**Streamable HTTP（Alpha 9）**：用 `vdmcp-mcp --http` 启动（默认 `127.0.0.1:7331`，也支持 `--http 127.0.0.1:7331` / `--http=<addr>` / `VDMCP_HTTP_ADDR`），客户端连接 `http://127.0.0.1:7331/mcp`。`POST initialize` 返回 32 位十六进制 `Mcp-Session-Id`，之后每次 `POST` 都要带上；通知与客户端响应返回 `202` 空体；带会话头的 `DELETE` 终止会话（`204`）；`GET` 返回 `405`。`Origin` 只接受 `localhost` / `127.0.0.1` / `[::1]`（其他来源 `403`）。用 `--token <T>` 或 `VDMCP_HTTP_TOKEN` 要求 `Authorization: Bearer <T>`；监听非回环地址却没配 token 会拒绝启动。请求头上限 16 KB、请求体上限 4 MB；`vdmcp-harness` 仍只支持 stdio。
+
 ### 或交给内置 Harness：`vd_task_*`
 
 改为注册 `vdmcp-harness`（命令 `vdmcp-harness`，无参数；默认找同目录的 `vdmcp-mcp`，也可用 `$VDMCP_MCP_SERVER` 或 `--server <path>`）。它会拉起 `vdmcp-mcp` 并以 MCP 客户端身份与其通信。
@@ -77,7 +79,7 @@ vd_task_status / vd_task_screenshot / vd_task_close
 
 冒烟测试任一项不通过则退出码非 0。Linux/macOS 上工作区可编译、单测可跑，桌面操作返回 `unsupported`。
 
-### Electron 监视台（Alpha 8）
+### Electron 监视台（Alpha 9）
 
 `monitor/` 是独立的 Electron 45 应用（不属于 Cargo workspace），是同一个 `vdmcp-mcp` 的**控制面**，并新增面向 `vdmcp-harness` 的任务台：
 
@@ -85,10 +87,13 @@ vd_task_status / vd_task_screenshot / vd_task_close
 cd monitor
 npm install
 npm run build          # tsc --noEmit && vite build
-npm test               # node --test tests/*.test.mjs（15 个用例，假 MCP 服务器）
+npm test               # node --test tests/*.test.mjs（17 个用例，假 MCP 服务器）
 npm start              # electron .   加载 dist/index.html 并拉起 vdmcp-mcp
 npm run dev            # vite 开发服务器 127.0.0.1:5199；再设 VDMCP_MONITOR_DEV_URL=http://127.0.0.1:5199/ 启动 electron .
 npm run smoke          # 无头 Electron 截图 -> docs/evidence/alpha5/monitor-smoke.png（+.json）
+npm run icon           # 重新生成 build/icon.{svg,png,ico} 与 electron/icon.png（需要 Pillow）
+npm run dist:win       # electron-builder --win -> release/win-unpacked + NSIS 安装包（需先编好 release 二进制）
+npm run dist:linux     # electron-builder --linux -> AppImage
 ```
 
 它做什么：
@@ -104,11 +109,13 @@ npm run smoke          # 无头 Electron 截图 -> docs/evidence/alpha5/monitor-
 
 安全默认值：`contextIsolation: true`、`sandbox: true`、`nodeIntegration: false`、`webviewTag: false`，拒绝弹窗（`setWindowOpenHandler`），导航锁死在应用自身 URL，所有权限请求一律拒绝，`index.html` 带严格 CSP。渲染层只拿到冻结的 `window.vdmcp` 桥（`call(op, args)` / `task(op, args)` / `env()`）；主进程校验来源，把两份白名单映射到 MCP 工具——13 个 `vd_*` 操作（含 `attach` → `vd_attach`，监视台自己的 `vdmcp-mcp` 子进程）与 6 个 `vd_task_*` 操作（`vdmcp-harness` 子进程，握手时单独校验 `serverInfo.name === "vdmcp-harness"`）。页面无法调用任意 MCP 方法。
 
-服务端查找顺序：`vdmcp-mcp` 走 `$VDMCP_MCP_SERVER` → 仓库根下 `../target/release/vdmcp-mcp(.exe)` → `../target/debug/vdmcp-mcp(.exe)`；`vdmcp-harness` 走 `$VDMCP_HARNESS_SERVER` → `../target/release/vdmcp-harness(.exe)` → `../target/debug/vdmcp-harness(.exe)`。
+服务端查找顺序：`vdmcp-mcp` 走 `$VDMCP_MCP_SERVER` →（打包版）`resources/bin/` → `resources/` → 仓库 `../target/release/` → `../target/debug/`；`vdmcp-harness` 走 `$VDMCP_HARNESS_SERVER`，之后同样的“打包资源优先”回退链。
+
+**打包分发（Alpha 9）**：`electron-builder`（锁定 26.18.0）产出 Windows NSIS 安装包（`VirtualDesktopMCP-26.0.0-alpha.9-win-x64-setup.exe`，可选安装目录、创建桌面快捷方式，约 117 MB）、Linux AppImage（约 127 MB），并备好 macOS dmg 配置。`files` 只打 `dist/`、`electron/` 与 `package.json`；`extraResources` 把 release 版 `vdmcp-mcp` 与 `vdmcp-harness` 放进 `resources/bin/`，装完即用。图标是白色圆角底 + Lucide `monitor` 字形（`monitor/build/icon.{svg,png,ico}`，运行时用 `monitor/electron/icon.png`）。打包后 `window.vdmcp.env()` 会报告 `packaged: true`、`resourcesDir` 以及解析出的 `serverPath` / `harnessPath`。Windows 安装包未做代码签名。
 
 归属边界（Alpha 7）：每个 `vdmcp-mcp` 进程各自维护自己的受管桌面列表，任务桌面由 Harness 内嵌的 `vdmcp-mcp` 创建并持有。监视台从不夺取所有权：它用 `vd_attach` 打开第二个句柄（`OpenDesktopW`，同用户同会话同窗口站，名称必须匹配 `vdmcp-<数字>-<数字>`），对附着桌面调用 `vd_close_desktop` 只释放该句柄（不结束非本会话启动的进程，也不销毁桌面）。关闭任务仍然走 `vd_task_close`（结束 Harness 启动的进程并关闭 Harness 的句柄）；若监视台正附着该桌面，随后自动解除附着。
 
-真机证据（Windows 11，Electron 45.8.2）：Alpha 5 的 `docs/evidence/alpha5/live-light.png` 与 `live-dark.png`（`scripts/prelude-e2e.js`）；Alpha 6 任务台的 `docs/evidence/alpha6/live-task-light.png` 与 `live-task-dark.png`（`scripts/prelude-task-e2e.js`：填目标 + 6 步计划 → 开始任务 → 运行计划 → `6/6 全部通过` → 任务截屏 480×320 → 深色切到活动标签），以及 `live-task-branches-light.png` / `live-task-branches-dark.png`（`scripts/prelude-task-branches-e2e.js`：失败计划 `#4/4 expect` → 计划耗尽后的「下一步」→ 窗口重载 → 「刷新状态」恢复任务 → 「下一步」×3 → 任务截屏 `Count: 1`）；Alpha 7 附着接管 `docs/evidence/alpha7/live-attach-light.png` 与 `live-attach-dark.png`（`scripts/prelude-attach-e2e.js`）；Alpha 8 监视台 `docs/evidence/alpha8/`——`main-light/dark`、`attach-light/dark`、`palette-light/dark`（新增 `scripts/prelude-palette-e2e.js`：`Ctrl K` → 新建私有桌面 → `Ctrl K` → 启动程序聚焦 `#vdmcp-launch-path` → 启动 → 扫描 → 选中 Increment → 调用 → `界面已变化` → `Esc` → `Ctrl K` 重开为空查询）以及 `task-light/dark`、`task-branches-light`。
+真机证据（Windows 11，Electron 45.8.2）：Alpha 5 的 `docs/evidence/alpha5/live-light.png` 与 `live-dark.png`（`scripts/prelude-e2e.js`）；Alpha 6 任务台的 `docs/evidence/alpha6/live-task-light.png` 与 `live-task-dark.png`（`scripts/prelude-task-e2e.js`：填目标 + 6 步计划 → 开始任务 → 运行计划 → `6/6 全部通过` → 任务截屏 480×320 → 深色切到活动标签），以及 `live-task-branches-light.png` / `live-task-branches-dark.png`（`scripts/prelude-task-branches-e2e.js`：失败计划 `#4/4 expect` → 计划耗尽后的「下一步」→ 窗口重载 → 「刷新状态」恢复任务 → 「下一步」×3 → 任务截屏 `Count: 1`）；Alpha 7 附着接管 `docs/evidence/alpha7/live-attach-light.png` 与 `live-attach-dark.png`（`scripts/prelude-attach-e2e.js`）；Alpha 8 监视台 `docs/evidence/alpha8/`——`main-light/dark`、`attach-light/dark`、`palette-light/dark`（新增 `scripts/prelude-palette-e2e.js`：`Ctrl K` → 新建私有桌面 → `Ctrl K` → 启动程序聚焦 `#vdmcp-launch-path` → 启动 → 扫描 → 选中 Increment → 调用 → `界面已变化` → `Esc` → `Ctrl K` 重开为空查询）以及 `task-light/dark`、`task-branches-light`；Alpha 9 分发 `docs/evidence/alpha9/`——打包版 exe 环境探测（`packaged: true`、`resources/bin` 路径）、打包版浅色主流程与深色命令面板、NSIS 静默安装后已安装副本的浅色主流程（卸载后目录与快捷方式均清除）。
 
 ## 路线图
 
@@ -121,8 +128,9 @@ npm run smoke          # 无头 Electron 截图 -> docs/evidence/alpha5/monitor-
 | Alpha 5 | Electron 监视台（PrimaFrame Quantum on Electron + React 19 + Sails 设计系统 + Lucide） |
 | Alpha 6 | 监视台任务台——内嵌 `vdmcp-harness`（`vd_task_*`）：计划运行、单步、状态、截屏、关闭 |
 | Alpha 7 | 跨会话 `vd_attach`：监视台从左栏附着 Harness 任务桌面，在主舞台预览并人工接管 |
-| Alpha 8 | 监视台 UI 重做：窄侧栏、全幅主舞台、底部停靠区、按需操作抽屉、`Ctrl K` 命令面板；去掉点阵底、徽章、胶囊与彩色状态点（本次） |
-| Alpha 9+ | Streamable HTTP 传输、多桌面、加固、打包（electron-builder、图标）、Harness 以 `lpDesktop` 运行并回连 |
+| Alpha 8 | 监视台 UI 重做：窄侧栏、全幅主舞台、底部停靠区、按需操作抽屉、`Ctrl K` 命令面板；去掉点阵底、徽章、胶囊与彩色状态点 |
+| Alpha 9 | 分发与传输：electron-builder 打包（NSIS / AppImage / dmg 配置）、内置 Rust 二进制、白底 Lucide `monitor` 图标；`vdmcp-mcp --http` Streamable HTTP（会话、仅本机 `Origin`、可选 Bearer token）（本次） |
+| Alpha 10+ | 多桌面、加固、Harness 以 `lpDesktop` 运行并回连、任务桌面实时刷帧、自定义命名桌面附着、Harness 的 HTTP 传输、代码签名 |
 
 ## 许可
 

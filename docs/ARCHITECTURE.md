@@ -319,12 +319,54 @@ desktop without taking ownership:
   `attach-light/dark`, `palette-light/dark` (new `prelude-palette-e2e.js`),
   `task-light/dark`, `task-branches-light`; evidence `docs/evidence/alpha8/`.
 
+## Alpha 9 — distribution (electron-builder) + Streamable HTTP
+
+- **Packaged layout.** `electron-builder` builds from `monitor/`: `files` are
+  `dist/**/*`, `electron/**/*` and `package.json` (inside `resources/app.asar`;
+  renderer deps are bundled by Vite, so `dependencies` is empty and no
+  `node_modules` ships); `extraResources` copies
+  `target/release/{vdmcp-mcp,vdmcp-harness}[.exe]` to `resources/bin/`.
+  Targets: Windows NSIS x64 (assisted installer, choosable directory, desktop
+  shortcut), Linux AppImage (`virtualdesktopmcp`, `virtualdesktopmcp.desktop`),
+  macOS dmg (config only). Output goes to `monitor/release/` (git-ignored).
+- **Icon.** `monitor/scripts/make-icon.py` draws a white rounded tile with the
+  Lucide `monitor` glyph (`#111111`, stroke 2, 4× supersampling) into
+  `monitor/build/icon.svg|png|ico` and `monitor/electron/icon.png` (runtime
+  `BrowserWindow` icon).
+- **Binary lookup.** `main.cjs` passes `BINARY_LOOKUP = { repoRoot,
+  resourcesDir }` where `resourcesDir = app.isPackaged ?
+  process.resourcesPath : null`. `mcp-client.cjs#findBinary` resolves in order:
+  env override (`VDMCP_MCP_SERVER` / `VDMCP_HARNESS_SERVER`) →
+  `<resourcesDir>/bin/<exe>` → `<resourcesDir>/<exe>` → `<repo>/target/release`
+  → `<repo>/target/debug`. `vdmcp:env` additionally reports `packaged` and
+  `resourcesDir`.
+- **Streamable HTTP transport** (`crates/vdmcp-mcp/src/http.rs`, std threads +
+  `TcpListener`, no new crates). `vdmcp-mcp [--stdio] | [--http [ADDR]] [--token
+  T]`, default `127.0.0.1:7331` (`VDMCP_HTTP_ADDR`), endpoint `/mcp`.
+  `initialize` POST → 200 JSON + `Mcp-Session-Id` (32 hex); later POSTs must
+  carry the session header (request → 200 JSON, notification or client
+  response → 202 empty; missing → 400, unknown/terminated → 404); `DELETE`
+  terminates (204); `GET`/others → 405 `Allow: POST, DELETE`. Session state is
+  `Arc<Mutex<Server>>`, one thread per connection, `Connection: close`.
+  Guards: local-only `Origin` (403), optional Bearer token (401 with
+  `WWW-Authenticate`), `MCP-Protocol-Version` allow-list, 16 KB / 100 headers,
+  4 MB body (413), chunked rejected (501), 20 s IO timeout, `-32700`/`-32600`
+  error bodies. Non-loopback bind without a token exits with code 2.
+  `vdmcp-harness` stays stdio.
+- **Verification.** VM: `cargo test --workspace`, `npm test` 17/17, Linux dir +
+  AppImage packaging and xvfb smoke (`packaged: true`, `serverPath` under
+  `resources/bin`). Windows 11: MSVC release build, curl walk through `--http`,
+  NSIS installer (`VirtualDesktopMCP-26.0.0-alpha.9-win-x64-setup.exe`,
+  122,409,374 B), packaged-exe E2E (light main flow, dark palette flow),
+  silent install → installed-exe E2E → silent uninstall. Evidence:
+  `docs/evidence/alpha9/`; design record: `_devdocs/alpha9-distribution.md`.
+
 ## Next layers (not yet implemented)
-- Alpha 9+: Streamable HTTP transport, multi-desktop, packaging
-  (electron-builder, app icons), harness running on `lpDesktop` with
-  callback, live polling of task-desktop window lists (attach currently
-  refreshes on click / explicit 截屏 / 扫描 / 刷新, there is no background
-  frame stream), attach for custom-named (`vd_open {name}`) desktops.
+- Alpha 10+: multi-desktop, harness running on `lpDesktop` with callback,
+  live polling of task-desktop window lists (attach currently refreshes on
+  click / explicit 截屏 / 扫描 / 刷新, there is no background frame stream),
+  attach for custom-named (`vd_open {name}`) desktops, HTTP for
+  `vdmcp-harness` / SSE streaming, code signing and macOS verification.
 
 ## Measured quirks (Windows 11 10.0.28020, 125% scaling)
 

@@ -4,7 +4,7 @@
 
 **An MCP server that gives an Agent a private Windows desktop — invisible to the user's screen and untouched by the user's mouse and keyboard — plus a built-in Harness that works inside it.**
 
-> Status: **v26.0 Alpha 8** (desktop backend + Rust-native UIA + stdio MCP server with cross-session `vd_attach` + built-in task harness + Electron monitor with a redesigned studio shell: sidebar, full stage, bottom dock, actions drawer, `Ctrl K` command palette + self-test CLI). Licensed under **AGPLNC-3.0**.
+> Status: **v26.0 Alpha 9** (desktop backend + Rust-native UIA + MCP server over stdio **and Streamable HTTP** with cross-session `vd_attach` + built-in task harness + packaged Electron monitor with the studio shell + self-test CLI). Licensed under **AGPLNC-3.0**.
 
 ## What Alpha 1 is
 
@@ -14,11 +14,11 @@ A Rust workspace with three crates:
 |---|---|
 | `vdmcp-core` | Windows desktop backend: create a private desktop object (`CreateDesktopW`), launch programs on it (`lpDesktop = WinSta0\<name>`), enumerate its windows, capture a window off-screen (`PrintWindow(PW_RENDERFULLCONTENT)`), post input to a window (`PostMessageW`), kill processes. Non-Windows targets return `Unsupported`. |
 | `vdmcp-uia` | UI Automation layer: Rust-native `IUIAutomation` scan (client-rect clipped), text matching ported from PrimaPoint (score 100 / 82+n / 68+n, decisive ≥ 82 and ≥ 6 ahead), stability probe, semantic actions (Invoke → Toggle → SelectionItem → LegacyIAccessible → PostMessage click), ValuePattern get/set, window signature. No `FromPoint` / `WindowFromPoint`. |
-| `vdmcp-mcp` → binary `vdmcp-mcp` | MCP server over stdio (newline-delimited JSON-RPC 2.0), 13 tools: `vd_status`, `vd_open`, `vd_list`, `vd_attach`, `vd_windows`, `vd_launch`, `vd_screenshot` (PNG image block), `vd_scan`, `vd_find`, `vd_act`, `vd_input`, `vd_close`, `vd_close_desktop`. `vd_attach` joins a `vdmcp-<pid>-<n>` desktop created by another session in the same window station (attached desktops are not owned; `vd_close_desktop` only detaches). `vd_windows` / `vd_status` list visible non-empty windows only. Window handles are accepted only for windows on managed (opened or attached) desktops; PMv2 DPI aware. |
+| `vdmcp-mcp` → binary `vdmcp-mcp` | MCP server over stdio (newline-delimited JSON-RPC 2.0) or, with `--http`, Streamable HTTP (default `127.0.0.1:7331/mcp`, `Mcp-Session-Id`, local-only `Origin`, optional Bearer token), 13 tools: `vd_status`, `vd_open`, `vd_list`, `vd_attach`, `vd_windows`, `vd_launch`, `vd_screenshot` (PNG image block), `vd_scan`, `vd_find`, `vd_act`, `vd_input`, `vd_close`, `vd_close_desktop`. `vd_attach` joins a `vdmcp-<pid>-<n>` desktop created by another session in the same window station (attached desktops are not owned; `vd_close_desktop` only detaches). `vd_windows` / `vd_status` list visible non-empty windows only. Window handles are accepted only for windows on managed (opened or attached) desktops; PMv2 DPI aware. |
 | `vdmcp-harness` → binary `vdmcp-harness` | Built-in task harness: an MCP server of its own (`vd_task_start`, `vd_task_run`, `vd_task_step`, `vd_task_status`, `vd_task_screenshot`, `vd_task_close`) that acts as an MCP client of `vdmcp-mcp` over stdio. A task owns a private desktop; steps (`launch`, `find`, `act`, `input`, `expect`, ...) are executed by calling `vdmcp-mcp` tools. |
 | `vdmcpd` → binary `vdmcp` | CLI: `vdmcp doctor`, `vdmcp desktop list`, `vdmcp desktop smoke`, `vdmcp desktop uia-smoke`, `vdmcp desktop mcp-smoke`, `vdmcp desktop harness-smoke`. |
 | `vdmcp-target` | Probe window used by the smoke tests (paints a colour + label, logs clicks / characters / keys, mirrors typed text into its title, hosts Button "Increment", CheckBox "Enable me", Static "Count: N" and an Edit with id 101). |
-| `monitor/` → Electron app `VirtualDesktopMCP · 监视台` | **Alpha 8 studio monitor**: a PrimaFrame Quantum on Electron style shell (main → preload → renderer) built with React 19, TypeScript, Vite and Lucide icons on Sails design tokens — a narrow sidebar, a full-width stage, a bottom dock and a `Ctrl K` command palette. It spawns `vdmcp-mcp` as a stdio child and lets a human watch/operate the private desktops: create/close desktops, launch programs on them, view `PrintWindow` captures, scan UIA controls, find / invoke / set value, post raw input, and read an activity log. The **任务 (Task)** tab lazily spawns `vdmcp-harness` and drives `vd_task_*` (start a task, run a JSON step plan, single-step, status, task screenshot, close). The sidebar lists Harness task desktops and can attach to one (`vd_attach`) from the monitor's own session, so the task desktop appears on the stage for live preview and manual takeover. |
+| `monitor/` → Electron app `VirtualDesktopMCP · 监视台` | **Alpha 9 monitor (packaged)**: a PrimaFrame Quantum on Electron style shell (main → preload → renderer) built with React 19, TypeScript, Vite and Lucide icons on Sails design tokens — a narrow sidebar, a full-width stage, a bottom dock and a `Ctrl K` command palette. It spawns `vdmcp-mcp` as a stdio child and lets a human watch/operate the private desktops: create/close desktops, launch programs on them, view `PrintWindow` captures, scan UIA controls, find / invoke / set value, post raw input, and read an activity log. The **任务 (Task)** tab lazily spawns `vdmcp-harness` and drives `vd_task_*` (start a task, run a JSON step plan, single-step, status, task screenshot, close). The sidebar lists Harness task desktops and can attach to one (`vd_attach`) from the monitor's own session, so the task desktop appears on the stage for live preview and manual takeover. |
 
 ### How a "virtual desktop" works here
 
@@ -57,6 +57,8 @@ Register a stdio server with command `vdmcp-mcp` (no arguments). Typical session
 `vd_open` → `vd_launch` → `vd_windows` / `vd_screenshot` / `vd_scan` → `vd_find` → `vd_act` → `vd_close` → `vd_close_desktop`.
 To watch or take over a desktop owned by another session (e.g. a Harness task desktop `vdmcp-<pid>-<n>`), call `vd_attach {desktop}` and use the same `vd_*` tools; `vd_close_desktop` on it only detaches.
 
+**Streamable HTTP (Alpha 9).** Start `vdmcp-mcp --http` (default `127.0.0.1:7331`, or `--http 127.0.0.1:7331` / `--http=<addr>` / `VDMCP_HTTP_ADDR`) and point a Streamable HTTP client at `http://127.0.0.1:7331/mcp`. `POST initialize` returns a 32-hex `Mcp-Session-Id` that every later `POST` must echo; notifications and client responses get `202` with an empty body; `DELETE` with the session header terminates the session (`204`); `GET` returns `405`. `Origin` is accepted only from `localhost` / `127.0.0.1` / `[::1]` (other origins `403`). Set `--token <T>` or `VDMCP_HTTP_TOKEN` to require `Authorization: Bearer <T>`; a non-loopback bind without a token refuses to start. Requests are limited to 16 KB of headers and a 4 MB body; `vdmcp-harness` still speaks stdio only.
+
 ### Or let the built-in harness drive: `vd_task_*`
 
 Register `vdmcp-harness` instead (command `vdmcp-harness`, no arguments; it finds `vdmcp-mcp` as a sibling binary, via `$VDMCP_MCP_SERVER`, or `--server <path>`). It spawns `vdmcp-mcp` and speaks to it as an MCP client.
@@ -82,7 +84,7 @@ Exit code is non-zero if any smoke check fails.
 
 On Linux/macOS the workspace still compiles and unit tests run; desktop operations return `unsupported`.
 
-### Electron monitor (Alpha 8)
+### Electron monitor (Alpha 9)
 
 `monitor/` is a standalone Electron 45 app (not part of the Cargo workspace). It is a **control plane** for the same `vdmcp-mcp` binary, plus a task console in front of `vdmcp-harness`:
 
@@ -90,10 +92,13 @@ On Linux/macOS the workspace still compiles and unit tests run; desktop operatio
 cd monitor
 npm install
 npm run build          # tsc --noEmit && vite build
-npm test               # node --test tests/*.test.mjs (15 cases, fixture MCP server)
+npm test               # node --test tests/*.test.mjs (17 cases, fixture MCP server)
 npm start              # electron .   (loads dist/index.html, spawns vdmcp-mcp)
 npm run dev            # vite dev server on 127.0.0.1:5199; set VDMCP_MONITOR_DEV_URL=http://127.0.0.1:5199/ for electron .
 npm run smoke          # headless Electron capture -> docs/evidence/alpha5/monitor-smoke.png (+ .json)
+npm run icon           # regenerate build/icon.{svg,png,ico} + electron/icon.png (needs Pillow)
+npm run dist:win       # electron-builder --win -> release/win-unpacked + NSIS setup.exe (needs ../target/release binaries)
+npm run dist:linux     # electron-builder --linux -> AppImage
 ```
 
 What it does:
@@ -109,11 +114,13 @@ What it does:
 
 Security defaults: `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, `webviewTag: false`, popups denied (`setWindowOpenHandler`), navigation locked to the app URL, all permission requests denied, and a strict CSP in `index.html`. The renderer only sees a frozen `window.vdmcp` bridge (`call(op, args)` / `task(op, args)` / `env()`); the main process validates the sender and maps two whitelists onto MCP tools — 13 `vd_*` ops including `attach` → `vd_attach` (the monitor's own `vdmcp-mcp` child) and 6 `vd_task_*` ops (the `vdmcp-harness` child, with its own handshake identity check `serverInfo.name === "vdmcp-harness"`). Arbitrary MCP methods cannot be invoked from the page.
 
-How it finds the servers: `vdmcp-mcp` from `$VDMCP_MCP_SERVER`, then `../target/release/vdmcp-mcp(.exe)`, then `../target/debug/vdmcp-mcp(.exe)`; `vdmcp-harness` from `$VDMCP_HARNESS_SERVER`, then `../target/release/vdmcp-harness(.exe)`, then `../target/debug/vdmcp-harness(.exe)`.
+How it finds the servers: `vdmcp-mcp` from `$VDMCP_MCP_SERVER`, then (packaged builds) `resources/bin/`, then `resources/`, then `../target/release/`, then `../target/debug/`; `vdmcp-harness` from `$VDMCP_HARNESS_SERVER` with the same packaged-first fallback chain.
+
+**Packaging (Alpha 9).** `electron-builder` (pinned 26.18.0) produces a Windows NSIS installer (`VirtualDesktopMCP-26.0.0-alpha.9-win-x64-setup.exe`, assisted install, choosable directory, desktop shortcut, ~117 MB), a Linux AppImage (~127 MB) and has a macOS dmg config ready. `files` packs only `dist/`, `electron/` and `package.json`; `extraResources` copies the release `vdmcp-mcp` and `vdmcp-harness` binaries into `resources/bin/`, so the installed app is self-contained. The icon is a white rounded tile with the Lucide `monitor` glyph (`monitor/build/icon.{svg,png,ico}`, runtime `monitor/electron/icon.png`). When packaged, `window.vdmcp.env()` reports `packaged: true`, `resourcesDir` and the resolved `serverPath` / `harnessPath`. Windows builds are not code-signed.
 
 Ownership boundary (Alpha 7): each `vdmcp-mcp` process keeps its own managed-desktop list, and a task's desktop is created and owned by the harness's inner `vdmcp-mcp`. The monitor never takes ownership: it opens a second handle with `vd_attach` (`OpenDesktopW`, same user/session/window station, name must match `vdmcp-<digits>-<digits>`), and `vd_close_desktop` on an attached desktop only releases that handle (it kills nothing the monitor's session did not launch and never destroys the desktop). Closing a task still goes through `vd_task_close`, which kills the harness-launched processes and closes the harness handle; if the monitor was attached to that desktop it detaches right after.
 
-Live evidence (Windows 11 real machine, Electron 45.8.2): Alpha 5 `docs/evidence/alpha5/live-light.png` and `live-dark.png` (`scripts/prelude-e2e.js`); Alpha 6 task console `docs/evidence/alpha6/live-task-light.png` and `live-task-dark.png` (`scripts/prelude-task-e2e.js`: fill goal + 6-step plan → 开始任务 → 运行计划 → `6/6 ok` → 任务截屏 480×320 → dark: activity tab) plus `live-task-branches-light.png` / `live-task-branches-dark.png` (`scripts/prelude-task-branches-e2e.js`: failing plan `#4/4 expect` → exhausted 下一步 → renderer reload → 刷新状态 recovers the task → 下一步 ×3 → 任务截屏 `Count: 1`); Alpha 7 attach & takeover `docs/evidence/alpha7/live-attach-light.png` and `live-attach-dark.png` (`scripts/prelude-attach-e2e.js`: task 6/6 `Count: 1` → sidebar lists the task desktop → 附着 → stage previews `VDMCP Target` 480×320 → monitor's own session scans 4 controls, picks Increment, 查找 (100) → 调用 Invoke → `界面已变化`, stage `Count: 2`); Alpha 8 studio shell `docs/evidence/alpha8/` — `main-light/dark`, `attach-light/dark`, `palette-light/dark` (new `scripts/prelude-palette-e2e.js`: `Ctrl K` → 新建私有桌面 → `Ctrl K` → 启动程序 focuses `#vdmcp-launch-path` → launch → scan → pick Increment → invoke → `界面已变化` → `Esc` → `Ctrl K` reopens empty) and `task-light/dark`, `task-branches-light`.
+Live evidence (Windows 11 real machine, Electron 45.8.2): Alpha 5 `docs/evidence/alpha5/live-light.png` and `live-dark.png` (`scripts/prelude-e2e.js`); Alpha 6 task console `docs/evidence/alpha6/live-task-light.png` and `live-task-dark.png` (`scripts/prelude-task-e2e.js`: fill goal + 6-step plan → 开始任务 → 运行计划 → `6/6 ok` → 任务截屏 480×320 → dark: activity tab) plus `live-task-branches-light.png` / `live-task-branches-dark.png` (`scripts/prelude-task-branches-e2e.js`: failing plan `#4/4 expect` → exhausted 下一步 → renderer reload → 刷新状态 recovers the task → 下一步 ×3 → 任务截屏 `Count: 1`); Alpha 7 attach & takeover `docs/evidence/alpha7/live-attach-light.png` and `live-attach-dark.png` (`scripts/prelude-attach-e2e.js`: task 6/6 `Count: 1` → sidebar lists the task desktop → 附着 → stage previews `VDMCP Target` 480×320 → monitor's own session scans 4 controls, picks Increment, 查找 (100) → 调用 Invoke → `界面已变化`, stage `Count: 2`); Alpha 8 studio shell `docs/evidence/alpha8/` — `main-light/dark`, `attach-light/dark`, `palette-light/dark` (new `scripts/prelude-palette-e2e.js`: `Ctrl K` → 新建私有桌面 → `Ctrl K` → 启动程序 focuses `#vdmcp-launch-path` → launch → scan → pick Increment → invoke → `界面已变化` → `Esc` → `Ctrl K` reopens empty) and `task-light/dark`, `task-branches-light`; Alpha 9 distribution `docs/evidence/alpha9/` — packaged-exe env probe (`packaged: true`, `resources/bin` paths), packaged-exe light main flow + dark palette flow, and installed-copy light main flow after a silent NSIS install (uninstall removes directory and shortcuts).
 
 ## Repository layout
 
@@ -140,8 +147,9 @@ _devdocs/ToDo.md      current task list
 | Alpha 5 | Electron monitor (PrimaFrame Quantum on Electron + React 19 + Sails design system + Lucide) |
 | Alpha 6 | Monitor task console — embedded `vdmcp-harness` (`vd_task_*`) with plan runner, single-step, status, screenshot and close |
 | Alpha 7 | Cross-session `vd_attach`: monitor attaches to a Harness task desktop from the rail, previews it on the stage and takes over manually |
-| Alpha 8 | Studio monitor redesign: narrow sidebar, full-width stage, bottom dock, on-demand actions drawer, `Ctrl K` command palette; no dot-grid, badges, pills or coloured status dots (this) |
-| Alpha 9+ | Streamable HTTP transport, multi-desktop, hardening, packaging (electron-builder, icons), harness running on `lpDesktop` with callback |
+| Alpha 8 | Studio monitor redesign: narrow sidebar, full-width stage, bottom dock, on-demand actions drawer, `Ctrl K` command palette; no dot-grid, badges, pills or coloured status dots |
+| Alpha 9 | Distribution + transport: electron-builder packaging (NSIS / AppImage / dmg config) with bundled Rust binaries and a white-tile Lucide `monitor` icon; `vdmcp-mcp --http` Streamable HTTP (sessions, local `Origin`, optional Bearer token) (this) |
+| Alpha 10+ | Multi-desktop, hardening, harness running on `lpDesktop` with callback, live task-desktop frame polling, custom-named attach, HTTP for the harness, code signing |
 
 ## License
 

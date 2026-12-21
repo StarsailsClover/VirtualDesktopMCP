@@ -110,12 +110,12 @@
 
 ## v26.0 Alpha 9（打包：electron-builder + 白底 Lucide 显示器图标；Streamable HTTP 传输）
 
-- [ ] 应用图标：白底圆角方块 + Lucide `monitor`（电脑屏幕）图标；`monitor/build/icon.svg`、`icon.png`（1024）、`icon.ico`（多尺寸），生成脚本 `monitor/scripts/make-icon.py`
-- [ ] `monitor/electron/main.cjs`：窗口 `icon`；`electron-builder` 配置（appId / productName / files / extraResources 内置 `vdmcp-mcp` + `vdmcp-harness` / win nsis / linux AppImage / mac dmg），脚本 `pack` / `dist` / `dist:win` / `dist:linux`；`.gitignore` 忽略 `monitor/release/`
-- [ ] `monitor/electron/mcp-client.cjs` + `main.cjs`：打包后从 `process.resourcesPath/bin` 解析 Rust 二进制；`findBinary` 兼容 `resourcesDir` 参数并补单测
-- [ ] `vdmcp-mcp`：Streamable HTTP 传输（`--http [addr]`，默认 `127.0.0.1:7331`，端点 `/mcp`）：POST JSON-RPC（`application/json` 响应）、`initialize` 下发 `Mcp-Session-Id`、通知/响应 202、未知会话 404、缺会话 400、GET 405、DELETE 终止、Origin 校验（仅本机）、可选 `VDMCP_HTTP_TOKEN` Bearer；请求体上限；`--help`/`--version`
-- [ ] `vdmcp-mcp` HTTP 测试：initialize → session → tools/list → tools/call(vd_status) → notification 202 → DELETE → 404；Origin 403；token 401；非法 JSON 400；GET 405
-- [ ] 版本升到 `26.0.0-alpha.9`（Cargo workspace + lock、monitor package.json + lock、mcp-client）
-- [ ] VM：`cargo test --workspace`、`cargo build --release`（Linux）、`npm run build`、`npm test`、Linux 目录打包冒烟
-- [ ] Windows 真机：MSVC release 编译；`electron-builder --win` 产出 NSIS 安装包 + `win-unpacked`；用打包后的 exe 跑一遍真机 E2E（内置二进制、asar 资源路径）；记录体积
-- [ ] 文档：README EN/ZH、CHANGELOG、ARCHITECTURE、`_devdocs/alpha9-distribution.md`、证据 `docs/evidence/alpha9/`、ToDo 勾选、提交推送 `v26.0`
+- [x] 应用图标：白底圆角方块 + Lucide `monitor`（电脑屏幕）图标；`monitor/build/icon.svg`、`icon.png`（1024）、`icon.ico`（多尺寸），生成脚本 `monitor/scripts/make-icon.py`
+- [x] `monitor/electron/main.cjs`：窗口 `icon`；`electron-builder` 配置（appId / productName / files / extraResources 内置 `vdmcp-mcp` + `vdmcp-harness` / win nsis / linux AppImage / mac dmg），脚本 `pack` / `dist` / `dist:win` / `dist:linux`；`.gitignore` 忽略 `monitor/release/`
+- [x] `monitor/electron/mcp-client.cjs` + `main.cjs`：打包后从 `process.resourcesPath/bin` 解析 Rust 二进制；`findBinary` 兼容 `resourcesDir` 参数并补单测
+- [x] `vdmcp-mcp`：Streamable HTTP 传输（`--http [addr]`，默认 `127.0.0.1:7331`，端点 `/mcp`）：POST JSON-RPC（`application/json` 响应）、`initialize` 下发 `Mcp-Session-Id`、通知/响应 202、未知会话 404、缺会话 400、GET 405、DELETE 终止、Origin 校验（仅本机）、可选 `VDMCP_HTTP_TOKEN` Bearer；请求体上限；`--help`/`--version`
+- [x] `vdmcp-mcp` HTTP 测试：initialize → session → tools/list → tools/call(vd_status) → notification 202 → DELETE → 404；Origin 403；token 401；非法 JSON 400；GET 405
+- [x] 版本升到 `26.0.0-alpha.9`（Cargo workspace + lock、monitor package.json + lock、mcp-client）
+- [x] VM：`cargo test --workspace`、`cargo build --release`（Linux）、`npm run build`、`npm test`、Linux 目录打包冒烟
+- [x] Windows 真机：MSVC release 编译；`electron-builder --win` 产出 NSIS 安装包 + `win-unpacked`；用打包后的 exe 跑一遍真机 E2E（内置二进制、asar 资源路径）；记录体积
+- [x] 文档：README EN/ZH、CHANGELOG、ARCHITECTURE、`_devdocs/alpha9-distribution.md`、证据 `docs/evidence/alpha9/`、ToDo 勾选、提交推送 `v26.0`

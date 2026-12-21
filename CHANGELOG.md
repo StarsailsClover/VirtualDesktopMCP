@@ -2,6 +2,72 @@
 
 <!-- GitHub@StarsailsClover -->
 
+## v26.0 Alpha 9 — 2026-12-21
+
+Distribution and transport — the monitor is now a packaged desktop app with
+the Rust binaries bundled inside, and `vdmcp-mcp` can serve MCP over Streamable
+HTTP in addition to stdio. Tool set, protocol semantics and monitor UI are
+unchanged; version `26.0.0-alpha.9`.
+
+- **App icon** (`monitor/scripts/make-icon.py`, `npm run icon`): white rounded
+  tile + Lucide `monitor` glyph (`#111111`, stroke 2, round caps/joins), drawn
+  at 4× supersampling from `GLYPH_SCALE = 24.75`. Outputs `monitor/build/icon.svg`,
+  `icon.png` (1024), `icon.ico` (16–256) and `monitor/electron/icon.png` (256,
+  runtime window icon). `.gitignore` keeps the build PNGs and ignores
+  `monitor/release/`.
+- **electron-builder** (`monitor/package.json`, 26.18.0 pinned):
+  - `pack` / `dist` / `dist:win` / `dist:linux` / `dist:mac` scripts;
+    `react`/`react-dom`/`lucide-react` moved to `devDependencies` (Vite bundles
+    them; `dependencies` is empty, no `node_modules` in the asar).
+  - `files: dist/**, electron/**, package.json`;
+    `extraResources: ../target/release → resources/bin` filtered to
+    `vdmcp-mcp(.exe)` and `vdmcp-harness(.exe)`.
+  - Windows: NSIS x64, `oneClick: false`, `perMachine: false`, choosable
+    install directory, desktop shortcut, `artifactName
+    VirtualDesktopMCP-${version}-win-${arch}-setup.${ext}`, `icon.ico`.
+  - Linux: AppImage, `executableName: virtualdesktopmcp`, `desktopName` +
+    `syncDesktopName`, category Utility, `icon.png`, `artifactName
+    VirtualDesktopMCP-${version}-linux-${arch}.${ext}`.
+  - macOS: dmg config ready (not verified on hardware). `repository` /
+    `homepage` added (required for update-info generation).
+- **Runtime resolution** (`monitor/electron/main.cjs`, `mcp-client.cjs`):
+  `resourcesDir = app.isPackaged ? process.resourcesPath : null`;
+  `findBinary` order is env override → `<resources>/bin/<exe>` →
+  `<resources>/<exe>` → repo `target/release` → `target/debug`. `vdmcp:env`
+  gains `packaged` and `resourcesDir`. Window gets the runtime icon.
+  `npm test` 15 → 17 (packaged resource precedence, harness in resources);
+  one timing assertion relaxed 150 ms → 600 ms for Windows jitter.
+- **Streamable HTTP transport for `vdmcp-mcp`** (`crates/vdmcp-mcp/src/http.rs`,
+  `main.rs`; std threads + `TcpListener`, no new crate dependencies):
+  - `--http [ADDR]` / `--http=<addr>` (default `127.0.0.1:7331`, env
+    `VDMCP_HTTP_ADDR`), `--token <T>` / `VDMCP_HTTP_TOKEN`, `--stdio`
+    (default), `--help`, `--version`. Non-loopback address without a token
+    refuses to start (exit 2).
+  - Endpoint `/mcp`: POST JSON-RPC with `application/json` responses;
+    `initialize` issues a 32-hex `Mcp-Session-Id`; notifications/client
+    responses → 202 empty body; missing session header → 400; unknown or
+    terminated session → 404; `DELETE` terminates (204); `GET`/others → 405
+    with `Allow: POST, DELETE`.
+  - Guards: `Origin` limited to local hosts (403 otherwise), optional Bearer
+    token (401 + `WWW-Authenticate`), `MCP-Protocol-Version` allow-list
+    (`2025-06-18`, `2025-03-26`, `2024-11-05`), 16 KB / 100 request headers,
+    4 MB body (413), no chunked bodies (501), 20 s IO timeout, `-32700` /
+    `-32600` JSON-RPC error bodies, per-session `Mutex<Server>`, responses
+    `Connection: close` + `Cache-Control: no-store`.
+  - Five real-socket tests in `http.rs`; `vdmcp-mcp` tests 8 → 13.
+  - `vdmcp-harness` is unchanged (still stdio).
+- **Verification**: VM — `cargo test --workspace`, `npm run build`, `npm test`
+  17/17, Linux release build, `electron-builder --linux dir` (linux-unpacked
+  278 MB) and AppImage (127,237,118 B), both started under xvfb with
+  `packaged: true` and `serverPath` under `resources/bin`. Windows 11 — MSVC
+  debug build 30 s, release build 2 min 25 s (`vdmcp-mcp.exe` 2,248,192 B,
+  `vdmcp-harness.exe` 574,464 B), curl walk through real `--http`, NSIS build
+  (`VirtualDesktopMCP-26.0.0-alpha.9-win-x64-setup.exe`, 122,409,374 B;
+  `win-unpacked` 360.7 MB), packaged-exe E2E (light main flow and dark palette
+  flow via the real DOM), and silent NSIS install → run installed exe E2E →
+  silent uninstall (directory and shortcuts removed). Evidence:
+  `docs/evidence/alpha9/`; design record: `_devdocs/alpha9-distribution.md`.
+
 ## v26.0 Alpha 8 — 2026-12-21
 
 Studio monitor redesign — the Electron shell is rebuilt around one calm
