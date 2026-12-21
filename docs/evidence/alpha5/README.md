@@ -11,6 +11,7 @@ McpStdioClient (NDJSON JSON-RPC) → vdmcp-mcp.exe → private Windows desktop`.
 | `monitor-smoke.png` / `.json` | Headless Electron (xvfb) started with the production `dist/` bundle, connected to the Linux stub `vdmcp-mcp` 26.0.0-alpha.5. Shows the empty state: 0 desktops, "当前系统不支持私有桌面（仅支持 Windows）" banner, `UIA 不可用`, 3 panels. | Cloud Linux VM (`npm run smoke`) |
 | `live-light.png` / `.json` | Real-machine E2E, light theme: click 新建 → private desktop `vdmcp-18232-0` created → click 启动 with `target\debug\vdmcp-target.exe` → window captured 480×320 → click 扫描 (4 UIA controls) → pick `Increment` row → 查找 (score 100) → 调用 Invoke → screenshot refreshed showing `Count: 1`, note `invoke · 界面已变化`. | Windows 11, 125% scaling, Electron 45.8.2 |
 | `live-dark.png` / `.json` | Same flow in dark theme, switched to the 活动 tab: 6 log rows (desktop created, launch, capture, scan, match, invoke). | Windows 11, 125% scaling |
+| `live-1280x800.png` / `.json` | Same live flow with `VDMCP_MONITOR_WINDOW_SIZE=1280x800` (the app's minimum-height class of window, 1583×957 physical px at 125%): verifies the populated layout at the narrower breakpoint — the capture viewport reserves a 40 px top strip so the dimension badge and 截屏/扫描 actions stay clear of the image, and window chips ellipsize (full title in tooltip) when four windows are listed. | Windows 11, 125% scaling |
 
 ## How the live evidence was produced
 
@@ -45,3 +46,6 @@ processes.
   it is not evidence of a real private desktop.
 - Unit tests (`npm test`, 13 cases in `tests/mcp-client.test.mjs` against
   `tests/fixtures/fake-mcp.cjs`) pass on both Linux and Windows.
+- The `live-*` screenshots were re-captured after commit `47ed3f9` (overlay strip fix);
+  before it, a tall 480×320 capture in the 1280×800 window slid under the dimension
+  badge and the two viewport actions.
