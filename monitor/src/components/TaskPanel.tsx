@@ -334,7 +334,7 @@ export function TaskPanel({
         />
         <button
           type="button"
-          className="btn btn-primary btn-sm"
+          className="btn btn-primary"
           data-action="task-start"
           onClick={() => void handleStart()}
           disabled={!!busy || !!task}
@@ -400,7 +400,7 @@ export function TaskPanel({
         </button>
         <button
           type="button"
-          className="btn btn-sm btn-ghost btn-quiet-danger"
+          className="btn btn-sm btn-ghost btn-quiet-danger push-right"
           data-action="task-close"
           onClick={() => void handleClose()}
           disabled={!task || !!busy}
@@ -419,28 +419,27 @@ export function TaskPanel({
 
       {task ? (
         <div className="task-status">
-          <span className="task-chip">
-            <ListChecks size={12} />
+          <div className="task-status-main">
+            <ListChecks size={13} aria-hidden="true" />
             <span className="mono">{task.task_id}</span>
-          </span>
-          <span className="task-chip">状态 {task.state ?? "open"}</span>
-          <span className="task-chip">
-            桌面 <span className="mono">{task.desktop ?? "—"}</span>
-          </span>
-          <span className="task-chip">
-            步骤 <span className="num">{task.step_count ?? 0}</span> · 成功 <span className="num">{task.ok_count ?? 0}</span> · 失败{" "}
-            <span className="num">{task.failed_count ?? 0}</span>
-          </span>
-          {task.window ? (
-            <span className="task-chip">
-              窗口 <span className="mono">{hwndHex(task.window)}</span>
-            </span>
-          ) : null}
-          {task.pid ? (
-            <span className="task-chip">
-              pid <span className="num">{task.pid}</span>
-            </span>
-          ) : null}
+            <span>· {task.state ?? "open"}</span>
+          </div>
+          <div className="task-status-meta">
+            桌面 <span className="mono">{task.desktop ?? "—"}</span> · 步骤 <span className="num">{task.step_count ?? 0}</span> · 成功{" "}
+            <span className="num">{task.ok_count ?? 0}</span> · 失败 <span className="num">{task.failed_count ?? 0}</span>
+            {task.pid ? (
+              <>
+                {" "}
+                · pid <span className="num">{task.pid}</span>
+              </>
+            ) : null}
+            {task.window ? (
+              <>
+                {" "}
+                · 窗口 <span className="mono">{hwndHex(task.window)}</span>
+              </>
+            ) : null}
+          </div>
         </div>
       ) : (
         <div className="dock-empty task-empty">

@@ -6,6 +6,10 @@
 // set). It only clicks the real DOM — no direct IPC calls — so every step goes
 // through React → preload → IPC → vdmcp-mcp → the private Windows desktop.
 //
+// Alpha 8 flow: sidebar 新建桌面 → toolbar 操作 opens the actions drawer →
+// 启动程序 → close drawer → dock 扫描 → click the Increment row (opens the
+// drawer pre-filled) → 查找 → 调用 Invoke → Count: 1 / 界面已变化.
+//
 // Globals injected by scripts/smoke.mjs: window.__VDMCP_SMOKE_PRELUDE_OPTS__ = { target, mode }
 
 (async () => {
@@ -48,17 +52,26 @@
     steps.push(`theme:${wantTheme}`);
   }
 
-  // 1. 新建私有桌面
+  // 1. 侧栏「＋」新建私有桌面
   document.querySelector('.rail [data-action="new-desktop"]').click();
   steps.push("click:new-desktop");
   await until(
     "桌面创建并选中",
-    () => document.querySelector(".desktop-item.is-active") && document.querySelector('.inspector .micro')?.textContent?.includes("目标 ·"),
+    () => document.querySelector(".desktop-item.is-active") && snapshot().selected_desktop && idle(),
   );
-  await sleep(400);
+  await sleep(350);
 
-  // 2. 在私有桌面里启动目标程序（右侧操作面板 → 启动程序）
-  const pathInput = await until("launch 输入框", () => document.getElementById("vdmcp-launch-path"));
+  // 2. 舞台工具条「操作」打开抽屉 → 在「启动程序」里启动目标程序
+  const openActionsBtn = await until("舞台「操作」按钮", () => {
+    const b = document.querySelector('.stage [data-action="open-actions"]');
+    return b && !b.disabled && idle() ? b : null;
+  });
+  openActionsBtn.click();
+  steps.push("click:open-actions");
+  const pathInput = await until("launch 输入框（操作抽屉已打开）", () => {
+    const el = document.getElementById("vdmcp-launch-path");
+    return el && document.querySelector(".inspector") ? el : null;
+  });
   setInputValue(pathInput, opts.target);
   const launchBtn = await until("launch 按钮可用", () => {
     const b = document.querySelector('.inspector [data-action="launch"]');
@@ -71,13 +84,19 @@
     const s = snapshot();
     return s.windows > 0 && s.shot && s.shot.width > 0 && idle();
   }, 30000);
-  await sleep(500);
+  await sleep(400);
   steps.push("window-captured");
 
-  // 3. 扫描 UIA 控件
+  // 关闭操作抽屉（Esc），回到主舞台
+  const closeActions = await until("关闭操作面板按钮", () => document.querySelector('.inspector [data-action="close-actions"]'));
+  closeActions.click();
+  await until("操作抽屉已关闭", () => !document.querySelector(".inspector") && snapshot().actions_open === false);
+  steps.push("drawer-closed");
+
+  // 3. 底部 dock 右侧图标按钮：扫描 UIA 控件
   const scanBtn = await until("扫描按钮可用", () => {
     const b = document.querySelector('.dock [data-action="scan"]');
-    return b && !b.disabled ? b : null;
+    return b && !b.disabled && idle() ? b : null;
   });
   scanBtn.click();
   steps.push("click:scan");
@@ -85,15 +104,15 @@
   await sleep(300);
   steps.push("controls-scanned");
 
-  // 4. 选中 Increment 控件 → 查找 → 调用 Invoke
+  // 4. 点 Increment 控件行：自动打开操作抽屉并填入名称 → 查找 → 调用 Invoke
   const row = await until("Increment 控件行", () =>
-    Array.from(document.querySelectorAll(".ctl-row")).find((el) => el.textContent.includes("Increment")),
+    Array.from(document.querySelectorAll(".dock .ctl-row")).find((el) => el.textContent.includes("Increment")),
   );
   row.click();
   steps.push("click:control-row");
-  const findBtn = await until("查找按钮可用", () => {
+  const findBtn = await until("查找按钮可用（抽屉已打开并预填）", () => {
     const b = document.querySelector('.inspector [data-action="find"]');
-    return b && !b.disabled ? b : null;
+    return b && !b.disabled && idle() ? b : null;
   });
   findBtn.click();
   steps.push("click:find");
@@ -117,7 +136,7 @@
   const note = document.querySelector(".inspector .result-note")?.textContent ?? "";
   const state = snapshot();
 
-  // 5. 深色截图：主题已在第 0 步固定为 dark；这里再切到「活动」标签展示操作日志
+  // 5. 深色截图：切到「活动」标签展示操作日志（抽屉保持打开）
   if (opts.mode === "dark") {
     document.querySelector('.dock [data-action="tab-activity"]').click();
     await sleep(350);

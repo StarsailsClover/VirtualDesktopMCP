@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPLNC-3.0
 // Copyright (c) 2026 StarsailsClover
-// App shell: owns all state, talks to `vdmcp-mcp` through window.vdmcp.
+// App shell (Alpha 8): owns all state, renders the studio layout —
+// Sidebar · Stage · Dock · Actions drawer · Command palette.
 
 import { useEffect, useRef, useState } from "react";
 import { callOp, callTask, errText, getEnv } from "./api";
@@ -20,10 +21,11 @@ import type {
   TaskTab,
   WindowInfo,
 } from "./types";
-import { TopBar, type Theme } from "./components/TopBar";
-import { DesktopRail } from "./components/DesktopRail";
-import { WindowStage, type ShotState } from "./components/WindowStage";
-import { Inspector } from "./components/Inspector";
+import { Sidebar, type Theme } from "./components/Sidebar";
+import { WindowStage, type ActionSection, type ShotState } from "./components/WindowStage";
+import { Dock } from "./components/Dock";
+import { Inspector, type ActionsFocus } from "./components/Inspector";
+import { CommandPalette, type PaletteCommand } from "./components/CommandPalette";
 import { getTaskSnapshot } from "./components/TaskPanel";
 import "./styles/tokens.css";
 import "./styles/app.css";
@@ -90,8 +92,14 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [theme, setTheme] = useState<Theme>(initialTheme);
 
+  // On-demand layers: the actions drawer (find / input / launch) and the palette.
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [actionsFocus, setActionsFocus] = useState<ActionsFocus | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
   const logId = useRef(0);
   const shotSeq = useRef(0);
+  const focusTick = useRef(0);
 
   function pushLog(kind: ActivityKind, text: string) {
     const item: ActivityItem = { id: ++logId.current, kind, text, at: Date.now() };
@@ -111,6 +119,33 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  function openActions(section: ActionSection) {
+    setActionsOpen(true);
+    setActionsFocus({ section, at: ++focusTick.current });
+  }
+
+  // Global keys: Ctrl/⌘ K toggles the palette; Esc closes the top layer.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+        return;
+      }
+      if (e.key === "Escape") {
+        if (paletteOpen) {
+          e.preventDefault();
+          setPaletteOpen(false);
+        } else if (actionsOpen) {
+          e.preventDefault();
+          setActionsOpen(false);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [paletteOpen, actionsOpen]);
 
   /** Harness-owned task desktops (`vd_task_status` without id → `{ tasks }`). */
   async function refreshTasks(): Promise<TaskInfo[]> {
@@ -357,6 +392,7 @@ export default function App() {
   function handlePickControl(c: Control) {
     setQuery(c.name || c.control_type);
     setTab("controls");
+    openActions("find");
   }
 
   async function handleFind(q: string) {
@@ -475,80 +511,245 @@ export default function App() {
       controls: controls?.length ?? null,
       task: getTaskSnapshot(),
       panels: document.querySelectorAll(".panel").length,
+      actions_open: actionsOpen,
+      palette_open: paletteOpen,
       version: status?.version ?? null,
     });
     return () => {
       delete window.__VDMCP_SMOKE__;
     };
-  }, [desktop, windows.length, shot, controls, status, tasks]);
+  }, [desktop, windows.length, shot, controls, status, tasks, actionsOpen, paletteOpen]);
 
-  function handleFocusLaunch() {
-    const el = document.getElementById("vdmcp-launch-path") as HTMLInputElement | null;
-    el?.focus();
-  }
+  // ── Command palette entries: everything reachable without hunting for it ──
+  const desktops = status?.desktops ?? [];
+  const attachedNames = new Set(desktops.filter((d) => d.attached).map((d) => d.name));
+  const pendingTasks = tasks.filter((t) => t.desktop && !attachedNames.has(t.desktop));
+  const selectedDesktop = desktops.find((d) => d.name === desktop) ?? null;
+
+  const commands: PaletteCommand[] = [
+    {
+      id: "new-desktop",
+      group: "操作",
+      label: "新建私有桌面",
+      icon: "plus",
+      keywords: "new create desktop open 桌面",
+      run: () => void handleNewDesktop(),
+    },
+    {
+      id: "refresh",
+      group: "操作",
+      label: "刷新状态",
+      icon: "refresh",
+      keywords: "refresh status reload",
+      run: () => void handleRefresh(),
+    },
+    {
+      id: "scan",
+      group: "操作",
+      label: "扫描控件",
+      hint: hwnd != null ? undefined : "先选择窗口",
+      icon: "scan",
+      keywords: "scan uia controls 扫描",
+      run: () => {
+        if (hwnd != null) void handleScan();
+      },
+    },
+    {
+      id: "act",
+      group: "操作",
+      label: "查找与调用控件…",
+      icon: "find",
+      keywords: "find invoke set value act 查找 调用 操作",
+      run: () => openActions("find"),
+    },
+    {
+      id: "input",
+      group: "操作",
+      label: "原始输入…",
+      icon: "input",
+      keywords: "input click text key 输入 点击 按键",
+      run: () => openActions("input"),
+    },
+    {
+      id: "launch",
+      group: "操作",
+      label: "启动程序…",
+      icon: "launch",
+      keywords: "launch run exe path 启动 程序",
+      run: () => openActions("launch"),
+    },
+    ...(selectedDesktop?.attached
+      ? [
+          {
+            id: "detach-current",
+            group: "操作",
+            label: `解除附着 ${selectedDesktop.name}`,
+            icon: "detach" as const,
+            keywords: "detach unplug 解除 附着",
+            run: () => void handleCloseDesktop(selectedDesktop.name),
+          },
+        ]
+      : selectedDesktop
+        ? [
+            {
+              id: "close-current",
+              group: "操作",
+              label: `关闭桌面 ${selectedDesktop.name}`,
+              icon: "detach" as const,
+              keywords: "close destroy 关闭 桌面",
+              run: () => void handleCloseDesktop(selectedDesktop.name),
+            },
+          ]
+        : []),
+    {
+      id: "capture",
+      group: "操作",
+      label: "截屏",
+      hint: hwnd != null ? undefined : "先选择窗口",
+      icon: "camera",
+      keywords: "capture screenshot 截屏 画面",
+      run: () => {
+        if (hwnd != null) void capture(hwnd);
+      },
+    },
+    {
+      id: "tab-controls",
+      group: "面板",
+      label: "控件列表",
+      icon: "controls",
+      keywords: "controls dock tab 控件",
+      run: () => setTab("controls"),
+    },
+    {
+      id: "tab-activity",
+      group: "面板",
+      label: "活动日志",
+      icon: "activity",
+      keywords: "activity log dock tab 活动 日志",
+      run: () => setTab("activity"),
+    },
+    {
+      id: "tab-task",
+      group: "面板",
+      label: "任务台",
+      icon: "task",
+      keywords: "task harness dock tab 任务",
+      run: () => setTab("task"),
+    },
+    {
+      id: "theme",
+      group: "面板",
+      label: theme === "dark" ? "切换到浅色" : "切换到深色",
+      icon: "theme",
+      keywords: "theme light dark appearance 主题 浅色 深色",
+      run: () => applyTheme(theme === "dark" ? "light" : "dark"),
+    },
+    ...desktops.map((d) => ({
+      id: `desk-${d.name}`,
+      group: "切换到桌面",
+      label: d.name,
+      hint: d.attached ? "附着" : d.windows != null ? `${d.windows} 个窗口` : undefined,
+      icon: "desktop" as const,
+      keywords: `desktop switch 切换 桌面 ${d.name}`,
+      run: () => {
+        if (d.name !== desktop) void selectDesktop(d.name);
+      },
+    })),
+    ...pendingTasks.map((t) => ({
+      id: `attach-${t.desktop}`,
+      group: "任务桌面",
+      label: `附着 ${t.desktop}`,
+      hint: t.task_id,
+      icon: "attach" as const,
+      keywords: `attach task harness 附着 任务 ${t.task_id} ${t.desktop}`,
+      run: () => {
+        if (t.desktop) void handleAttachTask(t.desktop);
+      },
+    })),
+  ];
 
   return (
     <div className="app">
-      <TopBar
+      <Sidebar
         env={env}
         status={status}
         error={error}
         busy={busy}
         theme={theme}
-        onRefresh={() => void handleRefresh()}
-        onToggleTheme={() => applyTheme(theme === "dark" ? "light" : "dark")}
-      />
-      <DesktopRail
-        desktops={status?.desktops ?? []}
+        desktops={desktops}
         tasks={tasks}
         selected={desktop}
-        busy={busy}
         onSelect={(name) => {
           if (name !== desktop) void selectDesktop(name);
         }}
         onNew={() => void handleNewDesktop()}
         onCloseDesktop={(name) => void handleCloseDesktop(name)}
         onAttachTask={(name) => void handleAttachTask(name)}
+        onRefresh={() => void handleRefresh()}
+        onToggleTheme={() => applyTheme(theme === "dark" ? "light" : "dark")}
       />
-      <WindowStage
-        desktop={desktop}
-        windows={windows}
-        hwnd={hwnd}
-        shot={shot}
-        controls={controls}
-        tab={tab}
-        activity={activity}
-        pickedName={query.trim() || null}
-        busy={busy}
-        onSelectWindow={(h) => {
-          if (h !== hwnd) void selectWindow(h);
-        }}
-        onPickControl={handlePickControl}
-        onCapture={() => hwnd != null && void capture(hwnd)}
-        onScan={() => void handleScan()}
-        onNewDesktop={() => void handleNewDesktop()}
-        onFocusLaunch={handleFocusLaunch}
-        onSetTab={setTab}
-        onLog={pushLog}
-        onTasksChanged={() => void refreshTasks()}
-        onTaskClosed={(name) => void handleTaskClosed(name)}
-      />
-      <Inspector
-        desktop={desktop}
-        hwnd={hwnd}
-        env={env}
-        status={status}
-        error={error}
-        busy={busy}
-        find={find}
-        lastAct={lastAct}
-        query={query}
-        setQuery={setQuery}
-        onFind={(q) => void handleFind(q)}
-        onAct={(action, text) => void handleAct(action, text)}
-        onInput={(payload) => void handleInput(payload)}
-        onLaunch={(path, argsStr) => void handleLaunch(path, argsStr)}
-      />
+
+      <main className={`workbench${tab === "task" ? " is-tasks" : ""}`}>
+        <WindowStage
+          desktop={desktop}
+          desktopInfo={selectedDesktop}
+          windows={windows}
+          hwnd={hwnd}
+          shot={shot}
+          controls={controls}
+          busy={busy}
+          error={error}
+          platformSupported={status?.platform_supported ?? true}
+          onSelectWindow={(h) => {
+            if (h !== hwnd) void selectWindow(h);
+          }}
+          onCapture={() => hwnd != null && void capture(hwnd)}
+          onNewDesktop={() => void handleNewDesktop()}
+          onFocusLaunch={() => openActions("launch")}
+          onOpenActions={openActions}
+          onOpenPalette={() => setPaletteOpen(true)}
+        />
+
+        <Dock
+          desktop={desktop}
+          hwnd={hwnd}
+          shot={shot}
+          controls={controls}
+          tab={tab}
+          activity={activity}
+          pickedName={query.trim() || null}
+          busy={busy}
+          onSetTab={setTab}
+          onScan={() => void handleScan()}
+          onCapture={() => hwnd != null && void capture(hwnd)}
+          onPickControl={handlePickControl}
+          onLog={pushLog}
+          onTasksChanged={() => void refreshTasks()}
+          onTaskClosed={(name) => void handleTaskClosed(name)}
+        />
+
+        {actionsOpen && (
+          <Inspector
+            desktop={desktop}
+            hwnd={hwnd}
+            env={env}
+            status={status}
+            busy={busy}
+            find={find}
+            lastAct={lastAct}
+            query={query}
+            setQuery={setQuery}
+            focus={actionsFocus}
+            onClose={() => setActionsOpen(false)}
+            onFind={(q) => void handleFind(q)}
+            onAct={(action, text) => void handleAct(action, text)}
+            onInput={(payload) => void handleInput(payload)}
+            onLaunch={(path, argsStr) => void handleLaunch(path, argsStr)}
+          />
+        )}
+      </main>
+
+      {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
     </div>
   );
 }

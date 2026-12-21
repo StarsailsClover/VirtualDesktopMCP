@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-AGPLNC-3.0
 // Copyright (c) 2026 StarsailsClover
+// Actions drawer: opened on demand (toolbar 操作, Ctrl K, or picking a control
+// row). Holds the three write paths — find & act, raw input, launch — that used
+// to live in a permanently docked right column.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Check,
   CircleAlert,
@@ -12,21 +15,29 @@ import {
   Rocket,
   Search,
   Send,
+  X,
   Zap,
 } from "lucide-react";
 import type { ActResult, EnvInfo, FindResult, StatusInfo } from "../types";
+import type { ActionSection } from "./WindowStage";
+
+export interface ActionsFocus {
+  section: ActionSection;
+  at: number;
+}
 
 interface Props {
   desktop: string | null;
   hwnd: number | null;
   env: EnvInfo | null;
   status: StatusInfo | null;
-  error: string | null;
   busy: string | null;
   find: FindResult | null;
   lastAct: ActResult | null;
   query: string;
   setQuery: (q: string) => void;
+  focus: ActionsFocus | null;
+  onClose: () => void;
   onFind: (query: string) => void;
   onAct: (action: "invoke" | "set_value", text?: string) => void;
   onInput: (payload: { kind: "click" | "text" | "key"; x?: number; y?: number; text?: string; key?: string }) => void;
@@ -54,12 +65,13 @@ export function Inspector(props: Props) {
     hwnd,
     env,
     status,
-    error,
     busy,
     find,
     lastAct,
     query,
     setQuery,
+    focus,
+    onClose,
     onFind,
     onAct,
     onInput,
@@ -74,6 +86,10 @@ export function Inspector(props: Props) {
   const [path, setPath] = useState("");
   const [args, setArgs] = useState("");
 
+  const queryRef = useRef<HTMLInputElement>(null);
+  const textRef = useRef<HTMLInputElement>(null);
+  const pathRef = useRef<HTMLInputElement>(null);
+
   const ready = !!desktop && !!hwnd;
   const finding = busy === "find";
   const acting = busy === "act";
@@ -83,6 +99,14 @@ export function Inspector(props: Props) {
   useEffect(() => {
     setValue(find?.found ? (find.found.value ?? "") : "");
   }, [find]);
+
+  useEffect(() => {
+    if (!focus) return;
+    const el = focus.section === "launch" ? pathRef.current : focus.section === "input" ? textRef.current : queryRef.current;
+    if (!el) return;
+    el.focus();
+    el.scrollIntoView({ block: "nearest" });
+  }, [focus]);
 
   const found = find?.found ?? null;
   const canInvoke = !!found && found.enabled;
@@ -117,26 +141,23 @@ export function Inspector(props: Props) {
   };
 
   return (
-    <aside className="panel inspector" aria-label="操作">
-      <div className="panel-head">
-        <div className="panel-heading">
+    <aside className="drawer inspector" aria-label="操作面板">
+      <header className="drawer-head">
+        <div className="drawer-heading">
           <span className="micro">{desktop ? `目标 · ${desktop}` : "选择桌面后可用"}</span>
-          <h2 className="panel-title">操作</h2>
+          <h2 className="drawer-title">操作</h2>
         </div>
-      </div>
-
-      {error && (
-        <div className="banner banner-err" role="alert">
-          <CircleAlert size={14} />
-          <span>{error}</span>
-        </div>
-      )}
-      {!error && status && !status.platform_supported && (
-        <div className="banner banner-warn" role="status">
-          <CircleAlert size={14} />
-          <span>当前系统不支持私有桌面（仅支持 Windows）。</span>
-        </div>
-      )}
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={onClose}
+          data-action="close-actions"
+          aria-label="关闭操作面板"
+          title="关闭（Esc）"
+        >
+          <X size={16} />
+        </button>
+      </header>
 
       <div className="insp-body">
         {/* ── 查找与操作 ───────────────────────────────── */}
@@ -148,6 +169,7 @@ export function Inspector(props: Props) {
 
           <form className="field-row" onSubmit={submitFind}>
             <input
+              ref={queryRef}
               className="input"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -170,7 +192,7 @@ export function Inspector(props: Props) {
                     <span className="result-name" title={found.name}>
                       {found.name || "（无名称控件）"}
                     </span>
-                    <span className="score-chip num" title="匹配得分">
+                    <span className="score-chip" title="匹配得分">
                       {find.score}
                     </span>
                   </div>
@@ -187,7 +209,7 @@ export function Inspector(props: Props) {
                 <>
                   <div className="result-top">
                     <span className="result-name">未找到匹配控件</span>
-                    <span className="score-chip num">0</span>
+                    <span className="score-chip">0</span>
                   </div>
                   <div className="result-meta">
                     {find.candidates.length > 0 ? `候选：${find.candidates.slice(0, 4).join("、")}` : `共扫描 ${find.total} 个控件，没有相近项。`}
@@ -197,21 +219,25 @@ export function Inspector(props: Props) {
             </div>
           )}
 
-          <div className="field-row">
-            <button
-              type="button"
-              className="btn btn-primary"
-              style={{ flex: 1 }}
-              disabled={!ready || !found || !canInvoke || acting}
-              onClick={() => onAct("invoke")}
-              data-action="invoke"
-              title="InvokePattern 调用匹配到的控件"
-            >
-              {acting ? <LoaderCircle size={14} className="spin" /> : <Zap size={14} />}
-              调用 Invoke
-            </button>
-          </div>
-          <form className="field-row" onSubmit={(e) => { e.preventDefault(); if (ready && found && value.length >= 0 && canSetValue) onAct("set_value", value); }}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ width: "100%" }}
+            disabled={!ready || !found || !canInvoke || acting}
+            onClick={() => onAct("invoke")}
+            data-action="invoke"
+            title="InvokePattern 调用匹配到的控件"
+          >
+            {acting ? <LoaderCircle size={14} className="spin" /> : <Zap size={14} />}
+            调用 Invoke
+          </button>
+          <form
+            className="field-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (ready && found && canSetValue) onAct("set_value", value);
+            }}
+          >
             <input
               className="input"
               value={value}
@@ -235,7 +261,7 @@ export function Inspector(props: Props) {
               </span>
             </div>
           )}
-          {!lastAct && <p className="hint">先在控件列表点一行，或输入描述按回车查找。</p>}
+          {!lastAct && <p className="hint">也可以先在下方控件列表点一行，会带着名称打开这里。</p>}
         </section>
 
         {/* ── 原始输入 ───────────────────────────────── */}
@@ -274,6 +300,7 @@ export function Inspector(props: Props) {
 
           <form className="field-row" onSubmit={submitText}>
             <input
+              ref={textRef}
               className="input"
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -295,17 +322,11 @@ export function Inspector(props: Props) {
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              className="btn"
-              disabled={!ready || inputting}
-              onClick={() => onInput({ kind: "key", key })}
-            >
+            <button type="button" className="btn" disabled={!ready || inputting} onClick={() => onInput({ kind: "key", key })}>
               <Keyboard size={14} />
               按键
             </button>
           </div>
-          <p className="hint">走 PostMessage，投递到私有桌面的窗口，不会抢占你的鼠标键盘。</p>
         </section>
 
         {/* ── 启动程序 ───────────────────────────────── */}
@@ -316,6 +337,7 @@ export function Inspector(props: Props) {
           </div>
           <form onSubmit={submitLaunch} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <input
+              ref={pathRef}
               id="vdmcp-launch-path"
               className="input mono"
               value={path}
@@ -334,19 +356,26 @@ export function Inspector(props: Props) {
               disabled={!desktop}
               spellCheck={false}
             />
-            <button type="submit" className="btn" style={{ width: "100%" }} disabled={!desktop || !path.trim() || launching} data-action="launch">
+            <button
+              type="submit"
+              className="btn"
+              style={{ width: "100%" }}
+              disabled={!desktop || !path.trim() || launching}
+              data-action="launch"
+            >
               {launching ? <LoaderCircle size={14} className="spin" /> : <Rocket size={14} />}
               {desktop ? "在当前私有桌面启动" : "先新建或选择一个桌面"}
             </button>
           </form>
-          <p className="hint">程序只出现在私有桌面里，等窗口就绪后自动截屏并列入舞台。</p>
         </section>
       </div>
 
-      <div className="insp-foot">
+      <footer className="insp-foot">
         <span>{status ? (status.uia_supported ? "UIA 就绪" : "UIA 不可用") : "—"}</span>
-        <span className="num">{env ? `${env.platform} · Electron ${env.electron}` : "—"}</span>
-      </div>
+        <span>
+          {env ? `${env.platform} · Electron ${env.electron}` : "—"}
+        </span>
+      </footer>
     </aside>
   );
 }

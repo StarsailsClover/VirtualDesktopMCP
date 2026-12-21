@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-AGPLNC-3.0
 // Copyright (c) 2026 StarsailsClover
 //
-// Renderer-side E2E prelude for Alpha 7 — task-desktop attach + manual
-// takeover. Executed inside the real Electron renderer by `electron/main.cjs`.
-// It only clicks real DOM elements (no direct IPC calls), so every step goes
-// through React → preload → IPC → vdmcp-mcp / vdmcp-harness → Windows desktop.
+// Renderer-side E2E prelude for task-desktop attach + manual takeover (Alpha 7
+// flow, Alpha 8 DOM). Executed inside the real Electron renderer by
+// `electron/main.cjs`. It only clicks real DOM elements (no direct IPC calls),
+// so every step goes through React → preload → IPC → vdmcp-mcp / vdmcp-harness.
 //
 // Flow: task console (own session) starts a task + runs a 6-step plan on the
-// harness desktop → the rail lists that task desktop → click 附着 (vd_attach
+// harness desktop → the sidebar lists that task desktop → click 附着 (vd_attach
 // from the monitor's OWN session) → stage previews the task window → manual
-// takeover from the monitor session: 扫描 → pick Increment → 查找 → 调用 → Count: 2.
+// takeover from the monitor session: 扫描 → pick Increment (opens the actions
+// drawer pre-filled) → 查找 → 调用 → Count: 2 → close the drawer for a clean stage.
 //
 // Globals injected by scripts/smoke.mjs: window.__VDMCP_SMOKE_PRELUDE_OPTS__ = { target, mode }
 
@@ -53,7 +54,7 @@
     steps.push(`theme:${wantTheme}`);
   }
 
-  // 1. 切到「任务」标签（内嵌 Harness 的任务台）。
+  // 1. 切到「任务」标签（内嵌 Harness 的任务台；dock 会自动变高）。
   const taskTab = await until("任务标签", () => document.querySelector('.dock [data-action="tab-task"]'));
   taskTab.click();
   steps.push("tab:task");
@@ -113,9 +114,9 @@
   steps.push(`task-run:${run.executed}/${run.total}:${run.ok ? "ok" : "failed"}`);
   if (!run.ok || run.executed !== run.total) throw new Error(`E2E: 任务计划未全部通过（${JSON.stringify(run)}）`);
 
-  // 5. 左栏「任务桌面 · Harness」应自动出现该任务桌面（TaskPanel → onTasksChanged → vd_task_status）。
+  // 5. 侧栏「任务桌面」应自动出现该任务桌面。
   const attachBtn = await until(
-    "左栏出现任务桌面附着按钮",
+    "侧栏出现任务桌面附着按钮",
     () => {
       const s = snapshot();
       const t = s.task;
@@ -152,10 +153,10 @@
     `attached:${attachedState.selected_desktop}:win=${attachedState.windows}:shot=${attachedState.shot.width}x${attachedState.shot.height}`,
   );
 
-  // 7. 人工接管（全部由监视台自己的会话发起）：扫描 → 选中 Increment → 查找 → 调用 Invoke。
-  const scanBtn = await until("主舞台扫描按钮可用", () => {
-    const b = document.querySelector('.dock-tools [data-action="scan"]') || document.querySelector('.stage [data-action="scan"]');
-    return b && !b.disabled ? b : null;
+  // 7. 人工接管（全部由监视台自己的会话发起）：dock 扫描 → 点 Increment 行（打开操作抽屉并预填）→ 查找 → 调用 Invoke。
+  const scanBtn = await until("dock 扫描按钮可用", () => {
+    const b = document.querySelector('.dock [data-action="scan"]');
+    return b && !b.disabled && idle() ? b : null;
   }, 10000);
   scanBtn.click();
   steps.push("click:scan");
@@ -180,9 +181,9 @@
   row.click();
   steps.push("pick:Increment");
 
-  const findBtn = await until("查找按钮可用", () => {
+  const findBtn = await until("查找按钮可用（抽屉已打开并预填）", () => {
     const b = document.querySelector('.inspector [data-action="find"]');
-    return b && !b.disabled ? b : null;
+    return b && !b.disabled && idle() ? b : null;
   }, 10000);
   findBtn.click();
   steps.push("click:find");
@@ -211,5 +212,12 @@
   steps.push(`shot_seq:${attachedState.shot_seq}->${after.shot_seq}`);
   if (after.selected_desktop !== taskDesktop) throw new Error("E2E: 接管后选中的桌面不再是任务桌面");
 
-  return { ok: true, steps, task_desktop: taskDesktop, note, state: after };
+  // 8. 关掉操作抽屉，让截图展示干净的主舞台 + 控件列表。
+  const closeActions = await until("关闭操作面板按钮", () => document.querySelector('.inspector [data-action="close-actions"]'));
+  closeActions.click();
+  await until("操作抽屉已关闭", () => !document.querySelector(".inspector") && snapshot().actions_open === false);
+  await sleep(300);
+  steps.push("drawer-closed");
+
+  return { ok: true, steps, task_desktop: taskDesktop, note, state: snapshot() };
 })();
