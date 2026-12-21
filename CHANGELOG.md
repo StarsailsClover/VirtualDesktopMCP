@@ -2,6 +2,66 @@
 
 <!-- GitHub@StarsailsClover -->
 
+## v26.0 Alpha 10 — 2026-12-21
+
+Live refresh, custom-named desktops and cleaner window lists — the monitor now
+polls the selected desktop on its own, desktops opened with a custom
+`vdmcp-<name>` can be attached across sessions, and Windows IME /
+input-indicator helper windows no longer show up as app windows. Tool set and
+protocol semantics are unchanged; version `26.0.0-alpha.10`.
+
+- **Live refresh in the monitor** (`monitor/src/App.tsx`,
+  `components/Dock.tsx`, `styles/app.css`):
+  - `live` state, default **on**, persisted in `localStorage`
+    (`vdmcp-monitor-live` = `"1"` / `"0"`); interval 1200 ms
+    (`LIVE_INTERVAL_MS`).
+  - Poll effect: skips while `busy`, no desktop or no window; each tick reads
+    `windows`, reorders the stage tabs, falls back to the largest window (and
+    clears `shot` / `controls` / `find` / `lastAct` / `query`) when the current
+    hwnd disappeared, then captures that window and bumps `shot_seq`.
+  - `capture(h, quiet, holdBusy)` — `handleAct` / `handleInput` hold `busy`
+    until scan / capture / status refresh finish, so polling yields to actions
+    and a failed action releases `busy` early.
+  - Dock tool strip gains a plain-text `实时` toggle (`data-action="toggle-live"`,
+    `aria-pressed`, active `color: var(--accent)`); command palette gains
+    「关闭/开启实时刷帧」 (Lucide `activity`). No badges, pills or coloured dots.
+  - Smoke snapshot gains `live`.
+  - New real-DOM E2E `monitor/scripts/prelude-live-e2e.js`: live on → new
+    desktop → launch target → drawer closed → `shot_seq` advances with no click
+    → toggle off freezes `shot_seq` for 2.8 s → toggle on resumes → scan →
+    pick Increment → find → invoke (`界面已变化`) → one more poll frame after
+    the action.
+- **Custom-named desktops attachable** (`vdmcp-core`, `vdmcp-mcp`,
+  `vdmcp-harness`): `is_vdmcp_desktop_name` relaxed from
+  `vdmcp-<digits>-<digits>` to `vdmcp-` + 1–48 chars `[A-Za-z0-9._-]`
+  (`VDMCP_DESKTOP_SUFFIX_MAX`), case-sensitive prefix; `vd_open {name}` and
+  `vd_attach {desktop}` share the validator (`invalid desktop name …` /
+  `vdmcp-<name>` wording in tool descriptions and errors). Core tests 6 → 7,
+  MCP tests 13 → 14 (new name sets accepted/rejected); harness description
+  synced.
+- **Helper-window filter** (`vdmcp-core` `lib.rs` / `win.rs`):
+  `is_system_helper_window_class` matches `IME`, `MSCTFIME UI`,
+  `UAC_InputIndicatorOverlayWnd`, `UAC Input Indicator`,
+  `Touch Tooltip Window` (case-insensitive); `window_info()` reads the class
+  with `GetClassNameW` and skips matches. On Windows 11 a target with an Edit
+  control on a private desktop used to surface two extra 50×50 untitled
+  `WS_VISIBLE` windows (input indicator) — `vd_windows` now reports
+  `windows: 1` instead of 3. New test `system_helper_classes_are_filtered`.
+- **Verification**: VM — `cargo test --workspace` (core 7, harness 7, mcp 14),
+  `npm run build`, `npm test` 17/17, Linux release build, AppImage
+  `VirtualDesktopMCP-26.0.0-alpha.10-linux-x86_64.AppImage` (127,237,142 B)
+  and `linux-unpacked` (278 MB) smoke under `xvfb-run` (`packaged: true`,
+  `resources/bin` paths). Windows 11 (MSVC) — debug / release builds,
+  `prelude-live-e2e.js` light ×3 and dark ×1 all `ok: true` (`windows: 1`,
+  `shot_seq` 7/8), regressions `prelude-e2e.js`, `prelude-palette-e2e.js`,
+  `prelude-task-e2e.js`, `prelude-attach-e2e.js` all `ok: true`; NSIS
+  `VirtualDesktopMCP-26.0.0-alpha.10-win-x64-setup.exe` (122,411,205 B;
+  `win-unpacked` 360.7 MB / 76 files), env probe (`packaged: true`,
+  `appVersion: 26.0.0-alpha.10`), packaged-exe live E2E light + dark, silent
+  install → installed-exe live E2E → silent uninstall (directory and
+  shortcuts removed). Evidence: `docs/evidence/alpha10/`; design record:
+  `_devdocs/alpha10-live-refresh.md`.
+
 ## v26.0 Alpha 9 — 2026-12-21
 
 Distribution and transport — the monitor is now a packaged desktop app with

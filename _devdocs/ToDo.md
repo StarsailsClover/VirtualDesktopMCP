@@ -119,3 +119,15 @@
 - [x] VM：`cargo test --workspace`、`cargo build --release`（Linux）、`npm run build`、`npm test`、Linux 目录打包冒烟
 - [x] Windows 真机：MSVC release 编译；`electron-builder --win` 产出 NSIS 安装包 + `win-unpacked`；用打包后的 exe 跑一遍真机 E2E（内置二进制、asar 资源路径）；记录体积
 - [x] 文档：README EN/ZH、CHANGELOG、ARCHITECTURE、`_devdocs/alpha9-distribution.md`、证据 `docs/evidence/alpha9/`、ToDo 勾选、提交推送 `v26.0`
+
+## v26.0 Alpha 10（实时刷帧 + 自定义命名桌面可附着 + 输入法辅助窗口过滤）
+
+- [x] 监视台实时刷帧：`live` 状态默认开、`localStorage["vdmcp-monitor-live"]` 持久化、`LIVE_INTERVAL_MS = 1200`；轮询 effect 读 `liveState` ref / `pollBusy`，跳过 busy / 无桌面 / 无 hwnd；`windows` → `stageOrder` → 当前 hwnd 消失则回退最大窗口并清空旧状态 → `screenshot` → `shot_seq++`；dock 纯文字「实时」开关（`data-action="toggle-live"`、`aria-pressed`、激活色 `var(--accent)`）；命令面板「关闭/开启实时刷帧」；`capture(h, quiet, holdBusy)` 让 `handleAct` / `handleInput` 全程持有 busy；smoke 快照加 `live`
+- [x] 新增真实 DOM E2E `monitor/scripts/prelude-live-e2e.js`：自动刷帧（无需点击）→ 关「实时」冻结 2.8 秒 → 恢复 → 扫描 / 选 Increment / 查找 / Invoke（`界面已变化`）→ 调用后再来一帧
+- [x] 桌面命名放宽：`is_vdmcp_desktop_name` = `vdmcp-` 前缀（大小写敏感）+ 1–48 个 `[A-Za-z0-9._-]`（`VDMCP_DESKTOP_SUFFIX_MAX`）；`vd_open {name}` 与 `vd_attach {desktop}` 共用校验；`vd_task_start` 描述同步；core 测试 6 → 7、MCP 测试 13 → 14
+- [x] 辅助窗口过滤：`vdmcp-core::is_system_helper_window_class`（`IME`、`MSCTFIME UI`、`UAC_InputIndicatorOverlayWnd`、`UAC Input Indicator`、`Touch Tooltip Window`，大小写不敏感）；`win.rs::window_class` 用 `GetClassNameW`，`window_info` 命中即跳过；测试 `system_helper_classes_are_filtered`；真机 `vd_windows` 从 3 窗口降到 1
+- [x] 版本升到 `26.0.0-alpha.10`（Cargo workspace + lock、monitor package.json + lock、mcp-client）
+- [x] VM：`cargo test --workspace`（core 7、harness 7、mcp 14）、`npm run build`、`npm test` 17/17；Linux release 构建；`electron-builder --linux` 产出 `VirtualDesktopMCP-26.0.0-alpha.10-linux-x86_64.AppImage`（127,237,142 B，`linux-unpacked` 278 MB），`xvfb-run` 冒烟 `packaged: true`、`resources/bin` 路径正确
+- [x] Windows 11 真机：MSVC debug / release 重编（`--version` 均 `26.0.0-alpha.10`）；`prelude-live-e2e.js` 浅色 ×3 + 深色 ×1 均 `ok: true`（`windows: 1`、`shot_seq` 7/8）；回归 `prelude-e2e.js` / `prelude-palette-e2e.js` / `prelude-task-e2e.js` / `prelude-attach-e2e.js` 均 `ok: true`；`live-dock-light` 证据（抽屉关闭时可见开启态「实时」开关）
+- [x] Windows 打包与安装验证：`npm run dist:win` → `VirtualDesktopMCP-26.0.0-alpha.10-win-x64-setup.exe`（122,411,205 B）+ `win-unpacked`（360.7 MB / 76 文件）；打包版环境探测 `packaged: true` / `appVersion: 26.0.0-alpha.10`；打包版 exe 实时 E2E 浅色 + 深色均 `ok: true`；静默安装 `/S /D=<隔离目录>` 退出 0、快捷方式创建；已安装副本实时 E2E 浅色 `ok: true`；静默卸载退出 0、目录与快捷方式移除、无残留进程
+- [x] 文档：README EN/ZH、CHANGELOG、ARCHITECTURE（含 Alpha 10 章节与实测 quirk）、`_devdocs/alpha10-live-refresh.md`、`docs/evidence/alpha10/README.md`、ToDo 勾选、提交推送 `v26.0`

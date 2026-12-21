@@ -361,12 +361,59 @@ desktop without taking ownership:
   silent install → installed-exe E2E → silent uninstall. Evidence:
   `docs/evidence/alpha9/`; design record: `_devdocs/alpha9-distribution.md`.
 
+## Alpha 10 — live refresh, custom-named attach, helper-window filter
+
+- **Live refresh** (`monitor/src/App.tsx`, `components/Dock.tsx`):
+  `live` state defaults to on and persists in `localStorage["vdmcp-monitor-live"]`
+  (`"1"`/`"0"`); `LIVE_INTERVAL_MS = 1200`. The poll effect (deps `[live]`)
+  reads a `liveState` ref (`busy`, desktop, hwnd, live) plus `pollBusy`, skips
+  while busy or when there is no desktop / hwnd, then each tick: `windows` →
+  `stageOrder` → `setWindows`; if the current hwnd is gone picks the largest
+  window and clears `shot` / `controls` / `find` / `lastAct` / `query`; then
+  `screenshot` for that window and `setShot({ url, meta, at, seq: ++shotSeq })`.
+  Interval cleanup sets `cancelled`. `capture(h, quiet, holdBusy)` keeps
+  `busy` held across `handleAct` / `handleInput` (scan + capture + status
+  refresh) so polling yields to manual actions; failure paths release `busy`
+  early. Dock gains a plain-text `实时` toggle (`data-action="toggle-live"`,
+  `aria-pressed`, `.tool-toggle.is-active { color: var(--accent) }`); command
+  palette gains toggle-live (`activity`). Snapshot: `live`. New E2E
+  `scripts/prelude-live-e2e.js`: live on → new desktop → launch → drawer
+  closed → `shot_seq` grows with no click → off freezes it for 2.8 s →
+  on resumes → scan → pick Increment → find → invoke (`界面已变化`) → one
+  more poll frame.
+- **Desktop naming** (`vdmcp-core::is_vdmcp_desktop_name`): `vdmcp-` prefix
+  (case-sensitive) + 1–48 chars of `[A-Za-z0-9._-]` (`VDMCP_DESKTOP_SUFFIX_MAX`).
+  `vd_open {name}` and `vd_attach {desktop}` share it (`invalid desktop name …`
+  for open, `vdmcp-<name>` wording in attach errors and tool descriptions);
+  `vd_task_start`'s `desktop` description synced. Core tests 6 → 7, MCP tests
+  13 → 14.
+- **Helper-window filter** (`vdmcp-core` `is_system_helper_window_class`,
+  `win.rs::window_class` via `GetClassNameW`): skip `IME`, `MSCTFIME UI`,
+  `UAC_InputIndicatorOverlayWnd`, `UAC Input Indicator`,
+  `Touch Tooltip Window` in `window_info()`. On Windows 11 a target with an
+  Edit control on a private desktop creates four `WS_VISIBLE` 50×50 untitled
+  helper windows (two IME, two input-indicator) with the app's own pid at the
+  bottom-right of the monitor; filtering only IME left `windows: 3`, filtering
+  all five gives `windows: 1`.
+- **Verification.** VM: `cargo test --workspace` (core 7, harness 7, mcp 14),
+  `npm run build`, `npm test` 17/17, Linux release build, AppImage
+  `VirtualDesktopMCP-26.0.0-alpha.10-linux-x86_64.AppImage` (127,237,142 B) and
+  `linux-unpacked` (278 MB) smoke under xvfb (`packaged: true`,
+  `resources/bin` paths). Windows 11: debug + release MSVC builds;
+  `prelude-live-e2e.js` light ×3 / dark ×1 all `ok: true` (`windows: 1`,
+  `shot_seq` 7/8); regressions `prelude-e2e.js`, `prelude-palette-e2e.js`,
+  `prelude-task-e2e.js`, `prelude-attach-e2e.js` all `ok: true`; NSIS
+  `VirtualDesktopMCP-26.0.0-alpha.10-win-x64-setup.exe` (122,411,205 B;
+  `win-unpacked` 360.7 MB / 76 files), packaged env probe (`packaged: true`,
+  `appVersion: 26.0.0-alpha.10`), packaged-exe live E2E light + dark, silent
+  install → installed-exe live E2E → silent uninstall (directory and shortcuts
+  removed). Evidence: `docs/evidence/alpha10/`; design record:
+  `_devdocs/alpha10-live-refresh.md`.
+
 ## Next layers (not yet implemented)
-- Alpha 10+: multi-desktop, harness running on `lpDesktop` with callback,
-  live polling of task-desktop window lists (attach currently refreshes on
-  click / explicit 截屏 / 扫描 / 刷新, there is no background frame stream),
-  attach for custom-named (`vd_open {name}`) desktops, HTTP for
-  `vdmcp-harness` / SSE streaming, code signing and macOS verification.
+- Alpha 11+: multi-desktop, harness running on `lpDesktop` with callback,
+  HTTP for `vdmcp-harness` / SSE streaming, code signing and macOS
+  verification.
 
 ## Measured quirks (Windows 11 10.0.28020, 125% scaling)
 
@@ -378,3 +425,12 @@ desktop without taking ownership:
   DPI context. A DPI-unaware target sees client coordinates divided by the
   scale factor (125% → 60,40 arrives as 48,32). Both `vdmcp` and `vdmcp-target`
   are Per-Monitor-V2 DPI aware, so coordinates are physical pixels.
+- Window handles on an inactive private desktop cannot be queried with
+  `GetClassNameW` from another process / desktop (`ERROR_INVALID_WINDOW_HANDLE`,
+  1400); from inside `vdmcp-mcp` (the process that created the desktop) the
+  class name is returned normally. Class-based filters must run in-process.
+- Windows 11 creates `IME` and `MSCTFIME UI` helper windows plus
+  `UAC_InputIndicatorOverlayWnd` / `UAC Input Indicator` for a GUI thread that
+  owns an Edit control; all are `WS_VISIBLE`, 50×50, untitled and carry the
+  app's own pid, so only a class-name filter (not size / pid / visibility)
+  removes them.
