@@ -15,8 +15,8 @@
 - [x] `vdmcp-target`：冒烟探针窗口
 - [x] `vdmcp`：doctor / desktop list / desktop smoke（JSON 报告）
 - [x] Linux `cargo check` + `cargo test` 通过；`cargo check --target x86_64-pc-windows-msvc` 通过
-- [ ] Windows 实机：`cargo build` + `cargo test` + `desktop smoke` 通过
-- [ ] 推送到 GitHub `StarsailsClover/VirtualDesktopMCP`
+- [x] Windows 实机（ZC的STRIKE6，Win11 10.0.28020，125% 缩放，非管理员）：`cargo build` + `cargo test` + `desktop smoke` 通过（证据 `docs/evidence/alpha1/`）
+- [x] 推送到 GitHub `StarsailsClover/VirtualDesktopMCP`（默认分支 `v26.0`）
 
 ## 后续
 
