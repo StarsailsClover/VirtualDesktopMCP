@@ -1,0 +1,26 @@
+# VirtualDesktopMCP ToDo
+
+<!-- GitHub@StarsailsClover -->
+
+> 开始：2026-12-21（Asia/Shanghai）｜ 目标：v26.0 Alpha 1 桌面后端 + 冒烟 CLI
+> 主开发在云主机 Linux；Windows（ZC的STRIKE6）用于实机验证。
+
+## v26.0 Alpha 1
+
+- [x] 仓库骨架：workspace、LICENSE（AGPLNC-3.0）、README（EN/ZH）、CHANGELOG、CONTRIBUTING、CI
+- [x] `vdmcp-core`：Desktop 对象（create / verify / close / unique_name）
+- [x] `vdmcp-core`：launch（CreateProcessW + lpDesktop）、windows / windows_of / wait_for_window、kill
+- [x] `vdmcp-core`：capture（PrintWindow → GetDIBits → RGBA → PNG）
+- [x] `vdmcp-core`：input（move / click / type_text / press_key / release_key，全部 PostMessage）
+- [x] `vdmcp-target`：冒烟探针窗口
+- [x] `vdmcp`：doctor / desktop list / desktop smoke（JSON 报告）
+- [x] Linux `cargo check` + `cargo test` 通过；`cargo check --target x86_64-pc-windows-msvc` 通过
+- [ ] Windows 实机：`cargo build` + `cargo test` + `desktop smoke` 通过
+- [ ] 推送到 GitHub `StarsailsClover/VirtualDesktopMCP`
+
+## 后续
+
+- [ ] Alpha 2：`vdmcp-uia`（Rust IUIAutomation：扫描/匹配/探针/语义动作/复验；移植 PrimaPoint 规则）
+- [ ] Alpha 3：`vdmcp-mcp`（stdio MCP Server，`vd_*` 工具）
+- [ ] Alpha 4：`vdmcp-harness`（内置 Harness 在私有桌面里跑，作为 MCP client）
+- [ ] Alpha 5：Electron 监视台（PFQE 壳 + React 19 + Sails + Lucide）

@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: LicenseRef-AGPLNC-3.0
+// Copyright (c) 2026 StarsailsClover
+// GitHub@StarsailsClover
+//!
+//! `vdmcp-core` — the desktop backend of VirtualDesktopMCP.
+//!
+//! On Windows a "virtual desktop" here is a **desktop object** created with
+//! `CreateDesktopW` inside the current window station (`WinSta0`). Programs
+//! launched with `lpDesktop = "WinSta0\<name>"` live on it: their windows are
+//! never composited onto the user's screen and the user's mouse and keyboard
+//! are untouched.
+//!
+//! This is an **input and visibility** boundary, not a security boundary: the
+//! agent runs as the same user in the same session and shares files, registry
+//! and network with the host.
+//!
+//! Input is posted directly to a window handle (`PostMessageW`), never through
+//! `SendInput` (which targets the *active* desktop and would hit the user's
+//! screen).
+//!
+//! On non-Windows targets the same API exists and returns
+//! [`CoreError::Unsupported`].
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+#[cfg(not(windows))]
+mod stub;
+#[cfg(windows)]
+mod win;
+
+#[cfg(not(windows))]
+pub use stub::{Desktop, current_desktop_windows, station_desktops};
+#[cfg(windows)]
+pub use win::{Desktop, current_desktop_windows, station_desktops};
+
+/// Errors returned by the desktop backend.
+#[derive(Debug, Error)]
+pub enum CoreError {
+    #[error("unsupported on this platform: {0}")]
+    Unsupported(&'static str),
+    #[error("invalid input: {0}")]
+    InvalidInput(String),
+    #[error("io error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("platform error: {0}")]
+    Platform(String),
+}
+
+pub type Result<T> = std::result::Result<T, CoreError>;
+
+/// Whether this build can create private desktops.
+pub const fn platform_supported() -> bool {
+    cfg!(windows)
+}
+
+/// A rectangle in pixels (screen coordinates for window rects, client-relative
+/// for input).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Rect {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+impl Rect {
+    pub fn width(&self) -> i32 {
+        (self.right - self.left).max(0)
+    }
+
+    pub fn height(&self) -> i32 {
+        (self.bottom - self.top).max(0)
+    }
+
+    pub fn area(&self) -> i64 {
+        i64::from(self.width()) * i64::from(self.height())
+    }
+}
+
+/// A top-level window discovered on a desktop.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WindowInfo {
+    /// Native window handle, carried as an integer.
+    pub hwnd: i64,
+    /// Owning process id.
+    pub pid: u32,
+    /// Window title (may be empty).
+    pub title: String,
+    /// Window rectangle in the desktop's (virtual) screen coordinates.
+    pub rect: Rect,
+    /// Whether the window is currently shown.
+    pub visible: bool,
+}
+
+impl WindowInfo {
+    /// Human-readable label used in diagnostics and tool output.
+    pub fn label(&self) -> String {
+        format!(
+            "0x{:x} pid={} {:?} {}x{} at ({},{}){}",
+            self.hwnd,
+            self.pid,
+            self.title,
+            self.rect.width(),
+            self.rect.height(),
+            self.rect.left,
+            self.rect.top,
+            if self.visible { "" } else { " [hidden]" }
+        )
+    }
+}
+
+/// A captured frame, RGBA8, row-major, top-down.
+#[derive(Debug, Clone)]
+pub struct Frame {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+impl Frame {
+    /// Number of distinct RGB colours present (alpha ignored). 1 means a flat
+    /// (likely blank) capture.
+    pub fn distinct_colours(&self) -> usize {
+        use std::collections::HashSet;
+        let mut set = HashSet::new();
+        for px in self.rgba.chunks_exact(4) {
+            set.insert((u32::from(px[0]) << 16) | (u32::from(px[1]) << 8) | u32::from(px[2]));
+        }
+        set.len()
+    }
+
+    /// Fraction of pixels equal to the given RGB colour.
+    pub fn colour_coverage(&self, r: u8, g: u8, b: u8) -> f32 {
+        let total = (self.width as usize * self.height as usize).max(1);
+        let hits = self
+            .rgba
+            .chunks_exact(4)
+            .filter(|px| px[0] == r && px[1] == g && px[2] == b)
+            .count();
+        hits as f32 / total as f32
+    }
+
+    /// Encode the frame as PNG (RGB8, no alpha channel).
+    pub fn to_png(&self) -> Result<Vec<u8>> {
+        let mut out = Vec::new();
+        let mut enc = png::Encoder::new(&mut out, self.width, self.height);
+        enc.set_color(png::ColorType::Rgb);
+        enc.set_depth(png::BitDepth::Eight);
+        let mut writer = enc
+            .write_header()
+            .map_err(|e| CoreError::Platform(format!("png header: {e}")))?;
+        let mut rgb = Vec::with_capacity(self.width as usize * self.height as usize * 3);
+        for px in self.rgba.chunks_exact(4) {
+            rgb.extend_from_slice(&px[..3]);
+        }
+        writer
+            .write_image_data(&rgb)
+            .map_err(|e| CoreError::Platform(format!("png data: {e}")))?;
+        drop(writer);
+        Ok(out)
+    }
+}
+
+/// Mouse button for `click_client`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MouseButton {
+    Left,
+    Right,
+}
+
+/// Parse a key name into a Windows virtual-key code.
+///
+/// `None` for unknown multi-character names. Single ASCII letters/digits map
+/// to their uppercase virtual-key code.
+pub fn parse_vk(name: &str) -> Option<u32> {
+    let lower = name.trim().to_ascii_lowercase();
+    let vk = match lower.as_str() {
+        "enter" | "return" => 0x0D,
+        "tab" => 0x09,
+        "escape" | "esc" => 0x1B,
+        "backspace" | "back" => 0x08,
+        "space" => 0x20,
+        "delete" | "del" => 0x2E,
+        "insert" | "ins" => 0x2D,
+        "home" => 0x24,
+        "end" => 0x23,
+        "pageup" | "pgup" => 0x21,
+        "pagedown" | "pgdn" => 0x22,
+        "left" => 0x25,
+        "up" => 0x26,
+        "right" => 0x27,
+        "down" => 0x28,
+        _ => {
+            let bytes = lower.as_bytes();
+            if bytes.len() != 1 {
+                return None;
+            }
+            match bytes[0] {
+                b'a'..=b'z' => u32::from(bytes[0].to_ascii_uppercase()),
+                b'0'..=b'9' => u32::from(bytes[0]),
+                _ => return None,
+            }
+        }
+    };
+    Some(vk)
+}
+
+/// Pack client x/y into the `lParam` of a mouse message.
+pub fn pack_xy(x: i32, y: i32) -> isize {
+    let x = (x as u32 & 0xFFFF) as isize;
+    let y = (y as u32 & 0xFFFF) as isize;
+    (y << 16) | x
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rect_area() {
+        let r = Rect { left: 10, top: 20, right: 110, bottom: 70 };
+        assert_eq!(r.width(), 100);
+        assert_eq!(r.height(), 50);
+        assert_eq!(r.area(), 5000);
+    }
+
+    #[test]
+    fn vk_names() {
+        assert_eq!(parse_vk("Enter"), Some(0x0D));
+        assert_eq!(parse_vk("esc"), Some(0x1B));
+        assert_eq!(parse_vk("a"), Some(0x41));
+        assert_eq!(parse_vk("7"), Some(0x37));
+        assert_eq!(parse_vk("f13"), None);
+        assert_eq!(parse_vk(""), None);
+    }
+
+    #[test]
+    fn pack_xy_packs_low_words() {
+        assert_eq!(pack_xy(100, 80), (80 << 16) | 100);
+        assert_eq!(pack_xy(0, 0), 0);
+    }
+
+    #[test]
+    fn png_roundtrip_header() {
+        let f = Frame { width: 2, height: 2, rgba: vec![255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 9, 9, 9, 255] };
+        assert_eq!(f.distinct_colours(), 4);
+        let png = f.to_png().expect("png");
+        assert_eq!(&png[..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+    }
+}

@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/vdmcp-core",
+    "crates/vdmcpd",
+    "crates/vdmcp-target",
+]
+
+[workspace.package]
+version = "26.0.0-alpha.1"
+edition = "2024"
+authors = ["StarsailsClover"]
+repository = "https://github.com/StarsailsClover/VirtualDesktopMCP"
+license-file = "LICENSE"
+rust-version = "1.85"
+
+[profile.dev]
+debug = false
+incremental = false
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = 3
+strip = true
