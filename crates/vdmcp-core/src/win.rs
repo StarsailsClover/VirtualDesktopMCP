@@ -3,7 +3,9 @@
 //! Windows implementation: private desktop objects, `PrintWindow` capture and
 //! `PostMessage` input.
 
-use crate::{CoreError, Frame, MouseButton, Rect, Result, WindowInfo, is_visible_window, pack_xy, parse_vk};
+use crate::{
+    CoreError, Frame, MouseButton, Rect, Result, WindowInfo, is_system_helper_window_class, is_visible_window, pack_xy, parse_vk,
+};
 use std::ffi::c_void;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -23,7 +25,7 @@ use windows::Win32::System::Threading::{
     STARTF_USESHOWWINDOW, STARTUPINFOW, TerminateProcess,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
+    EnumWindows, GetClassNameW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
     IsWindowVisible, PostMessageW, SW_SHOW, WM_CHAR, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP, WNDENUMPROC,
 };
@@ -334,8 +336,22 @@ unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
     TRUE
 }
 
+unsafe fn window_class(hwnd: HWND) -> String {
+    unsafe {
+        let mut buf = [0u16; 64];
+        let n = GetClassNameW(hwnd, &mut buf);
+        String::from_utf16_lossy(&buf[..n.max(0) as usize])
+    }
+}
+
 unsafe fn window_info(hwnd: HWND) -> Option<WindowInfo> {
     unsafe {
+        // Per-thread IME / input-indicator helper windows (e.g. `IME`,
+        // `MSCTFIME UI`, `UAC_InputIndicatorOverlayWnd`) are visible, 50×50
+        // and owned by the app's own process; they are never app windows.
+        if is_system_helper_window_class(&window_class(hwnd)) {
+            return None;
+        }
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
         let len = GetWindowTextLengthW(hwnd);

@@ -56,6 +56,25 @@ pub fn is_vdmcp_desktop_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
 }
 
+/// Window classes Windows creates per GUI thread (or per input session) as
+/// input/IME infrastructure. Their windows are 50×50, sit at the bottom-right
+/// of the monitor, have no title, belong to the app's own process and are
+/// `WS_VISIBLE` — so size, visibility and pid filters let them through. They
+/// are never real app windows (found on Windows 11 when a window with an Edit
+/// control lives on a private desktop: `IME`, `MSCTFIME UI`, the input
+/// indicator overlay and the touch tooltip); `vd_windows` / `vd_status` / the
+/// monitor stage skip them by class.
+pub fn is_system_helper_window_class(class: &str) -> bool {
+    const HELPER_CLASSES: [&str; 5] = [
+        "IME",
+        "MSCTFIME UI",
+        "UAC_InputIndicatorOverlayWnd",
+        "UAC Input Indicator",
+        "Touch Tooltip Window",
+    ];
+    HELPER_CLASSES.iter().any(|c| class.eq_ignore_ascii_case(c))
+}
+
 /// Whether a window is worth listing to callers / showing on the stage:
 /// visible (`WS_VISIBLE`) and at least one pixel in size. `EnumDesktopWindows`
 /// also returns the zero-size hidden helper windows every desktop carries
@@ -291,6 +310,25 @@ mod tests {
         assert!(is_vdmcp_desktop_name(&longest));
         let too_long = format!("vdmcp-{}", "a".repeat(VDMCP_DESKTOP_SUFFIX_MAX + 1));
         assert!(!is_vdmcp_desktop_name(&too_long));
+    }
+
+    #[test]
+    fn system_helper_classes_are_filtered() {
+        for c in [
+            "IME",
+            "ime",
+            "MSCTFIME UI",
+            "msctfime ui",
+            "UAC_InputIndicatorOverlayWnd",
+            "uac_inputindicatoroverlaywnd",
+            "UAC Input Indicator",
+            "Touch Tooltip Window",
+        ] {
+            assert!(is_system_helper_window_class(c), "{c}");
+        }
+        for c in ["VDMCPTarget", "Notepad", "IME Window", "UAC Input Indicator X", ""] {
+            assert!(!is_system_helper_window_class(c), "{c}");
+        }
     }
 
     #[test]
