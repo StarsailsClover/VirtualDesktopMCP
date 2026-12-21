@@ -40,6 +40,12 @@ function initialTheme(): Theme {
   return typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
+/** Largest window first: the main app window leads the tabs and is auto-selected. */
+function stageOrder(list: WindowInfo[]): WindowInfo[] {
+  const area = (w: WindowInfo) => Math.max(0, w.rect.right - w.rect.left) * Math.max(0, w.rect.bottom - w.rect.top);
+  return [...list].sort((a, b) => area(b) - area(a));
+}
+
 /** Split an argv string, honouring double quotes. */
 function parseArgv(input: string): string[] {
   const out: string[] = [];
@@ -164,7 +170,7 @@ export default function App() {
       pushLog("err", `读取窗口失败：${errText(r)}`);
       return;
     }
-    const list = r.data.windows ?? [];
+    const list = stageOrder(r.data.windows ?? []);
     setWindows(list);
     setBusy(null);
     if (list.length > 0) await selectWindow(list[0].hwnd);
@@ -238,7 +244,7 @@ export default function App() {
       pushLog("err", `读取窗口失败：${errText(w)}`);
       return;
     }
-    const ws = w.data.windows ?? [];
+    const ws = stageOrder(w.data.windows ?? []);
     setWindows(ws);
     if (ws.length === 0) {
       setHwnd(null);
@@ -442,7 +448,7 @@ export default function App() {
     await refreshStatusOnly();
     const w = await callOp<{ windows: WindowInfo[] }>("windows", { desktop });
     if (w.ok && w.data) {
-      const ws = w.data.windows ?? [];
+      const ws = stageOrder(w.data.windows ?? []);
       setWindows(ws);
       const target =
         (res.window && ws.some((x) => x.hwnd === res.window!.hwnd) ? res.window.hwnd : null) ??

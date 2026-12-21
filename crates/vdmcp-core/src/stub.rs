@@ -45,6 +45,10 @@ impl Desktop {
         unsupported("windows")
     }
 
+    pub fn visible_windows(&self) -> Result<Vec<WindowInfo>> {
+        unsupported("visible_windows")
+    }
+
     pub fn windows_of(&self, _pid: u32) -> Result<Vec<WindowInfo>> {
         unsupported("windows_of")
     }

@@ -3,7 +3,7 @@
 //! Windows implementation: private desktop objects, `PrintWindow` capture and
 //! `PostMessage` input.
 
-use crate::{CoreError, Frame, MouseButton, Rect, Result, WindowInfo, pack_xy, parse_vk};
+use crate::{CoreError, Frame, MouseButton, Rect, Result, WindowInfo, is_visible_window, pack_xy, parse_vk};
 use std::ffi::c_void;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -215,6 +215,12 @@ impl Desktop {
             Err(_) if list.is_empty() => Ok(list),
             Err(e) => Err(CoreError::Platform(format!("EnumDesktopWindows: {e}"))),
         }
+    }
+
+    /// Visible, non-empty top-level windows on this desktop (what callers
+    /// and the monitor stage want to see). See [`is_visible_window`].
+    pub fn visible_windows(&self) -> Result<Vec<WindowInfo>> {
+        Ok(self.windows()?.into_iter().filter(is_visible_window).collect())
     }
 
     /// Windows belonging to one process, largest first.

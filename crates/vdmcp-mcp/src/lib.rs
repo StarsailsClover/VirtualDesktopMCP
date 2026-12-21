@@ -162,7 +162,7 @@ pub fn tool_defs() -> Value {
         },
         {
             "name": "vd_windows",
-            "description": "List top-level windows on a managed virtual desktop.",
+            "description": "List visible top-level windows on a managed virtual desktop (hidden zero-size helper windows such as tooltips and IME/TSF message windows are filtered out).",
             "inputSchema": {
                 "type": "object",
                 "properties": { "desktop": { "type": "string" } },
@@ -382,7 +382,7 @@ impl Session {
         let mut desktops = Vec::new();
         let mut window_count = 0usize;
         for d in &self.desktops {
-            let n = d.desktop.windows().map(|w| w.len()).unwrap_or(0);
+            let n = d.desktop.visible_windows().map(|w| w.len()).unwrap_or(0);
             window_count += n;
             desktops.push(json!({
                 "name": d.desktop.name(),
@@ -452,7 +452,7 @@ impl Session {
         if verified != name {
             return Err(format!("desktop name mismatch after attach: expected {name:?}, got {verified:?}"));
         }
-        let windows = desktop.windows().map_err(|e| e.to_string())?.len();
+        let windows = desktop.visible_windows().map_err(|e| e.to_string())?.len();
         let qualified = desktop.qualified_name();
         self.desktops.push(ManagedDesktop { desktop, pids: Vec::new(), attached: true });
         Ok(ToolOutput::ok(json!({
@@ -468,7 +468,7 @@ impl Session {
     fn vd_windows(&self, args: &Value) -> std::result::Result<ToolOutput, String> {
         let name = arg_str(args, "desktop")?;
         let d = self.desktop(&name)?;
-        let windows = d.desktop.windows().map_err(|e| e.to_string())?;
+        let windows = d.desktop.visible_windows().map_err(|e| e.to_string())?;
         Ok(ToolOutput::ok(json!({ "desktop": name, "count": windows.len(), "windows": windows })))
     }
 

@@ -50,6 +50,15 @@ pub fn is_vdmcp_desktop_name(name: &str) -> bool {
     )
 }
 
+/// Whether a window is worth listing to callers / showing on the stage:
+/// visible (`WS_VISIBLE`) and at least one pixel in size. `EnumDesktopWindows`
+/// also returns the zero-size hidden helper windows every desktop carries
+/// (tooltips, IME / TSF text services, hook message windows); those are noise
+/// for `vd_windows`, `vd_status` and any UI, and `PrintWindow` fails on them.
+pub fn is_visible_window(w: &WindowInfo) -> bool {
+    w.visible && w.rect.width() > 0 && w.rect.height() > 0
+}
+
 /// Errors returned by the desktop backend.
 #[derive(Debug, Error)]
 pub enum CoreError {
@@ -263,6 +272,17 @@ mod tests {
         assert!(!is_vdmcp_desktop_name("vdmcp-a-0"));
         assert!(!is_vdmcp_desktop_name("vdmcp-12844-0-1"));
         assert!(!is_vdmcp_desktop_name("custom-12844-0"));
+    }
+
+    #[test]
+    fn visible_window_filter() {
+        let mut w = WindowInfo { hwnd: 1, pid: 2, title: "app".into(), rect: Rect { left: 0, top: 0, right: 480, bottom: 320 }, visible: true };
+        assert!(is_visible_window(&w));
+        w.visible = false;
+        assert!(!is_visible_window(&w), "hidden windows (tooltips / IME helpers) are not listed");
+        w.visible = true;
+        w.rect = Rect::default();
+        assert!(!is_visible_window(&w), "zero-size windows are not listed");
     }
 
     #[test]
