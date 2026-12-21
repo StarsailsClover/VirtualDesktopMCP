@@ -104,9 +104,11 @@ ipcMain.handle("vdmcp:env", (event) => {
 });
 
 function createWindow() {
+  // Optional size override (used by layout smoke runs): VDMCP_MONITOR_WINDOW_SIZE=1280x800
+  const sizeMatch = /^(\d{3,5})x(\d{3,5})$/i.exec(process.env.VDMCP_MONITOR_WINDOW_SIZE || "");
   const win = new BrowserWindow({
-    width: 1440,
-    height: 900,
+    width: sizeMatch ? Number(sizeMatch[1]) : 1440,
+    height: sizeMatch ? Number(sizeMatch[2]) : 900,
     minWidth: 1120,
     minHeight: 720,
     show: false,

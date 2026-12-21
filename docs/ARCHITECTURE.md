@@ -127,10 +127,45 @@ Verification: `vdmcp desktop harness-smoke --harness vdmcp-harness.exe
 --target vdmcp-target.exe --out smoke-out` (12 checks, 17-step plan, evidence
 in `docs/evidence/alpha4/`).
 
+## Alpha 5 — Electron monitor (`monitor/`)
+
+A separate Electron 45 app (own `package.json`, not a Cargo crate) that acts
+as the human-facing control plane for `vdmcp-mcp`:
+
+- Shell follows PrimaFrame Quantum on Electron: `electron/main.cjs`
+  (window, privilege hardening, IPC) → `electron/preload.cjs` (frozen
+  `window.vdmcp = { call(op, args), env() }`) → React 19 renderer in
+  `src/` bundled by Vite 8 to `dist/` (relative base, loaded from disk).
+- `main.cjs` owns the only `McpStdioClient` (`electron/mcp-client.cjs`,
+  zero-dependency NDJSON JSON-RPC 2.0). It validates the IPC sender and maps
+  a fixed whitelist (`status/list/open/windows/launch/screenshot/scan/find/
+  act/input/close/closeDesktop`) onto the 12 `vd_*` tools; the page can not
+  call arbitrary MCP methods. Server lookup: `$VDMCP_MCP_SERVER` →
+  `target/release` → `target/debug` next to the repo root.
+- BrowserWindow defaults: `contextIsolation: true`, `sandbox: true`,
+  `nodeIntegration: false`, `webviewTag: false`; `setWindowOpenHandler`
+  denies popups; `will-navigate` only allows the app URL; all permission
+  requests are denied; `index.html` carries a strict CSP (`'self'` only).
+- Renderer layout on a 12-column × 24-row grid: topbar (rows 1–2), desktop
+  rail (2 cols), window stage (7 cols; narrower window 6), inspector
+  (3 cols; narrower 4); stacks below 1000 px. Tokens live in
+  `src/styles/tokens.css` (Sails: serif display / sans body / mono data,
+  concentric radii 18/14/10/7, warm-paper light + graphite dark, accent only
+  for presence and focus, `prefers-reduced-motion`, tabular numerals).
+- State lives in `App.tsx`: status → desktop → windows → window → capture →
+  controls; every mutating action (launch, act, input, close) re-reads status,
+  re-captures, and appends to the activity log. `vd_act` also triggers a quiet
+  re-scan so control states (toggle/value/count) stay fresh.
+- Smoke hooks: `VDMCP_MONITOR_SMOKE_OUT` → `capturePage()` to PNG + JSON state
+  snapshot, `VDMCP_MONITOR_SMOKE_PRELUDE` → a renderer-side script that drives
+  the real DOM before capture, then desktops created by the run are closed.
+- Design record: `_devdocs/alpha5-monitor-design.md`; evidence:
+  `docs/evidence/alpha5/` (Linux stub smoke + Windows 11 live light/dark E2E).
+
 ## Next layers (not yet implemented)
-- Alpha 5: Electron monitor (PrimaFrame Quantum on Electron + React + Sails
-  design system + Lucide).
-- Alpha 6+: Streamable HTTP transport, multi-desktop, packaging.
+- Alpha 6+: Streamable HTTP transport, multi-desktop, packaging
+  (electron-builder, app icons), wiring `vd_task_*` (harness) into the
+  monitor.
 
 ## Measured quirks (Windows 11 10.0.28020, 125% scaling)
 

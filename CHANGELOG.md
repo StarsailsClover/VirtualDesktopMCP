@@ -2,6 +2,49 @@
 
 <!-- GitHub@StarsailsClover -->
 
+## v26.0 Alpha 5 — 2026-12-21
+
+- New `monitor/` sub-project: an Electron 45 desktop monitor in the
+  PrimaFrame Quantum on Electron shell style (main → preload → renderer),
+  React 19.3 + TypeScript 5.9 + Vite 8.4 + Lucide icons, laid out on the Sails
+  design tokens (serif display / sans body, concentric radii, warm paper light
+  theme + graphite dark theme, accent only for presence and focus,
+  `prefers-reduced-motion`, tabular numerals, 12 × 24 grid).
+- `monitor/electron/main.cjs`: single window (1440×900, min 1120×720),
+  `contextIsolation + sandbox − nodeIntegration − webviewTag`, popups denied,
+  navigation locked to the app URL, every permission request denied; one
+  validated IPC channel `vdmcp:call` mapping a whitelist of 12 ops
+  (`status/list/open/windows/launch/screenshot/scan/find/act/input/close/
+  closeDesktop`) onto the `vd_*` tools.
+- `monitor/electron/mcp-client.cjs`: dependency-free NDJSON JSON-RPC 2.0 stdio
+  client — lazy spawn (server lookup `$VDMCP_MCP_SERVER` → `target/release` →
+  `target/debug`), handshake once (`2025-06-18`), per-call timeouts, tool
+  result normalisation (JSON text block → `data`, image block → PNG data URL,
+  `isError` → thrown tool error), crash-safe pending rejection and clean
+  restart, handshake-failure child cleanup.
+- `monitor/electron/preload.cjs`: frozen `window.vdmcp = { call, env }` bridge.
+- Renderer (`monitor/src/`): desktop rail (create/close, window & process
+  counts), window stage (tabs, capture preview with size/colour/time badge,
+  re-capture, UIA control dock with state dots, activity log), inspector
+  (find → score card → invoke / set value, raw click / text / key, launch exe
+  + args), light/dark toggle with persistence, empty/error/unsupported states.
+- Tests: `monitor/tests/mcp-client.test.mjs` — 13 `node:test` cases against
+  `tests/fixtures/fake-mcp.cjs` (handshake with noise lines, framing, image
+  blocks, isError, JSON-RPC error, timeout, crash + restart, spawn failure,
+  stop). Pass on Linux and Windows.
+- Smoke: `monitor/scripts/smoke.mjs` headless Electron capture, optional
+  renderer-side prelude (`scripts/prelude-e2e.js`) driving the real UI via
+  `[data-action]` DOM clicks; main closes desktops created by the run so no
+  target process survives.
+- Evidence (`docs/evidence/alpha5/`): `monitor-smoke.png` (Linux VM, stub
+  backend, empty state + unsupported banner), `live-light.png` /
+  `live-dark.png` (Windows 11 real machine: create desktop → launch
+  `vdmcp-target.exe` → capture 480×320 → scan 4 controls → find `Increment`
+  score 100 → invoke → `Count: 1`, `invoke · 界面已变化`; dark run also shows
+  the 6-row activity log). No `vdmcp*` / `electron*` process left afterwards.
+- Workspace version bumped to `26.0.0-alpha.5`; `monitor/package.json` is
+  `26.0.0-alpha.5`.
+
 ## v26.0 Alpha 4 — 2026-12-21
 
 - New crate `vdmcp-harness` (lib + binary `vdmcp-harness`): a built-in task

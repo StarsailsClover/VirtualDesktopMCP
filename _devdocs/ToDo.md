@@ -51,7 +51,19 @@
 - [x] `vdmcp desktop harness-smoke` end-to-end (17-step plan, 12 checks)
 - [x] Windows 实机：`harness-smoke` 12/12 通过（证据 `docs/evidence/alpha4/`）；`mcp-smoke` / `uia-smoke` / `desktop smoke` 回归通过；无残留进程
 
+## v26.0 Alpha 5
+
+- [x] `monitor/` 子项目骨架：package.json（26.0.0-alpha.5）、tsconfig、vite.config、index.html（严格 CSP）
+- [x] `electron/mcp-client.cjs`：零依赖 NDJSON stdio JSON-RPC 客户端（懒启动、一次握手、超时、图像块/JSON 文本归一化、isError、崩溃拒单与重启、握手失败清理子进程）
+- [x] `electron/main.cjs`：PFQE 风格壳，安全默认（contextIsolation/sandbox/无 nodeIntegration/webviewTag、拒弹窗、导航锁、拒权限），单一 IPC 白名单 `vdmcp:call` → `vd_*`；smoke 钩子含可选 prelude 与桌面清理
+- [x] `electron/preload.cjs`：冻结的 `window.vdmcp = { call, env }`
+- [x] 渲染层 React 19 + TS：TopBar（衬线字标、连接状态、刷新、主题）、DesktopRail、WindowStage（窗口标签、截图预览、控件表、活动日志）、Inspector（查找/Invoke/设值、原始输入、启动程序）；空态/错误态/不支持平台横幅
+- [x] Sails 设计令牌：浅色暖纸 / 深色石墨、衬线标题 + 无衬线正文、同心圆角 18/14/10/7、强调色只用于在场与焦点、tabular-nums、prefers-reduced-motion、12 列 × 24 行栅格（窄屏 2·6·4 / 堆叠）
+- [x] 单测 13 项（fixture 假 MCP 服务器）Linux + Windows 通过
+- [x] VM 无头 Electron smoke（xvfb，Linux stub vdmcp-mcp 26.0.0-alpha.5）：连接成功、空态、UIA 不可用横幅
+- [x] Windows 11 真机 E2E（`prelude-e2e.js` 只点真实 DOM）：新建桌面 → 启动 vdmcp-target.exe → 480×320 截屏 → 扫描 4 个控件 → 查找 Increment（100 分）→ Invoke（Count: 1，界面已变化）；浅色 + 深色（活动日志 6 条）截图；无残留进程（证据 `docs/evidence/alpha5/`）
+- [x] 文档：README EN/ZH、CHANGELOG、ARCHITECTURE、`_devdocs/alpha5-monitor-design.md`
+
 ## 后续
 
-- [ ] Alpha 5：Electron 监视台（PFQE 壳 + React 19 + Sails + Lucide）
-- [ ] Alpha 6+：Streamable HTTP transport、多桌面并行、打包、Harness 自身以 lpDesktop 运行并回连
+- [ ] Alpha 6+：Streamable HTTP transport、多桌面并行、打包（electron-builder、图标）、Harness 自身以 lpDesktop 运行并回连、监视台接入 `vd_task_*` / 打包分发
