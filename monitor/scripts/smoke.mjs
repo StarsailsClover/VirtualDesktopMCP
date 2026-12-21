@@ -8,9 +8,12 @@
 // Linux box), lets the UI connect to whatever `vdmcp-mcp` can be resolved,
 // writes a screenshot + a compact state snapshot, then exits.
 //
-// Options: --out <png>   screenshot path (default docs/evidence/alpha5/monitor-smoke.png)
-//          --delay <ms>  wait before capture (default 2600)
-//          --gpu         keep hardware acceleration (default: disabled for headless)
+// Options: --out <png>        screenshot path (default docs/evidence/alpha5/monitor-smoke.png)
+//          --delay <ms>       wait before the prelude / capture (default 2600)
+//          --gpu              keep hardware acceleration (default: disabled for headless)
+//          --prelude <file>   renderer-side script (async IIFE) driving the real UI before capture
+//          --target <exe>     executable passed to the prelude as opts.target
+//          --mode <name>      mode passed to the prelude as opts.mode (e.g. light / dark)
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -35,6 +38,13 @@ const out = path.resolve(
 const infoPath = out.replace(/\.png$/i, "") + ".json";
 const delay = arg("--delay", "2600");
 const useGpu = process.argv.includes("--gpu");
+const prelude = arg("--prelude", "");
+const target = arg("--target", "");
+const mode = arg("--mode", "light");
+if (prelude && !fs.existsSync(path.resolve(prelude))) {
+  console.error(`prelude 脚本不存在：${prelude}`);
+  process.exit(2);
+}
 
 if (!fs.existsSync(path.join(monitorDir, "dist", "index.html"))) {
   console.error("dist/index.html 不存在，请先在 monitor/ 下执行 npm run build");
@@ -51,6 +61,10 @@ const env = {
   VDMCP_MONITOR_SMOKE_DELAY: String(delay),
   VDMCP_MONITOR_DISABLE_GPU: useGpu ? "0" : "1",
 };
+if (prelude) {
+  env.VDMCP_MONITOR_SMOKE_PRELUDE = path.resolve(prelude);
+  env.VDMCP_MONITOR_SMOKE_OPTS = JSON.stringify({ target, mode });
+}
 delete env.VDMCP_MONITOR_DEV_URL;
 
 let command = electronPath;

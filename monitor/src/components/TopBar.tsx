@@ -58,6 +58,7 @@ export function TopBar({ env, status, error, busy, theme, onRefresh, onToggleThe
           type="button"
           className="icon-btn"
           onClick={onToggleTheme}
+          data-action="theme"
           title={theme === "dark" ? "切换到浅色" : "切换到深色"}
           aria-label={theme === "dark" ? "切换到浅色" : "切换到深色"}
         >

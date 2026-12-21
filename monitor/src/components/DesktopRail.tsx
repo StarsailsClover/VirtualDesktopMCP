@@ -28,6 +28,7 @@ export function DesktopRail({ desktops, selected, busy, onSelect, onNew, onClose
           type="button"
           className="btn btn-sm"
           onClick={onNew}
+          data-action="new-desktop"
           disabled={creating || closing}
           title="在内置 Windows 桌面上新建一个私有桌面"
         >
@@ -50,6 +51,7 @@ export function DesktopRail({ desktops, selected, busy, onSelect, onNew, onClose
               <div
                 key={d.name}
                 role="option"
+                data-desktop={d.name}
                 aria-selected={active}
                 tabIndex={0}
                 className={`desktop-item${active ? " is-active" : ""}`}

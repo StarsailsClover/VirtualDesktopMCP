@@ -142,10 +142,21 @@ function createWindow() {
   }
 
   if (SMOKE_OUT) {
+    const preludePath = process.env.VDMCP_MONITOR_SMOKE_PRELUDE || "";
     win.webContents.once("did-finish-load", () => {
       const delay = Number(process.env.VDMCP_MONITOR_SMOKE_DELAY || "1500");
       setTimeout(async () => {
         try {
+          if (preludePath) {
+            // Optional renderer-side script (async IIFE) that drives the real UI
+            // through DOM clicks before the screenshot is taken.
+            const optsRaw = process.env.VDMCP_MONITOR_SMOKE_OPTS || "{}";
+            const code = `window.__VDMCP_SMOKE_PRELUDE_OPTS__ = ${optsRaw};\n` + fs.readFileSync(preludePath, "utf8");
+            const preludeResult = await win.webContents.executeJavaScript(code, true);
+            if (preludeResult !== undefined) {
+              console.log("smoke prelude:", typeof preludeResult === "string" ? preludeResult : JSON.stringify(preludeResult));
+            }
+          }
           const info = await win.webContents.executeJavaScript(
             "window.__VDMCP_SMOKE__ ? JSON.stringify(window.__VDMCP_SMOKE__()) : null",
           );
@@ -153,6 +164,22 @@ function createWindow() {
           fs.writeFileSync(SMOKE_OUT, image.toPNG());
           if (info && process.env.VDMCP_MONITOR_SMOKE_INFO) {
             fs.writeFileSync(process.env.VDMCP_MONITOR_SMOKE_INFO, info, "utf8");
+          }
+          // Smoke hygiene: close any desktops this run created so no target
+          // process outlives the monitor.
+          try {
+            if (client) {
+              const st = await client.callTool("vd_status", {});
+              for (const d of st.data?.desktops ?? []) {
+                await client.callTool("vd_close_desktop", { desktop: d.name, kill_processes: true });
+              }
+            }
+          } catch (cleanupErr) {
+            console.error("smoke cleanup:", cleanupErr && cleanupErr.message ? cleanupErr.message : cleanupErr);
+          }
+          if (client) {
+            client.stop();
+            client = null;
           }
           app.exit(0);
         } catch (err) {

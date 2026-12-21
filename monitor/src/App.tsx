@@ -405,6 +405,7 @@ export default function App() {
       selected_desktop: desktop,
       windows: windows.length,
       shot: shot ? { width: shot.meta.width, height: shot.meta.height } : null,
+      shot_seq: shot?.seq ?? 0,
       controls: controls?.length ?? null,
       panels: document.querySelectorAll(".panel").length,
       version: status?.version ?? null,

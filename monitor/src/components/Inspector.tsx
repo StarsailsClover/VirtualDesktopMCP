@@ -156,7 +156,7 @@ export function Inspector(props: Props) {
               disabled={!ready}
               spellCheck={false}
             />
-            <button type="submit" className="btn" disabled={!ready || !query.trim() || finding}>
+            <button type="submit" className="btn" disabled={!ready || !query.trim() || finding} data-action="find">
               {finding ? <LoaderCircle size={14} className="spin" /> : <Search size={14} />}
               查找
             </button>
@@ -204,6 +204,7 @@ export function Inspector(props: Props) {
               style={{ flex: 1 }}
               disabled={!ready || !found || !canInvoke || acting}
               onClick={() => onAct("invoke")}
+              data-action="invoke"
               title="InvokePattern 调用匹配到的控件"
             >
               {acting ? <LoaderCircle size={14} className="spin" /> : <Zap size={14} />}
@@ -219,7 +220,7 @@ export function Inspector(props: Props) {
               aria-label="要写入的值"
               disabled={!found}
             />
-            <button type="submit" className="btn" disabled={!ready || !found || !canSetValue || acting}>
+            <button type="submit" className="btn" disabled={!ready || !found || !canSetValue || acting} data-action="set-value">
               <FormInput size={14} />
               设置值
             </button>
@@ -333,7 +334,7 @@ export function Inspector(props: Props) {
               disabled={!desktop}
               spellCheck={false}
             />
-            <button type="submit" className="btn" style={{ width: "100%" }} disabled={!desktop || !path.trim() || launching}>
+            <button type="submit" className="btn" style={{ width: "100%" }} disabled={!desktop || !path.trim() || launching} data-action="launch">
               {launching ? <LoaderCircle size={14} className="spin" /> : <Rocket size={14} />}
               {desktop ? "在当前私有桌面启动" : "先新建或选择一个桌面"}
             </button>

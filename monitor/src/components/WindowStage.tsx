@@ -174,6 +174,7 @@ export function WindowStage(props: Props) {
                     className="icon-btn"
                     onClick={onCapture}
                     disabled={!hwnd || capturing}
+                    data-action="capture"
                     title="重新截屏"
                     aria-label="重新截屏"
                   >
@@ -184,6 +185,7 @@ export function WindowStage(props: Props) {
                     className="icon-btn"
                     onClick={onScan}
                     disabled={!hwnd || scanning}
+                    data-action="scan"
                     title="扫描控件（UIA）"
                     aria-label="扫描控件"
                   >
@@ -204,6 +206,7 @@ export function WindowStage(props: Props) {
               aria-selected={tab === "controls"}
               className={`tab${tab === "controls" ? " is-active" : ""}`}
               onClick={() => onSetTab("controls")}
+              data-action="tab-controls"
             >
               <ListTree size={14} />
               控件
@@ -215,6 +218,7 @@ export function WindowStage(props: Props) {
               aria-selected={tab === "activity"}
               className={`tab${tab === "activity" ? " is-active" : ""}`}
               onClick={() => onSetTab("activity")}
+              data-action="tab-activity"
             >
               <History size={14} />
               活动
@@ -227,6 +231,7 @@ export function WindowStage(props: Props) {
                   className="btn btn-sm btn-ghost"
                   onClick={onScan}
                   disabled={!hwnd || scanning}
+                  data-action="scan"
                   title="通过 UI Automation 扫描该窗口的控件"
                 >
                   {scanning ? <LoaderCircle size={13} className="spin" /> : <RefreshCw size={13} />}
