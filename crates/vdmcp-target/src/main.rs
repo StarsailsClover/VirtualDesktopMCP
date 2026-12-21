@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-AGPLNC-3.0
 // Copyright (c) 2026 StarsailsClover
-//! Probe window for the smoke test: a small Win32 window that
+//! Probe window for the smoke tests: a small Win32 window that
 //! - paints a solid colour + label (so PrintWindow has something to show),
-//! - logs clicks / characters / keys to a file given by `--log`,
+//! - hosts native child controls for the UIA smoke (Button "Increment",
+//!   CheckBox "Enable me", Static "Count: N", Edit with control id 101),
+//! - logs clicks / characters / keys / button / checkbox / edit changes to a
+//!   file given by `--log`,
 //! - mirrors typed text into its window title.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -32,14 +35,22 @@ mod imp {
     };
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DispatchMessageW, GetClientRect, GetMessageW,
-        PostQuitMessage, RegisterClassW, SetWindowTextW, ShowWindow, TranslateMessage, MSG,
-        SW_SHOW, WINDOW_EX_STYLE, WM_CHAR, WM_DESTROY, WM_KEYDOWN,
-        WM_LBUTTONDOWN, WM_PAINT, WM_RBUTTONDOWN, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+        CreateWindowExW, DefWindowProcW, DispatchMessageW, GetClientRect, GetDlgItem,
+        GetMessageW, GetWindowTextLengthW, GetWindowTextW, PostQuitMessage, RegisterClassW,
+        SendMessageW, SetWindowTextW, ShowWindow, TranslateMessage, BM_GETCHECK, HMENU, MSG, SW_SHOW,
+        WINDOW_EX_STYLE, WINDOW_STYLE, WM_CHAR, WM_COMMAND, WM_CREATE, WM_DESTROY, WM_KEYDOWN,
+        WM_LBUTTONDOWN, WM_PAINT, WM_RBUTTONDOWN, WNDCLASSW, WS_BORDER, WS_CHILD,
+        WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE,
     };
 
     static LOG_PATH: OnceLock<String> = OnceLock::new();
     static TYPED: Mutex<String> = Mutex::new(String::new());
+    static COUNTER: Mutex<i32> = Mutex::new(0);
+
+    const ID_BUTTON: usize = 2;
+    const ID_CHECKBOX: usize = 3;
+    const ID_STATIC: i32 = 4;
+    const ID_EDIT: i32 = 101;
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -118,9 +129,114 @@ mod imp {
         }
     }
 
+    fn create_controls(hwnd: HWND) {
+        let Ok(hinst) = (unsafe { GetModuleHandleW(None) }) else { return };
+        let button_class = wide("BUTTON");
+        let edit_class = wide("EDIT");
+        let static_class = wide("STATIC");
+        let inst = Some(hinst.into());
+        unsafe {
+            let _ = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                PCWSTR(button_class.as_ptr()),
+                windows::core::w!("Increment"),
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                20,
+                20,
+                140,
+                32,
+                Some(hwnd),
+                Some(HMENU(ID_BUTTON as *mut c_void)),
+                inst,
+                None,
+            );
+            // BS_AUTOCHECKBOX = 3
+            let _ = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                PCWSTR(button_class.as_ptr()),
+                windows::core::w!("Enable me"),
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(3),
+                20,
+                62,
+                140,
+                24,
+                Some(hwnd),
+                Some(HMENU(ID_CHECKBOX as *mut c_void)),
+                inst,
+                None,
+            );
+            let _ = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                PCWSTR(static_class.as_ptr()),
+                windows::core::w!("Count: 0"),
+                WS_CHILD | WS_VISIBLE,
+                180,
+                24,
+                140,
+                24,
+                Some(hwnd),
+                Some(HMENU(ID_STATIC as *mut c_void)),
+                inst,
+                None,
+            );
+            // ES_AUTOHSCROLL = 0x0080
+            let _ = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                PCWSTR(edit_class.as_ptr()),
+                windows::core::PCWSTR::null(),
+                WS_CHILD | WS_VISIBLE | WS_BORDER | WS_TABSTOP | WINDOW_STYLE(0x0080),
+                20,
+                100,
+                260,
+                26,
+                Some(hwnd),
+                Some(HMENU(ID_EDIT as *mut c_void)),
+                inst,
+                None,
+            );
+        }
+        log("controls_created");
+    }
+
     unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         unsafe {
             match msg {
+                WM_CREATE => {
+                    create_controls(hwnd);
+                    LRESULT(0)
+                }
+                WM_COMMAND => {
+                    let id = (wparam.0 & 0xFFFF) as i32;
+                    let code = ((wparam.0 >> 16) & 0xFFFF) as u32;
+                    match (id, code) {
+                        (2, 0) => {
+                            let mut n = COUNTER.lock().unwrap_or_else(|p| p.into_inner());
+                            *n += 1;
+                            log(&format!("button {}", *n));
+                            if let Ok(st) = GetDlgItem(Some(hwnd), ID_STATIC) {
+                                let t = wide(&format!("Count: {}", *n));
+                                let _ = SetWindowTextW(st, PCWSTR(t.as_ptr()));
+                            }
+                        }
+                        (3, 0) => {
+                            if let Ok(cb) = GetDlgItem(Some(hwnd), 3) {
+                                let r = SendMessageW(cb, BM_GETCHECK, None, None);
+                                log(&format!("checkbox {}", r.0));
+                            }
+                        }
+                        (101, 0x0300) => {
+                            if let Ok(ed) = GetDlgItem(Some(hwnd), ID_EDIT) {
+                                let len = GetWindowTextLengthW(ed);
+                                let mut buf = vec![0u16; (len.max(0) as usize) + 1];
+                                let n = GetWindowTextW(ed, &mut buf);
+                                let s = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
+                                log(&format!("edit {s}"));
+                            }
+                        }
+                        _ => {}
+                    }
+                    LRESULT(0)
+                }
                 WM_PAINT => {
                     let mut ps = PAINTSTRUCT::default();
                     let hdc = BeginPaint(hwnd, &mut ps);
@@ -135,12 +251,7 @@ mod imp {
                     SetBkMode(hdc, TRANSPARENT);
                     SetTextColor(hdc, COLORREF(0x00FF_FFFF));
                     let mut draw_rc = rc;
-                    DrawTextW(
-                        hdc,
-                        &mut text,
-                        &mut draw_rc,
-                        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-                    );
+                    DrawTextW(hdc, &mut text, &mut draw_rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                     let _ = EndPaint(hwnd, &ps);
                     LRESULT(0)
                 }
@@ -184,5 +295,5 @@ mod imp {
     }
 
     #[allow(dead_code)]
-    fn _keep(_: HBRUSH, _: *mut c_void) {}
+    fn _keep(_: HBRUSH) {}
 }
