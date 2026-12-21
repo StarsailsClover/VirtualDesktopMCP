@@ -1,0 +1,805 @@
+{
+  "checks": {
+    "close_ok": true,
+    "initialize_ok": true,
+    "launch_step_ok": true,
+    "negative_step_rejected": true,
+    "no_leak_to_user_desktop": true,
+    "ping_ok": true,
+    "plan_ok": true,
+    "screenshot_ok": true,
+    "status_ok": true,
+    "task_start_ok": true,
+    "tools_list_ok": true,
+    "windows_step_ok": true
+  },
+  "desktop": "vdmcp-harness-9532",
+  "harness": "\\\\?\\D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\target\\debug\\vdmcp-harness.exe",
+  "hwnd": 3017442,
+  "passed": true,
+  "pid": 37572,
+  "plan_len": 17,
+  "steps": [
+    {
+      "ok": true,
+      "response": {
+        "id": 1,
+        "jsonrpc": "2.0",
+        "result": {
+          "capabilities": {
+            "tools": {
+              "listChanged": false
+            }
+          },
+          "instructions": "VirtualDesktopMCP task harness. Call vd_task_start to open a private desktop for a task, then drive it with vd_task_run (a list of steps: launch, find, act, input, expect, ...) or vd_task_step one step at a time. Every step is executed by calling vdmcp-mcp over MCP. Finish with vd_task_close.",
+          "protocolVersion": "2025-06-18",
+          "serverInfo": {
+            "name": "vdmcp-harness",
+            "version": "26.0.0-alpha.4"
+          }
+        }
+      },
+      "step": "initialize"
+    },
+    {
+      "ok": true,
+      "step": "tools/list",
+      "tools": [
+        "vd_task_start",
+        "vd_task_run",
+        "vd_task_step",
+        "vd_task_status",
+        "vd_task_screenshot",
+        "vd_task_close"
+      ]
+    },
+    {
+      "ok": true,
+      "result": {
+        "desktop": "vdmcp-harness-9532",
+        "goal": "increment the counter, enable the check box, fill the edit and post raw input",
+        "ok": true,
+        "server": {
+          "name": "vdmcp-mcp",
+          "version": "26.0.0-alpha.4"
+        },
+        "state": "open",
+        "task_id": "task-1",
+        "tools": [
+          "vd_task_start",
+          "vd_task_run",
+          "vd_task_step",
+          "vd_task_status",
+          "vd_task_screenshot",
+          "vd_task_close"
+        ],
+        "verified": true
+      },
+      "step": "vd_task_start"
+    },
+    {
+      "ok": true,
+      "result": {
+        "desktop": "vdmcp-harness-9532",
+        "error": null,
+        "ms": 277,
+        "ok": true,
+        "op": "launch",
+        "pid": 37572,
+        "result": {
+          "desktop": "vdmcp-harness-9532",
+          "ok": true,
+          "pid": 37572,
+          "waited_ms": 265,
+          "window": {
+            "hwnd": 3017442,
+            "pid": 37572,
+            "rect": {
+              "bottom": 420,
+              "left": 100,
+              "right": 580,
+              "top": 100
+            },
+            "title": "VDMCP Target",
+            "visible": true
+          }
+        },
+        "state": "open",
+        "step_count": 1,
+        "task_id": "task-1",
+        "window": 3017442
+      },
+      "step": "vd_task_step launch"
+    },
+    {
+      "ok": true,
+      "step": "vd_task_step windows"
+    },
+    {
+      "meta": {
+        "bytes": 4159,
+        "desktop": "vdmcp-harness-9532",
+        "distinct_colours": 186,
+        "height": 320,
+        "ok": true,
+        "png_bytes": 4159,
+        "saved": "\\\\?\\D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\smoke-out\\task-1-1.png",
+        "width": 480,
+        "window": 3017442
+      },
+      "ok": true,
+      "png_bytes": 4159,
+      "saved": "\\\\?\\D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\smoke-out\\task-1-1.png",
+      "step": "vd_task_screenshot"
+    },
+    {
+      "executed": 17,
+      "failed": [],
+      "ok": true,
+      "run": {
+        "desktop": "vdmcp-harness-9532",
+        "executed": 17,
+        "ok": true,
+        "pid": 37572,
+        "state": "open",
+        "steps": [
+          {
+            "error": null,
+            "index": 0,
+            "ms": 139,
+            "ok": true,
+            "op": "find",
+            "result": {
+              "candidates": [
+                "点击increment按钮",
+                "increment按钮",
+                "increment"
+              ],
+              "candidates_count": 3,
+              "desktop": "vdmcp-harness-9532",
+              "found": {
+                "automation_id": "2",
+                "class_name": "Button",
+                "clipped": false,
+                "control_type": "Button",
+                "enabled": true,
+                "h": 32.0,
+                "invokable": true,
+                "legacy_default": true,
+                "name": "Increment",
+                "native_hwnd": 4393618,
+                "raw_h": 32.0,
+                "raw_w": 140.0,
+                "raw_x": 129.0,
+                "raw_y": 158.0,
+                "selection_item": false,
+                "toggle_state": "",
+                "toggleable": false,
+                "type_id": 50000,
+                "value": "",
+                "w": 140.0,
+                "x": 129.0,
+                "y": 158.0
+              },
+              "ok": true,
+              "query": "点击 Increment 按钮",
+              "score": 100,
+              "top": [
+                {
+                  "control_type": "Button",
+                  "name": "Increment",
+                  "score": 100
+                }
+              ],
+              "total": 4,
+              "window": 3017442
+            }
+          },
+          {
+            "error": null,
+            "index": 1,
+            "ms": 674,
+            "ok": true,
+            "op": "act",
+            "result": {
+              "action": "invoke",
+              "after_control": {
+                "automation_id": "2",
+                "class_name": "Button",
+                "clipped": false,
+                "control_type": "Button",
+                "enabled": true,
+                "h": 32.0,
+                "invokable": true,
+                "legacy_default": true,
+                "name": "Increment",
+                "native_hwnd": 4393618,
+                "raw_h": 32.0,
+                "raw_w": 140.0,
+                "raw_x": 129.0,
+                "raw_y": 158.0,
+                "selection_item": false,
+                "toggle_state": "",
+                "toggleable": false,
+                "type_id": 50000,
+                "value": "",
+                "w": 140.0,
+                "x": 129.0,
+                "y": 158.0
+              },
+              "changed": true,
+              "control": {
+                "automation_id": "2",
+                "class_name": "Button",
+                "clipped": false,
+                "control_type": "Button",
+                "enabled": true,
+                "h": 32.0,
+                "invokable": true,
+                "legacy_default": true,
+                "name": "Increment",
+                "native_hwnd": 4393618,
+                "raw_h": 32.0,
+                "raw_w": 140.0,
+                "raw_x": 129.0,
+                "raw_y": 158.0,
+                "selection_item": false,
+                "toggle_state": "",
+                "toggleable": false,
+                "type_id": 50000,
+                "value": "",
+                "w": 140.0,
+                "x": 129.0,
+                "y": 158.0
+              },
+              "desktop": "vdmcp-harness-9532",
+              "match_found_after": true,
+              "match_score_after": 100,
+              "method": "invoke",
+              "ok": true,
+              "probe": {
+                "moved_px": 0.0,
+                "reason": "stable",
+                "stable": true
+              },
+              "signature_after": "n=4;432aad511f04255b",
+              "signature_before": "n=4;4a1a47e2b2b31775",
+              "window": 3017442
+            }
+          },
+          {
+            "error": null,
+            "index": 2,
+            "ms": 0,
+            "ok": true,
+            "op": "expect",
+            "result": {
+              "kind": "last",
+              "observed": true,
+              "path": "changed"
+            }
+          },
+          {
+            "error": null,
+            "index": 3,
+            "ms": 28,
+            "ok": true,
+            "op": "expect",
+            "result": {
+              "hits": [
+                {
+                  "automation_id": "4",
+                  "control_type": "Text",
+                  "name": "Count: 1"
+                },
+                {
+                  "automation_id": "101",
+                  "control_type": "Edit",
+                  "name": "Count: 1"
+                }
+              ],
+              "kind": "text",
+              "text": "Count: 1"
+            }
+          },
+          {
+            "error": null,
+            "index": 4,
+            "ms": 736,
+            "ok": true,
+            "op": "act",
+            "result": {
+              "action": "invoke",
+              "after_control": {
+                "automation_id": "3",
+                "class_name": "Button",
+                "clipped": false,
+                "control_type": "CheckBox",
+                "enabled": true,
+                "h": 24.0,
+                "invokable": true,
+                "legacy_default": true,
+                "name": "Enable me",
+                "native_hwnd": 3803782,
+                "raw_h": 24.0,
+                "raw_w": 140.0,
+                "raw_x": 129.0,
+                "raw_y": 200.0,
+                "selection_item": false,
+                "toggle_state": "on",
+                "toggleable": true,
+                "type_id": 50002,
+                "value": "",
+                "w": 140.0,
+                "x": 129.0,
+                "y": 200.0
+              },
+              "changed": true,
+              "control": {
+                "automation_id": "3",
+                "class_name": "Button",
+                "clipped": false,
+                "control_type": "CheckBox",
+                "enabled": true,
+                "h": 24.0,
+                "invokable": true,
+                "legacy_default": true,
+                "name": "Enable me",
+                "native_hwnd": 3803782,
+                "raw_h": 24.0,
+                "raw_w": 140.0,
+                "raw_x": 129.0,
+                "raw_y": 200.0,
+                "selection_item": false,
+                "toggle_state": "off",
+                "toggleable": true,
+                "type_id": 50002,
+                "value": "",
+                "w": 140.0,
+                "x": 129.0,
+                "y": 200.0
+              },
+              "desktop": "vdmcp-harness-9532",
+              "match_found_after": true,
+              "match_score_after": 100,
+              "method": "invoke",
+              "ok": true,
+              "probe": {
+                "moved_px": 0.0,
+                "reason": "stable",
+                "stable": true
+              },
+              "signature_after": "n=4;7a57da0db8a992a7",
+              "signature_before": "n=4;432aad511f04255b",
+              "window": 3017442
+            }
+          },
+          {
+            "error": null,
+            "index": 5,
+            "ms": 36,
+            "ok": true,
+            "op": "expect",
+            "result": {
+              "found": true,
+              "kind": "toggle",
+              "name": "Enable me",
+              "observed": "on",
+              "state": "on"
+            }
+          },
+          {
+            "error": null,
+            "index": 6,
+            "ms": 711,
+            "ok": true,
+            "op": "act",
+            "result": {
+              "action": "set_value",
+              "after_control": {
+                "automation_id": "101",
+                "class_name": "Edit",
+                "clipped": false,
+                "control_type": "Edit",
+                "enabled": true,
+                "h": 26.0,
+                "invokable": false,
+                "legacy_default": false,
+                "name": "Count: 1",
+                "native_hwnd": 1182122,
+                "raw_h": 26.0,
+                "raw_w": 260.0,
+                "raw_x": 129.0,
+                "raw_y": 238.0,
+                "selection_item": false,
+                "toggle_state": "",
+                "toggleable": false,
+                "type_id": 50004,
+                "value": "from harness",
+                "w": 260.0,
+                "x": 129.0,
+                "y": 238.0
+              },
+              "changed": true,
+              "control": {
+                "automation_id": "101",
+                "class_name": "Edit",
+                "clipped": false,
+                "control_type": "Edit",
+                "enabled": true,
+                "h": 26.0,
+                "invokable": false,
+                "legacy_default": false,
+                "name": "Count: 1",
+                "native_hwnd": 1182122,
+                "raw_h": 26.0,
+                "raw_w": 260.0,
+                "raw_x": 129.0,
+                "raw_y": 238.0,
+                "selection_item": false,
+                "toggle_state": "",
+                "toggleable": false,
+                "type_id": 50004,
+                "value": "",
+                "w": 260.0,
+                "x": 129.0,
+                "y": 238.0
+              },
+              "desktop": "vdmcp-harness-9532",
+              "match_found_after": true,
+              "match_score_after": 100,
+              "method": "value.set_value",
+              "ok": true,
+              "probe": {
+                "moved_px": 0.0,
+                "reason": "stable",
+                "stable": true
+              },
+              "signature_after": "n=4;4c6a5662e78515d3",
+              "signature_before": "n=4;7a57da0db8a992a7",
+              "window": 3017442
+            }
+          },
+          {
+            "error": null,
+            "index": 7,
+            "ms": 29,
+            "ok": true,
+            "op": "expect",
+            "result": {
+              "automation_id": "101",
+              "expected": "from harness",
+              "found": true,
+              "kind": "value",
+              "observed": "from harness"
+            }
+          },
+          {
+            "error": null,
+            "index": 8,
+            "ms": 0,
+            "ok": true,
+            "op": "input",
+            "result": {
+              "desktop": "vdmcp-harness-9532",
+              "detail": {
+                "button": "left",
+                "kind": "click",
+                "x": 60,
+                "y": 40
+              },
+              "ok": true,
+              "window": 3017442
+            }
+          },
+          {
+            "error": null,
+            "index": 9,
+            "ms": 0,
+            "ok": true,
+            "op": "input",
+            "result": {
+              "desktop": "vdmcp-harness-9532",
+              "detail": {
+                "chars": 2,
+                "kind": "text"
+              },
+              "ok": true,
+              "window": 3017442
+            }
+          },
+          {
+            "error": null,
+            "index": 10,
+            "ms": 0,
+            "ok": true,
+            "op": "input",
+            "result": {
+              "desktop": "vdmcp-harness-9532",
+              "detail": {
+                "key": "enter",
+                "kind": "key"
+              },
+              "ok": true,
+              "window": 3017442
+            }
+          },
+          {
+            "error": null,
+            "index": 11,
+            "ms": 400,
+            "ok": true,
+            "op": "sleep",
+            "result": {
+              "slept_ms": 400
+            }
+          },
+          {
+            "error": null,
+            "index": 12,
+            "ms": 1,
+            "ok": true,
+            "op": "expect",
+            "result": {
+              "contains": "click 60 40 left",
+              "file": "\\\\?\\D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\smoke-out\\harness-target.log",
+              "found": true,
+              "kind": "log"
+            }
+          },
+          {
+            "error": null,
+            "index": 13,
+            "ms": 0,
+            "ok": true,
+            "op": "expect",
+            "result": {
+              "contains": "text hi",
+              "file": "\\\\?\\D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\smoke-out\\harness-target.log",
+              "found": true,
+              "kind": "log"
+            }
+          },
+          {
+            "error": null,
+            "index": 14,
+            "ms": 0,
+            "ok": true,
+            "op": "expect",
+            "result": {
+              "contains": "button 1",
+              "file": "\\\\?\\D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\smoke-out\\harness-target.log",
+              "found": true,
+              "kind": "log"
+            }
+          },
+          {
+            "error": null,
+            "index": 15,
+            "ms": 0,
+            "ok": true,
+            "op": "expect",
+            "result": {
+              "contains": "checkbox 1",
+              "file": "\\\\?\\D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\smoke-out\\harness-target.log",
+              "found": true,
+              "kind": "log"
+            }
+          },
+          {
+            "error": null,
+            "index": 16,
+            "ms": 0,
+            "ok": true,
+            "op": "expect",
+            "result": {
+              "contains": "edit from harness",
+              "file": "\\\\?\\D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\smoke-out\\harness-target.log",
+              "found": true,
+              "kind": "log"
+            }
+          }
+        ],
+        "task_id": "task-1",
+        "total": 17,
+        "window": 3017442
+      },
+      "step": "vd_task_run",
+      "total": 17
+    },
+    {
+      "ok": true,
+      "result": {
+        "desktop": "vdmcp-harness-9532",
+        "failed_count": 0,
+        "goal": "increment the counter, enable the check box, fill the edit and post raw input",
+        "history": [
+          {
+            "error": null,
+            "index": 0,
+            "ms": 277,
+            "ok": true,
+            "op": "launch"
+          },
+          {
+            "error": null,
+            "index": 1,
+            "ms": 1,
+            "ok": true,
+            "op": "windows"
+          },
+          {
+            "error": null,
+            "index": 2,
+            "ms": 139,
+            "ok": true,
+            "op": "find"
+          },
+          {
+            "error": null,
+            "index": 3,
+            "ms": 674,
+            "ok": true,
+            "op": "act"
+          },
+          {
+            "error": null,
+            "index": 4,
+            "ms": 0,
+            "ok": true,
+            "op": "expect"
+          },
+          {
+            "error": null,
+            "index": 5,
+            "ms": 28,
+            "ok": true,
+            "op": "expect"
+          },
+          {
+            "error": null,
+            "index": 6,
+            "ms": 736,
+            "ok": true,
+            "op": "act"
+          },
+          {
+            "error": null,
+            "index": 7,
+            "ms": 36,
+            "ok": true,
+            "op": "expect"
+          },
+          {
+            "error": null,
+            "index": 8,
+            "ms": 711,
+            "ok": true,
+            "op": "act"
+          },
+          {
+            "error": null,
+            "index": 9,
+            "ms": 29,
+            "ok": true,
+            "op": "expect"
+          },
+          {
+            "error": null,
+            "index": 10,
+            "ms": 0,
+            "ok": true,
+            "op": "input"
+          },
+          {
+            "error": null,
+            "index": 11,
+            "ms": 0,
+            "ok": true,
+            "op": "input"
+          },
+          {
+            "error": null,
+            "index": 12,
+            "ms": 0,
+            "ok": true,
+            "op": "input"
+          },
+          {
+            "error": null,
+            "index": 13,
+            "ms": 400,
+            "ok": true,
+            "op": "sleep"
+          },
+          {
+            "error": null,
+            "index": 14,
+            "ms": 1,
+            "ok": true,
+            "op": "expect"
+          },
+          {
+            "error": null,
+            "index": 15,
+            "ms": 0,
+            "ok": true,
+            "op": "expect"
+          },
+          {
+            "error": null,
+            "index": 16,
+            "ms": 0,
+            "ok": true,
+            "op": "expect"
+          },
+          {
+            "error": null,
+            "index": 17,
+            "ms": 0,
+            "ok": true,
+            "op": "expect"
+          },
+          {
+            "error": null,
+            "index": 18,
+            "ms": 0,
+            "ok": true,
+            "op": "expect"
+          }
+        ],
+        "last_error": null,
+        "ok": true,
+        "ok_count": 19,
+        "pid": 37572,
+        "shot_count": 1,
+        "state": "open",
+        "step_count": 19,
+        "task_id": "task-1",
+        "window": 3017442
+      },
+      "step": "vd_task_status"
+    },
+    {
+      "ok": true,
+      "result": {
+        "desktop": "vdmcp-harness-9532",
+        "error": "unknown step op \"nope\"",
+        "ms": 0,
+        "ok": false,
+        "op": "nope",
+        "pid": 37572,
+        "result": null,
+        "state": "open",
+        "step_count": 20,
+        "task_id": "task-1",
+        "window": 3017442
+      },
+      "step": "negative unknown step op"
+    },
+    {
+      "ok": true,
+      "result": {
+        "desktop": "vdmcp-harness-9532",
+        "failed_count": 1,
+        "killed": [
+          37572
+        ],
+        "ok": true,
+        "ok_count": 19,
+        "steps": 20,
+        "task_id": "task-1"
+      },
+      "step": "vd_task_close"
+    },
+    {
+      "ok": true,
+      "step": "after close",
+      "target_gone": true,
+      "task_forgotten": true
+    }
+  ],
+  "target": "\\\\?\\D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\target\\debug\\vdmcp-target.exe",
+  "task_id": "task-1",
+  "version": "26.0.0-alpha.4"
+}
