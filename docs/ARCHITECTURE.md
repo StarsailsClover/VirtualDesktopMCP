@@ -56,9 +56,40 @@ No `FromPoint` / `WindowFromPoint` anywhere (active-desktop semantics).
 `Uia` is created and used on one thread; COM is uninitialised on drop when it was
 initialised here.
 
-## Next layers (not yet implemented)
+## Alpha 3 — vdmcp-mcp
 
-- `vdmcp-mcp`: stdio MCP server (`rmcp`) exposing `vd_*` tools.
+```text
+MCP client ──stdio (newline-delimited JSON-RPC 2.0)──► vdmcp-mcp
+   initialize / ping / tools/list / tools/call        Server::handle_line → dispatch
+   notifications (no id) are ignored                   Session (managed desktops + launched pids)
+                                                       └─ vdmcp-core (create/launch/windows/capture/input/kill)
+                                                       └─ vdmcp-uia  (scan/find/probe/invoke/set_value/signature)
+```
+
+Tools: `vd_status`, `vd_open`, `vd_list`, `vd_windows`, `vd_launch`,
+`vd_screenshot` (image/png content block + metadata text block), `vd_scan`,
+`vd_find`, `vd_act` (invoke | set_value; match → probe → act → rescan +
+signature compare → `changed`), `vd_input` (click/move/text/key/release_key),
+`vd_close`, `vd_close_desktop`.
+
+Rules:
+- A `window` handle is accepted only if it currently belongs to a window on a
+  managed virtual desktop (`resolve_window`), so a stray handle cannot make the
+  server capture or touch the user's own windows.
+- Tool-level failures → `{isError: true, content: [text]}`; protocol errors →
+  JSON-RPC error (`-32700` parse, `-32601` method, `-32602` unknown tool).
+- `vdmcp-mcp` sets `SetProcessDpiAwarenessContext(PMv2)` at startup: posted
+  input coordinates are physical pixels and UIA rectangles match them
+  (measured at 125% scaling: a DPI-unaware process had (60,40) delivered as
+  (75,50) to a DPI-aware target window).
+- `Control.signature()` now includes `toggle_state`, so toggling a check box
+  is visible to `vd_act`'s after-check.
+
+Verification: `vdmcp desktop mcp-smoke --server vdmcp-mcp.exe --target
+vdmcp-target.exe --out smoke-out` (a minimal Rust JSON-RPC client, 18 checks,
+evidence in `docs/evidence/alpha3/`).
+
+## Next layers (not yet implemented)
 - `vdmcp-harness`: DolaLike-derived agent loop launched with
   `lpDesktop = WinSta0\<name>` so its children inherit the private desktop;
   it connects back to the same MCP tool surface as a client.

@@ -2,6 +2,30 @@
 
 <!-- GitHub@StarsailsClover -->
 
+## v26.0 Alpha 3 — 2026-12-21
+
+- New crate `vdmcp-mcp` (binary `vdmcp-mcp`): stdio MCP server
+  (newline-delimited JSON-RPC 2.0; `initialize`, `ping`, `tools/list`,
+  `tools/call`; notifications ignored; `-32700` / `-32601` / `-32602`).
+  12 tools: `vd_status`, `vd_open`, `vd_list`, `vd_windows`, `vd_launch`,
+  `vd_screenshot` (PNG image block + metadata), `vd_scan`, `vd_find`, `vd_act`
+  (match → stability probe → invoke / set_value → rescan + signature compare),
+  `vd_input` (click / move / text / key / release_key), `vd_close`,
+  `vd_close_desktop`. Window handles are accepted only for windows on managed
+  virtual desktops. Tool failures are `isError: true` text blocks.
+- `vdmcp-uia`: `Control.toggle_state` (`off` / `on` / `indeterminate`) is read
+  from TogglePattern and included in the window signature, so check-box
+  changes are visible to `vd_act`'s after-check.
+- `vdmcp-mcp` declares per-monitor-v2 DPI awareness at startup. Measured on
+  Windows 11 at 125%: a DPI-unaware process had posted input coordinates
+  scaled by the system (client (60,40) arrived as (75,50) at the DPI-aware
+  target); PMv2 fixes it (same as `vdmcp.exe`).
+- `vdmcpd`: `desktop mcp-smoke` spawns `vdmcp-mcp`, drives a full session with a
+  minimal JSON-RPC client and writes `mcp-report.json` + `mcp-screenshot.png`.
+- Verified on Windows 11: `mcp-smoke` 18/18 checks pass (evidence in
+  `docs/evidence/alpha3/`); `uia-smoke` and `desktop smoke` regressions pass.
+- Workspace version 26.0.0-alpha.3; `vdmcp-core` stub gains `release_key`.
+
 ## v26.0 Alpha 2 — 2026-12-21
 
 - New crate `vdmcp-uia` (Rust-native `IUIAutomation`, no PowerShell):

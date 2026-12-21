@@ -30,8 +30,18 @@
 - [x] `vdmcp desktop uia-smoke` + 6 unit tests (Linux) + Windows cross-check
 - [x] Windows 实机：`uia-smoke` 18 项检查全部通过（证据 `docs/evidence/alpha2/`）；Alpha 1 `desktop smoke` 回归通过
 
+## v26.0 Alpha 3
+
+- [x] `vdmcp-mcp` crate: stdio JSON-RPC 2.0 server (initialize / ping / tools/list / tools/call; notifications ignored; protocol errors -32700/-32601/-32602)
+- [x] 12 tools: vd_status, vd_open, vd_list, vd_windows, vd_launch, vd_screenshot (PNG image block), vd_scan, vd_find, vd_act (invoke / set_value + probe + after-check), vd_input, vd_close, vd_close_desktop
+- [x] Window handles restricted to windows on managed virtual desktops
+- [x] `vdmcp-uia`: Control.toggle_state in scan + signature (checkbox change visible)
+- [x] `vdmcp-mcp`: PMv2 DPI awareness (fixes posted click coords scaled 1.25x at 125% scaling)
+- [x] `vdmcp desktop mcp-smoke` end-to-end client (6 unit tests in vdmcp-mcp, Linux stdio pipe test, Windows cross-check)
+- [x] Windows 实机：`mcp-smoke` 18/18 通过（证据 `docs/evidence/alpha3/`）；`uia-smoke` / `desktop smoke` 回归通过
+
 ## 后续
 
-- [ ] Alpha 3：`vdmcp-mcp`（stdio MCP Server，`vd_*` 工具）
-- [ ] Alpha 4：`vdmcp-harness`（内置 Harness 在私有桌面里跑，作为 MCP client）
+- [ ] Alpha 4：`vdmcp-harness`（内置 Harness 在私有桌面里跑，作为 MCP client；`vd_task_*`）
 - [ ] Alpha 5：Electron 监视台（PFQE 壳 + React 19 + Sails + Lucide）
+- [ ] Alpha 6+：Streamable HTTP transport、多桌面并行、打包
