@@ -47,6 +47,22 @@ Monitor task console — the Electron monitor now drives the built-in harness
 - Evidence (`docs/evidence/alpha6/`): `live-task-light.png` /
   `live-task-dark.png` + JSON snapshots, Windows 11 real machine, Electron
   45.8.2, no residual processes after the run.
+- Branch-coverage E2E (`scripts/prelude-task-branches-e2e.js`, light + dark on
+  Windows 11): a plan failing at `#4/4` (`expect "Count: 2"`) shows the error
+  banner and runline `上次运行止于 #4/4 步 · expect：…`; 下一步 after the plan is
+  consumed reports `计划已经执行完毕，没有下一步`; the smoke prelude can return
+  `{ reload: { delay } }` so `main.cjs` reloads the renderer (capped at 3
+  reloads, `smoke.mjs` timeout 180 s) and 刷新状态 with no task id recovers
+  `task-1` (步骤 4 · 成功 3 · 失败 1, window/pid chips, 4 history rows); a fresh
+  task then runs 下一步 ×3 (`上一步 #1 launch · 成功`, `#2 scan`, `#3 act`) and
+  任务截屏 480×320 (`Count: 1`). Evidence:
+  `docs/evidence/alpha6/live-task-branches-{light,dark}.{png,json}`. The
+  original 6-step prelude was re-run as a regression and still passes.
+- Fixes found by that run: `vd_task_step` now returns `index`
+  (`history.len() - 1`) — previously the 上一步 runline rendered `#NaN`; the
+  monitor also falls back to `cursor` when `index` is missing. The failure
+  runline was reworded from “上次运行 4/4 步 · 卡在 #4 …” to “上次运行止于 #N/T
+  步 · op：…”.
 - Known boundary: each `vdmcp-mcp` process owns its own managed-desktop
   list; the task's desktop lives in the harness's inner `vdmcp-mcp`, so it
   does not appear in the monitor rail/stage (which show the monitor's own

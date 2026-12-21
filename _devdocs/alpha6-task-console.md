@@ -101,11 +101,28 @@ renderer (TaskPanel.tsx)
   任务 task-1 已开始（私有桌面 vdmcp-25300-0）。
 - 无残留进程。
 
-未在真机 E2E 覆盖（仅代码路径）：
+第二轮真机 E2E（`prelude-task-branches-e2e.js`，仅操作真实 DOM；浅色 + 深色均通过，无残留进程）：
 
-- 「下一步」按钮（逐条 `vd_task_step`）。
-- 未持有 task_id 时「刷新状态」从列表恢复任务。
-- 任务失败分支（`run` / `step` 返回 `isError` JSON 时的解析与“卡在第 N 步”提示）。
+- 失败分支：计划 `[launch, scan, act Invoke Increment, expect kind:text "Count: 2"]` 在第 4 步失败
+  → 错误条 `计划在第 4 步（expect）失败：no control shows text "Count: 2"`，运行结论行
+  `上次运行止于 #4/4 步 · expect：…`（`is-err`），cursor = 4。据此把失败结论行文案从
+  “上次运行 4/4 步 · 卡在 #4 …” 改成 “上次运行止于 #N/T 步 · op：…”，避免看起来像跑完了。
+- 计划耗尽：失败后再点「下一步」→ `计划已经执行完毕，没有下一步`，cursor 保持 4。
+- 窗口重载（`main.cjs` 的 smoke prelude 重载握手，最多 3 次）+ 刷新状态恢复：重载后渲染层状态
+  清空、主进程 harness 仍持有任务；点「刷新状态」（不传 task_id）列出任务并采用第一个：
+  `task-1` / `vdmcp-12844-0`，步骤 4 · 成功 3 · 失败 1，窗口与 pid 徽标补齐，历史 4 行
+  （第 4 行 `expect … no control shows text "Count: 2"`）。
+- 关闭任务 → 新建任务 → 「下一步」×3：`上一步 #1 launch · 成功（298 ms）`、
+  `上一步 #2 scan · 成功（49 ms）`、`上一步 #3 act · 成功（700 ms）`；任务截屏 480×320
+  （`Count: 1`）。
+- 回归：原 `prelude-task-e2e.js` 6 步流程（`6/6 全部通过`）在新 `main.cjs` smoke 逻辑下重跑通过。
+
+本轮真机 E2E 抓到的缺陷并修复（提交 `9360d5a`）：harness 的 `vd_task_step` 返回里没有
+`index`，监视台「上一步」行渲染出 `#NaN`。修复：harness 单步返回新增
+`index = history.len() - 1`；`TaskPanel` 在 `index` 缺失时回退用 `cursor`（即已推进后的步号）。
+
+仍未单独覆盖：`vd_task_step` 失败分支（`isError` JSON → `上一步 … 失败`），它与 `handleRun`
+共用 `parseToolPayload`，逻辑相同但未在真机触发。
 
 ## 已知边界
 

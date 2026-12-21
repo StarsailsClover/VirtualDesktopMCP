@@ -109,7 +109,7 @@ How it finds the servers: `vdmcp-mcp` from `$VDMCP_MCP_SERVER`, then `../target/
 
 Known boundary: each `vdmcp-mcp` process keeps its own managed-desktop list. The desktop owned by a task lives in the harness's inner `vdmcp-mcp`, so the rail/stage (which show the monitor's own session) do not list it; the task console shows its own status, screenshot and history. Closing a task (or the smoke cleanup) calls `vd_task_close`, which closes the desktop and kills its processes.
 
-Live evidence (Windows 11 real machine, Electron 45.8.2): Alpha 5 `docs/evidence/alpha5/live-light.png` and `live-dark.png` (`scripts/prelude-e2e.js`); Alpha 6 task console `docs/evidence/alpha6/live-task-light.png` and `live-task-dark.png` (`scripts/prelude-task-e2e.js`: fill goal + 6-step plan → 开始任务 → 运行计划 → `6/6 ok` → 任务截屏 480×320 → dark: activity tab).
+Live evidence (Windows 11 real machine, Electron 45.8.2): Alpha 5 `docs/evidence/alpha5/live-light.png` and `live-dark.png` (`scripts/prelude-e2e.js`); Alpha 6 task console `docs/evidence/alpha6/live-task-light.png` and `live-task-dark.png` (`scripts/prelude-task-e2e.js`: fill goal + 6-step plan → 开始任务 → 运行计划 → `6/6 ok` → 任务截屏 480×320 → dark: activity tab) plus `live-task-branches-light.png` / `live-task-branches-dark.png` (`scripts/prelude-task-branches-e2e.js`: failing plan `#4/4 expect` → exhausted 下一步 → renderer reload → 刷新状态 recovers the task → 下一步 ×3 → 任务截屏 `Count: 1`).
 
 ## Repository layout
 

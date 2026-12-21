@@ -72,6 +72,8 @@
 - [x] `TaskPanel.tsx` + `WindowStage`「任务」标签：目标 + JSON 计划、开始任务 / 运行计划 / 下一步 / 刷新状态 / 任务截屏 / 关闭任务、状态条、运行结论、任务截屏、步骤历史；任务事件写入活动日志
 - [x] 单测 15 项（新增 `resolveHarnessPath` 与第二身份握手 2 例）Linux + Windows 通过；`npm run build`、`cargo build --workspace` 通过
 - [x] Windows 11 真机 E2E（`prelude-task-e2e.js` 只点真实 DOM）：填目标 + 6 步计划 → 开始任务 → 运行计划 6/6 全部通过 → 任务截屏 480×320 → 浅色/深色截图；无残留进程（证据 `docs/evidence/alpha6/`）
+- [x] Windows 11 真机 E2E 第二轮（`prelude-task-branches-e2e.js`，浅色 + 深色）：失败分支（第 4 步 expect 失败 → `上次运行止于 #4/4 步 · expect：…`）→ 计划耗尽「下一步」→ 窗口重载后「刷新状态」恢复任务（task-1，4 步 / 3 成功 / 1 失败）→ 关闭并新建任务 → 「下一步」×3 → 任务截屏 480×320；无残留进程（证据 `docs/evidence/alpha6/live-task-branches-*.png`）
+- [x] 真机发现并修复：`vd_task_step` 返回补 `index`（`9360d5a`），`TaskPanel` 上一步行在缺 `index` 时回退 `cursor`，不再显示 `#NaN`；smoke prelude 支持 `{reload:{delay}}` 重载握手（上限 3 次）
 - [x] 文档：README EN/ZH、CHANGELOG、ARCHITECTURE、`_devdocs/alpha6-task-console.md`、`docs/evidence/alpha6/README.md`
 
 ## 后续

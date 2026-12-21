@@ -201,10 +201,21 @@ built-in task harness from the same window:
   on the monitor session, while the Task tab shows the task's own status,
   screenshot and history. Desktop attach/sharing across processes is left
   for a later alpha.
+- Step payload: `vd_task_step` returns `index = history.len() - 1` alongside
+  `op/ok/error/ms/step_count`; the TaskPanel's 上一步 runline uses it (and
+  falls back to the advanced `cursor` if an older harness omits it).
+- Smoke reload handshake (smoke-only, `SMOKE_OUT` guard): the prelude may
+  return `{ reload: { delay } }`; `main.cjs` reloads the renderer and re-runs
+  the prelude on the next `did-finish-load` (max 3 reloads). Used to verify
+  刷新状态 recovering an open harness task after the renderer state is lost;
+  `smoke.mjs` timeout is 180 s.
 - Design record: `_devdocs/alpha6-task-console.md`; evidence:
   `docs/evidence/alpha6/` (`live-task-light.png` / `live-task-dark.png` +
   JSON snapshots, Windows 11 real machine, E2E `scripts/prelude-task-e2e.js`,
-  6-step plan `6/6 全部通过`, task screenshot 480×320).
+  6-step plan `6/6 全部通过`, task screenshot 480×320; branch E2E
+  `scripts/prelude-task-branches-e2e.js`, `live-task-branches-*.png`: failing
+  plan `#4/4 expect`, exhausted 下一步, reload + status recovery (4 steps /
+  3 ok / 1 failed), single-step ×3, task screenshot `Count: 1`).
 
 ## Next layers (not yet implemented)
 - Alpha 6+: Streamable HTTP transport, multi-desktop, packaging

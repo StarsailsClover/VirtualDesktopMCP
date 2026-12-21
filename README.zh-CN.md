@@ -104,7 +104,7 @@ npm run smoke          # 无头 Electron 截图 -> docs/evidence/alpha5/monitor-
 
 已知边界：每个 `vdmcp-mcp` 进程各自维护自己的受管桌面列表。任务使用的桌面由 Harness 内嵌的 `vdmcp-mcp` 持有，因此左栏/主舞台（显示监视台自身会话）不会列出它；任务台在自己的面板里展示状态、截屏与历史。关闭任务（或 smoke 清理）会调用 `vd_task_close`，关闭桌面并结束其中进程。
 
-真机证据（Windows 11，Electron 45.8.2）：Alpha 5 的 `docs/evidence/alpha5/live-light.png` 与 `live-dark.png`（`scripts/prelude-e2e.js`）；Alpha 6 任务台的 `docs/evidence/alpha6/live-task-light.png` 与 `live-task-dark.png`（`scripts/prelude-task-e2e.js`：填目标 + 6 步计划 → 开始任务 → 运行计划 → `6/6 全部通过` → 任务截屏 480×320 → 深色切到活动标签）。
+真机证据（Windows 11，Electron 45.8.2）：Alpha 5 的 `docs/evidence/alpha5/live-light.png` 与 `live-dark.png`（`scripts/prelude-e2e.js`）；Alpha 6 任务台的 `docs/evidence/alpha6/live-task-light.png` 与 `live-task-dark.png`（`scripts/prelude-task-e2e.js`：填目标 + 6 步计划 → 开始任务 → 运行计划 → `6/6 全部通过` → 任务截屏 480×320 → 深色切到活动标签），以及 `live-task-branches-light.png` / `live-task-branches-dark.png`（`scripts/prelude-task-branches-e2e.js`：失败计划 `#4/4 expect` → 计划耗尽后的「下一步」→ 窗口重载 → 「刷新状态」恢复任务 → 「下一步」×3 → 任务截屏 `Count: 1`）。
 
 ## 许可
 
