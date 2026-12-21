@@ -31,6 +31,20 @@ import "./styles/tokens.css";
 import "./styles/app.css";
 
 const THEME_KEY = "vdmcp-monitor-theme";
+const LIVE_KEY = "vdmcp-monitor-live";
+/** Alpha 10 live refresh: how often the stage quietly re-polls windows + frame. */
+const LIVE_INTERVAL_MS = 1200;
+
+function initialLive(): boolean {
+  try {
+    const saved = localStorage.getItem(LIVE_KEY);
+    if (saved === "0") return false;
+    if (saved === "1") return true;
+  } catch {
+    /* ignore */
+  }
+  return true;
+}
 
 function initialTheme(): Theme {
   try {
@@ -91,6 +105,8 @@ export default function App() {
   const [lastAct, setLastAct] = useState<ActResult | null>(null);
   const [query, setQuery] = useState("");
   const [theme, setTheme] = useState<Theme>(initialTheme);
+  // Live refresh (Alpha 10): on by default, persisted, pausable from the dock.
+  const [live, setLive] = useState<boolean>(initialLive);
 
   // On-demand layers: the actions drawer (find / input / launch) and the palette.
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -100,6 +116,22 @@ export default function App() {
   const logId = useRef(0);
   const shotSeq = useRef(0);
   const focusTick = useRef(0);
+  // Latest values for the live-refresh loop (it must not re-subscribe per state change).
+  const liveState = useRef({ busy, desktop, hwnd, live });
+  liveState.current = { busy, desktop, hwnd, live };
+  const pollBusy = useRef(false);
+
+  function toggleLive() {
+    setLive((v) => {
+      const next = !v;
+      try {
+        localStorage.setItem(LIVE_KEY, next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }
 
   function pushLog(kind: ActivityKind, text: string) {
     const item: ActivityItem = { id: ++logId.current, kind, text, at: Date.now() };
@@ -167,10 +199,10 @@ export default function App() {
     return null;
   }
 
-  async function capture(h: number, quiet = false) {
-    setBusy("screenshot");
+  async function capture(h: number, quiet = false, holdBusy = false) {
+    if (!holdBusy) setBusy("screenshot");
     const r = await callOp<ShotMeta>("screenshot", { window: h });
-    setBusy(null);
+    if (!holdBusy) setBusy(null);
     if (r.ok && r.image && r.data) {
       setShot({ url: r.image, meta: r.data, at: Date.now(), seq: ++shotSeq.current });
       if (!quiet) pushLog("ok", `截屏 ${r.data.width}×${r.data.height}（${r.data.bytes} 字节）`);
@@ -420,8 +452,8 @@ export default function App() {
     const args: Record<string, unknown> = { window: hwnd, query: q, action };
     if (action === "set_value") args.text = text ?? "";
     const r = await callOp<ActResult>("act", args);
-    setBusy(null);
     if (!r.ok || !r.data) {
+      setBusy(null);
       pushLog("err", `${action === "invoke" ? "调用" : "设置值"}失败：${errText(r)}`);
       return;
     }
@@ -431,10 +463,13 @@ export default function App() {
       "ok",
       `${a.method}「${a.control.name || a.control.control_type}」· ${a.changed ? "界面已变化" : "签名未变"}`,
     );
+    // Keep `busy` set through the post-action rescan + capture so the live
+    // refresh loop cannot race the composite action halfway.
     const s = await callOp<ScanResult>("scan", { window: hwnd });
     if (s.ok && s.data) setControls(s.data.controls ?? []);
-    await capture(hwnd, true);
+    await capture(hwnd, true, true);
     await refreshStatusOnly();
+    setBusy(null);
   }
 
   async function handleInput(payload: {
@@ -447,8 +482,8 @@ export default function App() {
     if (hwnd == null) return;
     setBusy("input");
     const r = await callOp("input", { window: hwnd, ...payload });
-    setBusy(null);
     if (!r.ok) {
+      setBusy(null);
       pushLog("err", `输入失败：${errText(r)}`);
       return;
     }
@@ -459,7 +494,8 @@ export default function App() {
           ? `输入文本「${payload.text}」`
           : `按键 ${payload.key}`;
     pushLog("ok", `${label} 已投递`);
-    await capture(hwnd, true);
+    await capture(hwnd, true, true);
+    setBusy(null);
   }
 
   async function handleLaunch(path: string, argsStr: string) {
@@ -496,6 +532,55 @@ export default function App() {
     await refreshStatusOnly();
   }
 
+  // Live refresh loop (Alpha 10): while enabled, quietly re-read the selected
+  // desktop's window list and re-capture its current window so the stage (and
+  // an attached task desktop being driven by the harness) stays current
+  // without manual clicks. It never flips `busy` (no spinner, no log spam),
+  // skips ticks while another call is in flight, and stops when disabled or
+  // when there is nothing selected.
+  useEffect(() => {
+    if (!live) return;
+    let cancelled = false;
+    const tick = async () => {
+      const cur = liveState.current;
+      if (pollBusy.current || cur.busy || !cur.live || !cur.desktop || cur.hwnd == null) return;
+      pollBusy.current = true;
+      try {
+        const w = await callOp<{ windows: WindowInfo[] }>("windows", { desktop: cur.desktop });
+        if (cancelled || !w.ok || !w.data) return;
+        const ws = stageOrder(w.data.windows ?? []);
+        setWindows(ws);
+        const latest = liveState.current;
+        const keep = latest.hwnd != null && ws.some((x) => x.hwnd === latest.hwnd);
+        const target = keep ? latest.hwnd : (ws[0]?.hwnd ?? null);
+        if (target == null) {
+          setHwnd(null);
+          setShot(null);
+          return;
+        }
+        if (target !== latest.hwnd) {
+          setHwnd(target);
+          setShot(null);
+          setControls(null);
+          setFind(null);
+          setLastAct(null);
+          setQuery("");
+        }
+        const r = await callOp<ShotMeta>("screenshot", { window: target });
+        if (cancelled || !r.ok || !r.image || !r.data) return;
+        if (!liveState.current.live) return;
+        setShot({ url: r.image, meta: r.data, at: Date.now(), seq: ++shotSeq.current });
+      } finally {
+        pollBusy.current = false;
+      }
+    };
+    const id = window.setInterval(() => void tick(), LIVE_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [live]);
+
   // Smoke hook: lets scripts/smoke.mjs read a compact state snapshot.
   useEffect(() => {
     window.__VDMCP_SMOKE__ = () => ({
@@ -513,12 +598,13 @@ export default function App() {
       panels: document.querySelectorAll(".panel").length,
       actions_open: actionsOpen,
       palette_open: paletteOpen,
+      live,
       version: status?.version ?? null,
     });
     return () => {
       delete window.__VDMCP_SMOKE__;
     };
-  }, [desktop, windows.length, shot, controls, status, tasks, actionsOpen, paletteOpen]);
+  }, [desktop, windows.length, shot, controls, status, tasks, actionsOpen, paletteOpen, live]);
 
   // ── Command palette entries: everything reachable without hunting for it ──
   const desktops = status?.desktops ?? [];
@@ -637,6 +723,14 @@ export default function App() {
       run: () => setTab("task"),
     },
     {
+      id: "live",
+      group: "面板",
+      label: live ? "关闭实时刷帧" : "开启实时刷帧",
+      icon: "activity",
+      keywords: "live refresh poll auto 实时 刷帧 自动 刷新",
+      run: () => toggleLive(),
+    },
+    {
       id: "theme",
       group: "面板",
       label: theme === "dark" ? "切换到浅色" : "切换到深色",
@@ -719,6 +813,8 @@ export default function App() {
           activity={activity}
           pickedName={query.trim() || null}
           busy={busy}
+          live={live}
+          onToggleLive={toggleLive}
           onSetTab={setTab}
           onScan={() => void handleScan()}
           onCapture={() => hwnd != null && void capture(hwnd)}

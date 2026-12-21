@@ -878,6 +878,37 @@ select.input {
   white-space: nowrap;
 }
 
+/* Live refresh toggle: plain text, accent only while it is on (presence). */
+.tool-toggle {
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 30px;
+  cursor: pointer;
+  flex: none;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+
+.tool-toggle:hover {
+  background: var(--tint-hover);
+  color: var(--ink-2);
+}
+
+.tool-toggle.is-active {
+  color: var(--accent);
+}
+
+.tool-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .dock-body {
   flex: 1;
   min-height: 0;

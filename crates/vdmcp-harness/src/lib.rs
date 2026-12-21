@@ -196,7 +196,7 @@ pub fn tool_defs() -> Value {
                 "type": "object",
                 "properties": {
                     "goal": { "type": "string", "description": "Free-form goal, recorded with the task." },
-                    "desktop": { "type": "string", "description": "Optional desktop name (no backslash). Default: vdmcp-<pid>-<n>." },
+                    "desktop": { "type": "string", "description": "Optional desktop name: must match vdmcp-<name> where <name> is 1–48 ASCII letters, digits, '-', '_' or '.' (e.g. vdmcp-editor); such a desktop can also be attached from another session with vd_attach. Default: vdmcp-<pid>-<n>." },
                     "out_dir": { "type": "string", "description": "Optional directory where screenshots are saved as PNG." }
                 },
                 "additionalProperties": false

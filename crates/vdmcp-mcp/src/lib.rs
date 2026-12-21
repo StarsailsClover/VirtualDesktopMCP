@@ -143,7 +143,7 @@ pub fn tool_defs() -> Value {
             "description": "Create a private virtual desktop (a hidden Windows desktop object in WinSta0; programs launched on it never appear on the user's screen and the user's mouse/keyboard are untouched). Returns its name for use in other tools.",
             "inputSchema": {
                 "type": "object",
-                "properties": { "name": { "type": "string", "description": "Optional desktop name (no backslash). Default: unique vdmcp-<pid>-<n>." } },
+                "properties": { "name": { "type": "string", "description": "Optional desktop name: must match vdmcp-<name> where <name> is 1–48 ASCII letters, digits, '-', '_' or '.' (e.g. vdmcp-editor); shared with vd_attach. Default: unique vdmcp-<pid>-<n>." } },
                 "additionalProperties": false
             }
         },
@@ -154,10 +154,10 @@ pub fn tool_defs() -> Value {
         },
         {
             "name": "vd_attach",
-            "description": "Attach to an existing vdmcp desktop created by another process or session in the same window station (for example the task desktop of vdmcp-harness), then use the usual vd_windows / vd_screenshot / vd_scan / vd_find / vd_act / vd_input tools on it. Only names of the form vdmcp-<digits>-<digits> are accepted; Default, Winlogon and arbitrary desktops are refused. An attached desktop is not owned by this session: vd_close_desktop only detaches from it.",
+            "description": "Attach to an existing vdmcp desktop created by another process or session in the same window station (for example the task desktop of vdmcp-harness, or a named desktop created with vd_open {name}), then use the usual vd_windows / vd_screenshot / vd_scan / vd_find / vd_act / vd_input tools on it. Only names starting with `vdmcp-` followed by 1–48 ASCII letters, digits, '-', '_' or '.' are accepted; Default, Winlogon and arbitrary desktops are refused. An attached desktop is not owned by this session: vd_close_desktop only detaches from it.",
             "inputSchema": {
                 "type": "object",
-                "properties": { "desktop": { "type": "string", "description": "Existing desktop name of the form vdmcp-<digits>-<digits> (the `desktop` field returned by vd_task_start / vd_task_status)." } },
+                "properties": { "desktop": { "type": "string", "description": "Existing vdmcp-<name> desktop (the `desktop` field returned by vd_open / vd_task_start / vd_task_status / vd_list)." } },
                 "required": ["desktop"],
                 "additionalProperties": false
             }
@@ -408,8 +408,11 @@ impl Session {
     fn vd_open(&mut self, args: &Value) -> std::result::Result<ToolOutput, String> {
         let name = match arg_str_opt(args, "name")? {
             Some(n) => {
-                if n.is_empty() || n.contains('\\') {
-                    return Err(format!("invalid desktop name {n:?}"));
+                if !vdmcp_core::is_vdmcp_desktop_name(&n) {
+                    return Err(format!(
+                        "invalid desktop name {n:?}: expected vdmcp-<name> where <name> is 1–{} ASCII letters, digits, '-', '_' or '.'",
+                        vdmcp_core::VDMCP_DESKTOP_SUFFIX_MAX
+                    ));
                 }
                 if self.desktops.iter().any(|d| d.desktop.name() == n) {
                     return Err(format!("desktop {n:?} is already managed by this session"));
@@ -435,13 +438,14 @@ impl Session {
     }
 
     /// Attach to a desktop created by another session/process in the same
-    /// window station (e.g. a harness task desktop). Ownership stays with the
-    /// creator: `vd_close_desktop` on an attached desktop only detaches.
+    /// window station (e.g. a harness task desktop or a `vd_open {name}`
+    /// desktop). Ownership stays with the creator: `vd_close_desktop` on an
+    /// attached desktop only detaches.
     fn vd_attach(&mut self, args: &Value) -> std::result::Result<ToolOutput, String> {
         let name = arg_str(args, "desktop")?;
         if !vdmcp_core::is_vdmcp_desktop_name(&name) {
             return Err(format!(
-                "desktop {name:?} cannot be attached: only vdmcp-<digits>-<digits> desktops created by vd_open / vd_task_start may be attached"
+                "desktop {name:?} cannot be attached: only vdmcp-<name> desktops created by vd_open / vd_task_start may be attached"
             ));
         }
         if self.desktops.iter().any(|d| d.desktop.name() == name) {
@@ -913,7 +917,21 @@ mod tests {
     #[test]
     fn attach_rejects_names_outside_the_vdmcp_scheme() {
         let mut s = Server::new();
-        for (i, bad) in ["Default", "Winlogon", "WinSta0\\Default", "vdmcp-1", "vdmcp-1-", "vdmcp-x-0", "work-1-0", ""].iter().enumerate() {
+        let long = format!("vdmcp-{}", "a".repeat(vdmcp_core::VDMCP_DESKTOP_SUFFIX_MAX + 1));
+        let mut bads: Vec<&str> = vec![
+            "Default",
+            "Winlogon",
+            "WinSta0\\Default",
+            "vdmcp-",
+            "VDMCP-1-0",
+            "work-1-0",
+            "vdmcp-a/b",
+            "vdmcp-a b",
+            "vdmcp-桌面",
+            "",
+        ];
+        bads.push(&long);
+        for (i, bad) in bads.iter().enumerate() {
             let v = call(&mut s, i as i64 + 1, "tools/call", json!({"name": "vd_attach", "arguments": {"desktop": bad}}));
             assert_eq!(v["result"]["isError"], true, "name {bad:?} must be refused");
             let msg = v["result"]["content"][0]["text"].as_str().unwrap();
@@ -926,15 +944,39 @@ mod tests {
     #[test]
     fn attach_accepts_scheme_names_and_fails_cleanly_when_missing() {
         let mut s = Server::new();
-        let v = call(&mut s, 1, "tools/call", json!({"name": "vd_attach", "arguments": {"desktop": "vdmcp-424242-0"}}));
-        assert_eq!(v["result"]["isError"], true);
-        let msg = v["result"]["content"][0]["text"].as_str().unwrap();
-        assert!(msg.contains("cannot open desktop"), "{msg}");
-        // A failed attach must not leave a phantom entry behind.
-        let v = call(&mut s, 2, "tools/call", json!({"name": "vd_list", "arguments": {}}));
+        // Generated names, user-chosen names and longer custom names all pass
+        // the name gate and fail only because no such desktop exists here.
+        for (i, name) in ["vdmcp-424242-0", "vdmcp-editor", "vdmcp-build.2_x", "vdmcp-1"].iter().enumerate() {
+            let v = call(&mut s, i as i64 + 1, "tools/call", json!({"name": "vd_attach", "arguments": {"desktop": name}}));
+            assert_eq!(v["result"]["isError"], true);
+            let msg = v["result"]["content"][0]["text"].as_str().unwrap();
+            assert!(msg.contains("cannot open desktop"), "name {name:?}: {msg}");
+        }
+        // Failed attaches must not leave phantom entries behind.
+        let v = call(&mut s, 90, "tools/call", json!({"name": "vd_list", "arguments": {}}));
         let text = v["result"]["content"][0]["text"].as_str().unwrap();
         let meta: Value = serde_json::from_str(text).unwrap();
         assert_eq!(meta["desktops"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn open_rejects_names_outside_the_vdmcp_scheme() {
+        let mut s = Server::new();
+        for (i, bad) in ["Default", "Winlogon", "vdmcp-", "work-1", "vdmcp-a b", "vdmcp-a\\b"].iter().enumerate() {
+            let v = call(&mut s, i as i64 + 1, "tools/call", json!({"name": "vd_open", "arguments": {"name": bad}}));
+            assert_eq!(v["result"]["isError"], true, "name {bad:?} must be refused");
+            let msg = v["result"]["content"][0]["text"].as_str().unwrap();
+            assert!(msg.contains("invalid desktop name"), "name {bad:?}: {msg}");
+        }
+        // A valid custom name passes validation; on non-Windows it then reports
+        // the platform as unsupported instead of an invalid name.
+        #[cfg(not(windows))]
+        {
+            let v = call(&mut s, 50, "tools/call", json!({"name": "vd_open", "arguments": {"name": "vdmcp-editor"}}));
+            assert_eq!(v["result"]["isError"], true);
+            let msg = v["result"]["content"][0]["text"].as_str().unwrap();
+            assert!(msg.contains("unsupported"), "{msg}");
+        }
     }
 
     #[cfg(not(windows))]

@@ -34,20 +34,26 @@ pub use stub::{Desktop, current_desktop_windows, station_desktops};
 #[cfg(windows)]
 pub use win::{Desktop, current_desktop_windows, station_desktops};
 
-/// Whether `name` has the shape produced by `Desktop::unique_name("vdmcp")`:
-/// `vdmcp-<digits>-<digits>`. Cross-process attaching (`vd_attach`) is limited
-/// to this shape so a stray tool call can never attach to `Default`,
-/// `Winlogon` or any other desktop in the window station.
+/// Whether `name` is a desktop managed by VirtualDesktopMCP: the literal
+/// prefix `vdmcp-` followed by 1–48 characters from `[A-Za-z0-9._-]`.
+///
+/// This covers both the generated names (`vdmcp-<pid>-<n>` from
+/// `Desktop::unique_name`) and user-chosen names passed to `vd_open {name}`
+/// / `vd_task_start {desktop}` (e.g. `vdmcp-editor`, `vdmcp-build.2`).
+/// `vd_open` and `vd_attach` share this predicate, so a stray tool call can
+/// never create or attach to `Default`, `Winlogon` or any other desktop in
+/// the window station.
+pub const VDMCP_DESKTOP_SUFFIX_MAX: usize = 48;
+
 pub fn is_vdmcp_desktop_name(name: &str) -> bool {
-    let mut parts = name.split('-');
-    matches!(
-        (parts.next(), parts.next(), parts.next(), parts.next()),
-        (Some("vdmcp"), Some(pid), Some(seq), None)
-            if !pid.is_empty()
-                && !seq.is_empty()
-                && pid.bytes().all(|b| b.is_ascii_digit())
-                && seq.bytes().all(|b| b.is_ascii_digit())
-    )
+    let Some(rest) = name.strip_prefix("vdmcp-") else {
+        return false;
+    };
+    !rest.is_empty()
+        && rest.len() <= VDMCP_DESKTOP_SUFFIX_MAX
+        && rest
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
 }
 
 /// Whether a window is worth listing to callers / showing on the stage:
@@ -263,15 +269,28 @@ mod tests {
 
     #[test]
     fn vdmcp_desktop_names() {
+        // Generated names.
         assert!(is_vdmcp_desktop_name("vdmcp-12844-0"));
         assert!(is_vdmcp_desktop_name("vdmcp-1-12"));
+        // User-chosen names from vd_open {name}.
+        assert!(is_vdmcp_desktop_name("vdmcp-editor"));
+        assert!(is_vdmcp_desktop_name("vdmcp-build.2"));
+        assert!(is_vdmcp_desktop_name("vdmcp-work_1"));
+        assert!(is_vdmcp_desktop_name("vdmcp-1"));
+        // Reserved system desktops and anything outside the scheme are refused.
         assert!(!is_vdmcp_desktop_name("Default"));
+        assert!(!is_vdmcp_desktop_name("Winlogon"));
         assert!(!is_vdmcp_desktop_name("WinSta0\\Default"));
-        assert!(!is_vdmcp_desktop_name("vdmcp-12844"));
-        assert!(!is_vdmcp_desktop_name("vdmcp-12844-"));
-        assert!(!is_vdmcp_desktop_name("vdmcp-a-0"));
-        assert!(!is_vdmcp_desktop_name("vdmcp-12844-0-1"));
         assert!(!is_vdmcp_desktop_name("custom-12844-0"));
+        assert!(!is_vdmcp_desktop_name("VDMCP-editor"), "prefix is case-sensitive");
+        assert!(!is_vdmcp_desktop_name("vdmcp-"), "the suffix must not be empty");
+        assert!(!is_vdmcp_desktop_name("vdmcp-a/b"));
+        assert!(!is_vdmcp_desktop_name("vdmcp-a b"));
+        assert!(!is_vdmcp_desktop_name("vdmcp-桌面"));
+        let longest = format!("vdmcp-{}", "a".repeat(VDMCP_DESKTOP_SUFFIX_MAX));
+        assert!(is_vdmcp_desktop_name(&longest));
+        let too_long = format!("vdmcp-{}", "a".repeat(VDMCP_DESKTOP_SUFFIX_MAX + 1));
+        assert!(!is_vdmcp_desktop_name(&too_long));
     }
 
     #[test]

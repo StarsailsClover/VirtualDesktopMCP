@@ -18,6 +18,9 @@ interface Props {
   activity: ActivityItem[];
   pickedName: string | null;
   busy: string | null;
+  /** Live refresh of the selected desktop's window list and frame. */
+  live: boolean;
+  onToggleLive: () => void;
   onSetTab: (tab: TaskTab) => void;
   onScan: () => void;
   onCapture: () => void;
@@ -37,6 +40,8 @@ export function Dock(props: Props) {
     activity,
     pickedName,
     busy,
+    live,
+    onToggleLive,
     onSetTab,
     onScan,
     onCapture,
@@ -89,6 +94,16 @@ export function Dock(props: Props) {
         </div>
 
         <div className="dock-tools">
+          <button
+            type="button"
+            className={`tool-toggle${live ? " is-active" : ""}`}
+            onClick={onToggleLive}
+            data-action="toggle-live"
+            aria-pressed={live}
+            title={live ? "实时刷帧已开启：自动刷新窗口列表与画面" : "实时刷帧已关闭：仅手动截屏"}
+          >
+            实时
+          </button>
           {shot && (
             <span className="shot-meta" title="最近一次截屏">
               {shot.meta.width}×{shot.meta.height} · {fmtTime(shot.at)}
