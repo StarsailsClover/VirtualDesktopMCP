@@ -40,6 +40,14 @@
 
   if (!opts.target) throw new Error("prelude: opts.target 为空");
 
+  // 0. 固定主题：mode=light 或 dark（系统偏好随机器而异，这里显式切换一次）
+  const wantTheme = opts.mode === "dark" ? "dark" : "light";
+  if ((document.documentElement.dataset.theme || "light") !== wantTheme) {
+    document.querySelector('[data-action="theme"]').click();
+    await sleep(300);
+    steps.push(`theme:${wantTheme}`);
+  }
+
   // 1. 新建私有桌面
   document.querySelector('.rail [data-action="new-desktop"]').click();
   steps.push("click:new-desktop");
@@ -109,13 +117,11 @@
   const note = document.querySelector(".inspector .result-note")?.textContent ?? "";
   const state = snapshot();
 
-  // 5. 深色模式截图：切主题 + 切到「活动」标签
+  // 5. 深色截图：主题已在第 0 步固定为 dark；这里再切到「活动」标签展示操作日志
   if (opts.mode === "dark") {
-    document.querySelector('[data-action="theme"]').click();
-    await sleep(250);
     document.querySelector('.dock [data-action="tab-activity"]').click();
     await sleep(350);
-    steps.push("theme:dark+tab:activity");
+    steps.push("tab:activity");
   }
 
   return { ok: true, steps, note, state };
