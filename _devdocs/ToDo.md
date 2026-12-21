@@ -90,20 +90,20 @@
 
 ## 后续
 
-- [ ] Alpha 8+：Streamable HTTP transport、多桌面并行、打包（electron-builder、图标）、Harness 自身以 lpDesktop 运行并回连；附着桌面的后台轮询/实时刷帧（目前选中桌面时截屏，之后手动 截屏 / 扫描 / 刷新）；允许附着自定义命名的桌面；舞台隐藏无标题辅助窗口标签
+- [ ] Alpha 9+：Streamable HTTP transport、多桌面并行、打包（electron-builder、图标）、Harness 自身以 lpDesktop 运行并回连；附着桌面的后台轮询/实时刷帧（目前选中桌面时截屏，之后手动 截屏 / 扫描 / 刷新）；允许附着自定义命名的桌面；舞台隐藏无标题辅助窗口标签
 
 ## v26.0 Alpha 8（监视台 UI 重做：去繁杂、去 AI 味）
 
-- [ ] 设计记录 `_devdocs/alpha8-monitor-redesign.md`：参考（Linear / Raycast / Arc 式克制的工具界面）、信息架构、令牌、构成、交互（命令面板 / 操作抽屉）
-- [ ] 设计令牌 `tokens.css`：去掉卡片阴影堆叠与点阵底，统一暖灰中性色阶 + 单一强调色（焦点/在场），Sails 衬线标题 / 无衬线正文
-- [ ] 新外壳：`Sidebar.tsx`（品牌 + 单一桌面/任务桌面列表 + 底部连接/版本/刷新/主题）替代 `TopBar` + `DesktopRail`
-- [ ] `WindowStage.tsx`：窗口标题 + 纯文字窗口标签（隐藏无标题辅助窗口）+ 舞台主画面（去点阵/去浮层徽章与按钮）；错误横幅移到舞台
-- [ ] `Dock.tsx`：底部单面板，纯文字标签（控件/活动/任务），截屏/扫描收进右侧工具条，去徽章/计数胶囊/彩色状态点
-- [ ] `Inspector.tsx` → 右侧「操作」抽屉（查找与操作 / 原始输入 / 启动程序），`Ctrl K` / 工具条 / 点控件行自动打开；Esc 关闭
-- [ ] `CommandPalette.tsx`：`Ctrl K` 命令面板（模糊/分词过滤、↑↓ 选择、Enter 执行、Esc 关闭；桌面/任务桌面/操作均在列）
-- [ ] `TaskPanel.tsx`：去 chip 堆叠改 plain meta 行；保留全部 `vd_task_*` 能力与 E2E 文本断言
-- [ ] 版本升到 `26.0.0-alpha.8`（Cargo workspace、monitor/package.json + lock、mcp-client）
-- [ ] 新增 `prelude-palette-e2e.js`；更新 `prelude-e2e.js` / `prelude-attach-e2e.js`（新 DOM）；`prelude-task-*.js` 回归
-- [ ] `npm run build`、`npm test`、VM 无头 smoke
-- [ ] Windows 11 真机：main / attach / palette / task 浅深色 + 分支回归，证据 `docs/evidence/alpha8/`
-- [ ] 文档：README EN/ZH、CHANGELOG、ARCHITECTURE、evidence README、提交并推送 `v26.0`
+- [x] 设计记录 `_devdocs/alpha8-monitor-redesign.md`：参考（Linear / Raycast / Arc 式克制的工具界面）、信息架构、令牌、构成、交互（命令面板 / 操作抽屉）
+- [x] 设计令牌 `tokens.css`：去掉卡片阴影堆叠与点阵底，统一暖灰中性色阶 + 单一强调色（焦点/在场），Sails 衬线标题 / 无衬线正文
+- [x] 新外壳：`Sidebar.tsx`（品牌 + 单一桌面/任务桌面列表 + 底部连接/版本/刷新/主题）替代 `TopBar` + `DesktopRail`
+- [x] `WindowStage.tsx`：窗口标题 + 纯文字窗口标签（隐藏无标题辅助窗口）+ 舞台主画面（去点阵/去浮层徽章与按钮）；错误横幅移到舞台
+- [x] `Dock.tsx`：底部单面板，纯文字标签（控件/活动/任务），截屏/扫描收进右侧工具条，去徽章/计数胶囊/彩色状态点
+- [x] `Inspector.tsx` → 右侧「操作」抽屉（查找与操作 / 原始输入 / 启动程序），`Ctrl K` / 工具条 / 点控件行自动打开；Esc 关闭
+- [x] `CommandPalette.tsx`：`Ctrl K` 命令面板（模糊/分词过滤、↑↓ 选择、Enter 执行、Esc 关闭；桌面/任务桌面/操作均在列）
+- [x] `TaskPanel.tsx`：去 chip 堆叠改 plain meta 行；保留全部 `vd_task_*` 能力与 E2E 文本断言
+- [x] 版本升到 `26.0.0-alpha.8`（Cargo workspace、monitor/package.json + lock、mcp-client）
+- [x] 新增 `prelude-palette-e2e.js`；更新 `prelude-e2e.js` / `prelude-attach-e2e.js`（新 DOM）；`prelude-task-*.js` 回归
+- [x] `npm run build`、`npm test`、VM 无头 smoke
+- [x] Windows 11 真机：main / attach / palette / task 浅深色 + 分支回归，证据 `docs/evidence/alpha8/`
+- [x] 文档：README EN/ZH、CHANGELOG、ARCHITECTURE、evidence README、提交并推送 `v26.0`

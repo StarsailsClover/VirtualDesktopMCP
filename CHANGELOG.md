@@ -2,6 +2,52 @@
 
 <!-- GitHub@StarsailsClover -->
 
+## v26.0 Alpha 8 — 2026-12-21
+
+Studio monitor redesign — the Electron shell is rebuilt around one calm
+surface: a narrow sidebar, a full-width stage, a bottom dock, an on-demand
+actions drawer and a `Ctrl K` command palette. No new backend behaviour; the
+Rust crates only bump their version to `26.0.0-alpha.8`.
+
+- New shell (`monitor/src/App.tsx`, `Sidebar.tsx`, `WindowStage.tsx`,
+  `Dock.tsx`, `Inspector.tsx`, `CommandPalette.tsx`, `TaskPanel.tsx`,
+  `styles/tokens.css`, `styles/app.css`):
+  - **Sidebar (232 px)** replaces `TopBar` + `DesktopRail`: brand + `监视台 · <version>`,
+    private desktops (create `＋`, hover close/detach), a **任务桌面** group of
+    unattached Harness task desktops with 附着 (`vd_attach`), and a footer with
+    the connection state, a "仅隔离输入与可见性，非安全沙箱" note, refresh and
+    theme buttons.
+  - **Stage** is full width: eyebrow with desktop name and attach state, serif
+    window title, plain-text window tabs (largest first, untitled helper
+    windows filtered, shown only when >1), `Ctrl K` and 操作 buttons, and the
+    `PrintWindow` capture in a single flat well (no dot grid, no floating
+    badges). Error / unsupported-platform banners moved under the stage head.
+  - **Dock**: one bottom panel with 控件 / 活动 / 任务 plain-text tabs (counts
+    as small muted numerals, states as plain text, only errors carry an icon);
+    capture + scan icon buttons and `宽×高 · 时间` live in its right tool strip.
+  - **Actions drawer** (`Inspector`): closed by default; opens from 操作, from
+    `Ctrl K` or by clicking a control row (prefills the query and focuses 查找).
+    Same three sections (查找与操作 / 原始输入 / 启动程序); `Esc` or the close
+    button dismisses it.
+  - **Command palette** (`CommandPalette.tsx`): `Ctrl K` / `⌘ K` toggles a
+    token-filtered list of actions, panels, private desktops and unattached
+    task desktops; `↑`/`↓` select, `Enter` runs, `Esc` closes (handled globally
+    in `App.tsx`).
+  - **TaskPanel**: same `vd_task_*` logic and text assertions; status is a plain
+    two-line meta (no chips/capsules).
+- Design tokens: one warm-grey neutral scale, `--side`, `--tint-hover`,
+  `--tint-active`, `--well`, `--scrim`, single accent (`#3557d4` light /
+  `#8fa4ff` dark) reserved for presence/focus; serif display + sans body +
+  mono data kept.
+- E2E: new `monitor/scripts/prelude-palette-e2e.js` (palette + drawer focus +
+  takeover); `prelude-e2e.js` and `prelude-attach-e2e.js` updated for the new
+  DOM; `prelude-task-e2e.js` / `prelude-task-branches-e2e.js` pass unchanged.
+- Verification: `npm run build`, `npm test` (15/15), `cargo build --workspace`
+  (Windows, MSVC toolchain) `26.0.0-alpha.8`; Windows 11 real-machine E2E —
+  `main-light/dark`, `attach-light/dark`, `palette-light/dark`,
+  `task-light/dark`, `task-branches-light` all pass; `desktop mcp-smoke` PASS,
+  `desktop harness-smoke` PASS. Evidence in `docs/evidence/alpha8/`.
+
 ## v26.0 Alpha 7 — 2026-12-21
 
 Cross-session attach — the Electron monitor can now join a Harness task desktop

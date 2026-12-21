@@ -284,8 +284,43 @@ desktop without taking ownership:
   `VDMCP Target` 480×320 → scan 4 → pick `Increment` → find 100 → Invoke →
   `界面已变化`, `Count: 2`, `shot_seq 1 → 2`).
 
+## Alpha 8 — studio monitor shell
+
+- **Layout.** `App.tsx` renders a 232 px `<Sidebar>`, a `<main class="workbench">`
+  (12-column × 24-row grid: stage rows 1–15, dock rows 16–24; with the Task tab
+  active stage 1–9 / dock 10–24) and, when open, an absolutely positioned
+  `<div class="drawer inspector">` (368 px) floating on the right. No backend
+  behaviour changed.
+- **Sidebar** (`components/Sidebar.tsx`) replaces `TopBar` + `DesktopRail`:
+  brand + `监视台 · <version>`, desktops (create `data-action="new-desktop"`,
+  row `.desktop-item.is-active`, hover close/detach), the 任务桌面 group
+  (`.task-desk-item[data-task-desktop]`, `data-action="attach-task"`), footer
+  note, connection state, refresh and theme buttons.
+- **Stage** (`components/WindowStage.tsx`): serif `.window-title`, plain-text
+  `.win-tab` tabs over titled windows only when more than one, `Ctrl K` and
+  操作 buttons, single flat `.viewport` with `.shot-img`, inline empty / error /
+  unsupported states. Exports `ShotState`, `ActionSection`, `controlStateText()`.
+- **Dock** (`components/Dock.tsx`): `.dock-head` tabs
+  `data-action="tab-controls|tab-activity|tab-task"`, `.dock-tools` with
+  `480×320 · 18:41:53`-style meta and `capture` / `scan` icon buttons; body
+  renders the control table (name / type / Automation ID / state as plain
+  text), the activity log (icon only on errors) or `<TaskPanel>`.
+- **Actions drawer** (`components/Inspector.tsx`): props `focus: {section, at}`
+  and `onClose`; `useEffect` focuses the matching field (query / text / path)
+  and scrolls it into view. Kept selectors: `find`, `invoke`, `set-value`,
+  `launch`, `close-actions`, `#vdmcp-launch-path`, `.result-card .result-name`,
+  `.result-note`.
+- **Command palette** (`components/CommandPalette.tsx`): token filter over
+  label/group/hint/keywords; `ArrowUp/Down`, `Enter` (closes then runs),
+  `Esc` handled globally in `App.tsx`; commands cover actions, panels, desktop
+  switching and attaching task desktops.
+- **Smoke snapshot** gains `actions_open` and `palette_open`; `panels` stays 0.
+- Verification: Windows 11 real machine, Electron 45.8.2 — `main-light/dark`,
+  `attach-light/dark`, `palette-light/dark` (new `prelude-palette-e2e.js`),
+  `task-light/dark`, `task-branches-light`; evidence `docs/evidence/alpha8/`.
+
 ## Next layers (not yet implemented)
-- Alpha 8+: Streamable HTTP transport, multi-desktop, packaging
+- Alpha 9+: Streamable HTTP transport, multi-desktop, packaging
   (electron-builder, app icons), harness running on `lpDesktop` with
   callback, live polling of task-desktop window lists (attach currently
   refreshes on click / explicit 截屏 / 扫描 / 刷新, there is no background
