@@ -1,0 +1,481 @@
+// SPDX-License-Identifier: LicenseRef-AGPLNC-3.0
+// Copyright (c) 2026 StarsailsClover
+// App shell: owns all state, talks to `vdmcp-mcp` through window.vdmcp.
+
+import { useEffect, useRef, useState } from "react";
+import { callOp, errText, getEnv } from "./api";
+import type {
+  ActResult,
+  ActivityItem,
+  ActivityKind,
+  Control,
+  DesktopInfo,
+  EnvInfo,
+  FindResult,
+  LaunchResult,
+  ScanResult,
+  ShotMeta,
+  StatusInfo,
+  WindowInfo,
+} from "./types";
+import { TopBar, type Theme } from "./components/TopBar";
+import { DesktopRail } from "./components/DesktopRail";
+import { WindowStage, type ShotState } from "./components/WindowStage";
+import { Inspector } from "./components/Inspector";
+import "./styles/tokens.css";
+import "./styles/app.css";
+
+const THEME_KEY = "vdmcp-monitor-theme";
+
+function initialTheme(): Theme {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {
+    /* ignore */
+  }
+  return typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+/** Split an argv string, honouring double quotes. */
+function parseArgv(input: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  let quoted = false;
+  let has = false;
+  for (const ch of input) {
+    if (ch === '"') {
+      quoted = !quoted;
+      has = true;
+    } else if (!quoted && /\s/.test(ch)) {
+      if (has) {
+        out.push(cur);
+        cur = "";
+        has = false;
+      }
+    } else {
+      cur += ch;
+      has = true;
+    }
+  }
+  if (has) out.push(cur);
+  return out;
+}
+
+export default function App() {
+  const [env, setEnv] = useState<EnvInfo | null>(null);
+  const [status, setStatus] = useState<StatusInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const [desktop, setDesktop] = useState<string | null>(null);
+  const [windows, setWindows] = useState<WindowInfo[]>([]);
+  const [hwnd, setHwnd] = useState<number | null>(null);
+  const [shot, setShot] = useState<ShotState | null>(null);
+  const [controls, setControls] = useState<Control[] | null>(null);
+  const [tab, setTab] = useState<"controls" | "activity">("controls");
+  const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [find, setFind] = useState<FindResult | null>(null);
+  const [lastAct, setLastAct] = useState<ActResult | null>(null);
+  const [query, setQuery] = useState("");
+  const [theme, setTheme] = useState<Theme>(initialTheme);
+
+  const logId = useRef(0);
+  const shotSeq = useRef(0);
+
+  function pushLog(kind: ActivityKind, text: string) {
+    const item: ActivityItem = { id: ++logId.current, kind, text, at: Date.now() };
+    setActivity((prev) => [item, ...prev].slice(0, 120));
+  }
+
+  function applyTheme(next: Theme) {
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  async function refreshStatusOnly(): Promise<StatusInfo | null> {
+    const r = await callOp<StatusInfo>("status");
+    if (r.ok && r.data) {
+      setStatus(r.data);
+      setError(null);
+      return r.data;
+    }
+    return null;
+  }
+
+  async function capture(h: number, quiet = false) {
+    setBusy("screenshot");
+    const r = await callOp<ShotMeta>("screenshot", { window: h });
+    setBusy(null);
+    if (r.ok && r.image && r.data) {
+      setShot({ url: r.image, meta: r.data, at: Date.now(), seq: ++shotSeq.current });
+      if (!quiet) pushLog("ok", `截屏 ${r.data.width}×${r.data.height}（${r.data.bytes} 字节）`);
+    } else {
+      pushLog("err", `截屏失败：${errText(r)}`);
+    }
+  }
+
+  async function selectWindow(h: number) {
+    setHwnd(h);
+    setShot(null);
+    setControls(null);
+    setFind(null);
+    setLastAct(null);
+    setQuery("");
+    await capture(h);
+  }
+
+  async function selectDesktop(name: string) {
+    setDesktop(name);
+    setWindows([]);
+    setHwnd(null);
+    setShot(null);
+    setControls(null);
+    setFind(null);
+    setLastAct(null);
+    setQuery("");
+    setBusy("windows");
+    const r = await callOp<{ windows: WindowInfo[] }>("windows", { desktop: name });
+    if (!r.ok || !r.data) {
+      setBusy(null);
+      pushLog("err", `读取窗口失败：${errText(r)}`);
+      return;
+    }
+    const list = r.data.windows ?? [];
+    setWindows(list);
+    setBusy(null);
+    if (list.length > 0) await selectWindow(list[0].hwnd);
+  }
+
+  // Initial connect: env → status → auto-select first desktop.
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const e = await getEnv();
+      if (alive) setEnv(e);
+      setBusy("status");
+      const r = await callOp<StatusInfo>("status");
+      if (!alive) return;
+      setBusy(null);
+      if (!r.ok || !r.data) {
+        setStatus(null);
+        setError(errText(r));
+        pushLog("err", `连接 vdmcp-mcp 失败：${errText(r)}`);
+        return;
+      }
+      setStatus(r.data);
+      setError(null);
+      const first: DesktopInfo | undefined = r.data.desktops[0];
+      if (first) await selectDesktop(first.name);
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function handleRefresh() {
+    setBusy("status");
+    const r = await callOp<StatusInfo>("status");
+    if (!r.ok || !r.data) {
+      setBusy(null);
+      setStatus(null);
+      setError(errText(r));
+      pushLog("err", `连接 vdmcp-mcp 失败：${errText(r)}`);
+      return;
+    }
+    const st = r.data;
+    setStatus(st);
+    setError(null);
+    const list = st.desktops;
+
+    if (!desktop || !list.some((d) => d.name === desktop)) {
+      setBusy(null);
+      if (list.length > 0) {
+        await selectDesktop(list[0].name);
+        pushLog("info", "状态已刷新");
+      } else {
+        setDesktop(null);
+        setWindows([]);
+        setHwnd(null);
+        setShot(null);
+        setControls(null);
+        setFind(null);
+        setLastAct(null);
+        pushLog("info", "状态已刷新，当前没有私有桌面");
+      }
+      return;
+    }
+
+    const w = await callOp<{ windows: WindowInfo[] }>("windows", { desktop });
+    setBusy(null);
+    if (!w.ok || !w.data) {
+      pushLog("err", `读取窗口失败：${errText(w)}`);
+      return;
+    }
+    const ws = w.data.windows ?? [];
+    setWindows(ws);
+    if (ws.length === 0) {
+      setHwnd(null);
+      setShot(null);
+      setControls(null);
+      pushLog("info", "状态已刷新，桌面里没有窗口");
+      return;
+    }
+    if (hwnd != null && ws.some((x) => x.hwnd === hwnd)) {
+      await capture(hwnd, true);
+    } else {
+      await selectWindow(ws[0].hwnd);
+    }
+    pushLog("info", "状态已刷新");
+  }
+
+  async function handleNewDesktop() {
+    setBusy("open");
+    const r = await callOp<{ ok: boolean; desktop: string; qualified_name?: string }>("open", {});
+    setBusy(null);
+    if (!r.ok || !r.data) {
+      pushLog("err", `新建桌面失败：${errText(r)}`);
+      return;
+    }
+    pushLog("ok", `已创建私有桌面 ${r.data.desktop}`);
+    await refreshStatusOnly();
+    await selectDesktop(r.data.desktop);
+  }
+
+  async function handleCloseDesktop(name: string) {
+    setBusy("closeDesktop");
+    const r = await callOp("closeDesktop", { desktop: name });
+    setBusy(null);
+    if (!r.ok) {
+      pushLog("err", `关闭桌面失败：${errText(r)}`);
+      return;
+    }
+    pushLog("ok", `已关闭桌面 ${name}`);
+    const st = await refreshStatusOnly();
+    const list = st?.desktops ?? [];
+    if (desktop === name) {
+      setDesktop(null);
+      setWindows([]);
+      setHwnd(null);
+      setShot(null);
+      setControls(null);
+      setFind(null);
+      setLastAct(null);
+      setQuery("");
+      if (list.length > 0) await selectDesktop(list[0].name);
+    }
+  }
+
+  async function handleScan() {
+    if (hwnd == null) return;
+    setBusy("scan");
+    const r = await callOp<ScanResult>("scan", { window: hwnd });
+    setBusy(null);
+    if (!r.ok || !r.data) {
+      pushLog("err", `扫描失败：${errText(r)}`);
+      return;
+    }
+    setControls(r.data.controls ?? []);
+    setTab("controls");
+    pushLog("ok", `扫描到 ${r.data.count} 个控件`);
+  }
+
+  function handlePickControl(c: Control) {
+    setQuery(c.name || c.control_type);
+    setTab("controls");
+  }
+
+  async function handleFind(q: string) {
+    if (hwnd == null) return;
+    setBusy("find");
+    const r = await callOp<FindResult>("find", { window: hwnd, query: q });
+    setBusy(null);
+    if (!r.ok || !r.data) {
+      pushLog("err", `查找失败：${errText(r)}`);
+      return;
+    }
+    setFind(r.data);
+    if (r.data.found) {
+      pushLog("ok", `匹配到「${r.data.found.name || r.data.found.control_type}」· 得分 ${r.data.score}`);
+    } else {
+      pushLog("info", `没有匹配「${q}」的控件（共 ${r.data.total} 个）`);
+    }
+  }
+
+  async function handleAct(action: "invoke" | "set_value", text?: string) {
+    if (hwnd == null) return;
+    const q = query.trim();
+    if (!q) return;
+    setBusy("act");
+    const args: Record<string, unknown> = { window: hwnd, query: q, action };
+    if (action === "set_value") args.text = text ?? "";
+    const r = await callOp<ActResult>("act", args);
+    setBusy(null);
+    if (!r.ok || !r.data) {
+      pushLog("err", `${action === "invoke" ? "调用" : "设置值"}失败：${errText(r)}`);
+      return;
+    }
+    const a = r.data;
+    setLastAct(a);
+    pushLog(
+      "ok",
+      `${a.method}「${a.control.name || a.control.control_type}」· ${a.changed ? "界面已变化" : "签名未变"}`,
+    );
+    const s = await callOp<ScanResult>("scan", { window: hwnd });
+    if (s.ok && s.data) setControls(s.data.controls ?? []);
+    await capture(hwnd, true);
+    await refreshStatusOnly();
+  }
+
+  async function handleInput(payload: {
+    kind: "click" | "text" | "key";
+    x?: number;
+    y?: number;
+    text?: string;
+    key?: string;
+  }) {
+    if (hwnd == null) return;
+    setBusy("input");
+    const r = await callOp("input", { window: hwnd, ...payload });
+    setBusy(null);
+    if (!r.ok) {
+      pushLog("err", `输入失败：${errText(r)}`);
+      return;
+    }
+    const label =
+      payload.kind === "click"
+        ? `点击 (${payload.x}, ${payload.y})`
+        : payload.kind === "text"
+          ? `输入文本「${payload.text}」`
+          : `按键 ${payload.key}`;
+    pushLog("ok", `${label} 已投递`);
+    await capture(hwnd, true);
+  }
+
+  async function handleLaunch(path: string, argsStr: string) {
+    if (!desktop) return;
+    setBusy("launch");
+    const req: Record<string, unknown> = { desktop, path, timeout_ms: 15000 };
+    const argv = parseArgv(argsStr);
+    if (argv.length > 0) req.args = argv;
+    const r = await callOp<LaunchResult>("launch", req);
+    setBusy(null);
+    if (!r.ok || !r.data) {
+      pushLog("err", `启动失败：${errText(r)}`);
+      return;
+    }
+    const res = r.data;
+    pushLog(
+      res.window ? "ok" : "info",
+      res.window
+        ? `已在 ${desktop} 启动 ${path}（pid ${res.pid}），窗口「${res.window.title || "无标题"}」`
+        : `已在 ${desktop} 启动 ${path}（pid ${res.pid}），但还没等到窗口`,
+    );
+    await refreshStatusOnly();
+    const w = await callOp<{ windows: WindowInfo[] }>("windows", { desktop });
+    if (w.ok && w.data) {
+      const ws = w.data.windows ?? [];
+      setWindows(ws);
+      const target =
+        (res.window && ws.some((x) => x.hwnd === res.window!.hwnd) ? res.window.hwnd : null) ??
+        ws.find((x) => x.pid === res.pid)?.hwnd ??
+        ws[0]?.hwnd ??
+        null;
+      if (target != null) await selectWindow(target);
+    }
+    await refreshStatusOnly();
+  }
+
+  // Smoke hook: lets scripts/smoke.mjs read a compact state snapshot.
+  useEffect(() => {
+    window.__VDMCP_SMOKE__ = () => ({
+      title: document.title,
+      theme: document.documentElement.dataset.theme ?? "light",
+      bridge: typeof window.vdmcp !== "undefined",
+      selected_desktop: desktop,
+      windows: windows.length,
+      shot: shot ? { width: shot.meta.width, height: shot.meta.height } : null,
+      controls: controls?.length ?? null,
+      panels: document.querySelectorAll(".panel").length,
+      version: status?.version ?? null,
+    });
+    return () => {
+      delete window.__VDMCP_SMOKE__;
+    };
+  }, [desktop, windows.length, shot, controls, status]);
+
+  function handleFocusLaunch() {
+    const el = document.getElementById("vdmcp-launch-path") as HTMLInputElement | null;
+    el?.focus();
+  }
+
+  return (
+    <div className="app">
+      <TopBar
+        env={env}
+        status={status}
+        error={error}
+        busy={busy}
+        theme={theme}
+        onRefresh={() => void handleRefresh()}
+        onToggleTheme={() => applyTheme(theme === "dark" ? "light" : "dark")}
+      />
+      <DesktopRail
+        desktops={status?.desktops ?? []}
+        selected={desktop}
+        busy={busy}
+        onSelect={(name) => {
+          if (name !== desktop) void selectDesktop(name);
+        }}
+        onNew={() => void handleNewDesktop()}
+        onCloseDesktop={(name) => void handleCloseDesktop(name)}
+      />
+      <WindowStage
+        desktop={desktop}
+        windows={windows}
+        hwnd={hwnd}
+        shot={shot}
+        controls={controls}
+        tab={tab}
+        activity={activity}
+        pickedName={query.trim() || null}
+        busy={busy}
+        onSelectWindow={(h) => {
+          if (h !== hwnd) void selectWindow(h);
+        }}
+        onPickControl={handlePickControl}
+        onCapture={() => hwnd != null && void capture(hwnd)}
+        onScan={() => void handleScan()}
+        onNewDesktop={() => void handleNewDesktop()}
+        onFocusLaunch={handleFocusLaunch}
+        onSetTab={setTab}
+      />
+      <Inspector
+        desktop={desktop}
+        hwnd={hwnd}
+        env={env}
+        status={status}
+        error={error}
+        busy={busy}
+        find={find}
+        lastAct={lastAct}
+        query={query}
+        setQuery={setQuery}
+        onFind={(q) => void handleFind(q)}
+        onAct={(action, text) => void handleAct(action, text)}
+        onInput={(payload) => void handleInput(payload)}
+        onLaunch={(path, argsStr) => void handleLaunch(path, argsStr)}
+      />
+    </div>
+  );
+}

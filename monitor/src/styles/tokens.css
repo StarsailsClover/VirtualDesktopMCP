@@ -1,0 +1,145 @@
+/* SPDX-License-Identifier: LicenseRef-AGPLNC-3.0
+   Copyright (c) 2026 StarsailsClover
+   VirtualDesktopMCP monitor — design tokens (Sails design system).
+   Type: serif display + sans body + mono data. Radius: concentric (r = R − p).
+   Accent only marks presence/focus; success / warning / danger stay separate. */
+
+:root {
+  color-scheme: light;
+
+  /* Latin serif first, then CJK serif: Songti on macOS, SimSun on Windows. */
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", "Songti SC", "STSong", "Source Han Serif SC", "Noto Serif SC", "Noto Serif CJK SC", "SimSun", "NSimSun", "DejaVu Serif", "Liberation Serif", serif;
+  --font-body: "Inter", "SF Pro Text", -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "WenQuanYi Zen Hei", "DejaVu Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace;
+
+  /* Surfaces — warm paper, light theme */
+  --bg: #f2f0ea;
+  --surface-1: #fbfaf7;
+  --surface-2: #f2efe8;
+  --surface-3: #e9e5dc;
+  --well: #e7e3da;
+  --line: rgba(27, 25, 20, 0.09);
+  --line-strong: rgba(27, 25, 20, 0.16);
+  --ink: #1c1a16;
+  --ink-2: #4e4a41;
+  --ink-3: #837d71;
+  --ink-invert: #fbfaf7;
+
+  /* Accent: presence & focus only */
+  --accent: #3d5ad6;
+  --accent-soft: rgba(61, 90, 214, 0.10);
+  --accent-line: rgba(61, 90, 214, 0.38);
+
+  /* Status */
+  --ok: #1d7f55;
+  --ok-soft: rgba(29, 127, 85, 0.11);
+  --warn: #9a6410;
+  --warn-soft: rgba(154, 100, 16, 0.12);
+  --danger: #b3362a;
+  --danger-soft: rgba(179, 54, 42, 0.10);
+
+  /* Radii — concentric */
+  --r-xl: 18px;
+  --r-lg: 14px;
+  --r-md: 10px;
+  --r-sm: 7px;
+  --r-xs: 5px;
+
+  --shadow-1: 0 1px 2px rgba(30, 26, 18, 0.05), 0 10px 28px -18px rgba(30, 26, 18, 0.35);
+  --shadow-pop: 0 2px 6px rgba(30, 26, 18, 0.08), 0 18px 40px -20px rgba(30, 26, 18, 0.45);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 320ms;
+
+  --gap: 12px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101216;
+  --surface-1: #171a20;
+  --surface-2: #1e222a;
+  --surface-3: #262b35;
+  --well: #0c0e12;
+  --line: rgba(235, 238, 245, 0.08);
+  --line-strong: rgba(235, 238, 245, 0.16);
+  --ink: #eef0f4;
+  --ink-2: #b4bac6;
+  --ink-3: #7f8796;
+  --ink-invert: #12141a;
+
+  --accent: #93a7ff;
+  --accent-soft: rgba(147, 167, 255, 0.12);
+  --accent-line: rgba(147, 167, 255, 0.42);
+
+  --ok: #56c690;
+  --ok-soft: rgba(86, 198, 144, 0.13);
+  --warn: #e0b055;
+  --warn-soft: rgba(224, 176, 85, 0.13);
+  --danger: #ff8378;
+  --danger-soft: rgba(255, 131, 120, 0.12);
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 14px 34px -22px rgba(0, 0, 0, 0.8);
+  --shadow-pop: 0 2px 8px rgba(0, 0, 0, 0.5), 0 24px 48px -24px rgba(0, 0, 0, 0.9);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+  user-select: none;
+}
+
+input,
+textarea,
+select,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: -0.01em;
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

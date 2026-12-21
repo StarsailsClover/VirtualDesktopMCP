@@ -3,3 +3,7 @@
 *.png
 !docs/**/*.png
 .DS_Store
+
+# Monitor (Electron) — dependencies and build output
+/monitor/node_modules/
+/monitor/dist/

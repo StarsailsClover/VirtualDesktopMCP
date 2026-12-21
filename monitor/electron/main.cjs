@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: LicenseRef-AGPLNC-3.0
+// Copyright (c) 2026 StarsailsClover
+//
+// VirtualDesktopMCP monitor — Electron main process.
+//
+// The shell follows the PrimaFrame Quantum on Electron conventions:
+//   main (windows, protocol, privileges) → preload (frozen bridge) → renderer.
+// The main process is the only place that spawns `vdmcp-mcp`; the renderer
+// talks to it through one validated IPC channel (`vdmcp:call`).
+//
+// Security defaults: contextIsolation, sandbox, no nodeIntegration, no
+// webviews, no popups, navigation locked to the app URL, all permission
+// requests denied.
+
+"use strict";
+
+const { app, BrowserWindow, ipcMain, nativeTheme, session, shell } = require("electron");
+const fs = require("node:fs");
+const path = require("node:path");
+const { McpStdioClient, resolveServerPath } = require("./mcp-client.cjs");
+
+const DEV_URL = process.env.VDMCP_MONITOR_DEV_URL || "";
+const REPO_ROOT = path.resolve(__dirname, "..", "..");
+const INDEX_HTML = path.join(__dirname, "..", "dist", "index.html");
+const SMOKE_OUT = process.env.VDMCP_MONITOR_SMOKE_OUT || "";
+
+if (process.env.VDMCP_MONITOR_DISABLE_GPU === "1") {
+  app.disableHardwareAcceleration();
+}
+
+/** Whitelist: renderer-side op name → `vdmcp-mcp` tool + allowed argument keys. */
+const OPS = {
+  status: { tool: "vd_status", keys: [] },
+  list: { tool: "vd_list", keys: [] },
+  open: { tool: "vd_open", keys: ["name"] },
+  windows: { tool: "vd_windows", keys: ["desktop"] },
+  launch: { tool: "vd_launch", keys: ["desktop", "path", "args", "cwd", "wait", "timeout_ms"] },
+  screenshot: { tool: "vd_screenshot", keys: ["window", "desktop"] },
+  scan: { tool: "vd_scan", keys: ["window", "desktop", "max_controls"] },
+  find: { tool: "vd_find", keys: ["window", "query", "desktop", "max_controls"] },
+  act: { tool: "vd_act", keys: ["window", "query", "action", "text", "desktop", "settle_ms", "verify_ms", "max_controls"] },
+  input: { tool: "vd_input", keys: ["window", "kind", "x", "y", "button", "text", "key", "desktop"] },
+  close: { tool: "vd_close", keys: ["pid", "desktop"] },
+  closeDesktop: { tool: "vd_close_desktop", keys: ["desktop", "kill_processes"] },
+};
+
+let mainWindow = null;
+let client = null;
+
+function getClient() {
+  if (client) return client;
+  const serverPath = resolveServerPath({ repoRoot: REPO_ROOT });
+  if (!serverPath) {
+    throw new Error(
+      "找不到 vdmcp-mcp 可执行文件：请先 cargo build --workspace，或设置环境变量 VDMCP_MCP_SERVER。",
+    );
+  }
+  client = new McpStdioClient(serverPath, []);
+  return client;
+}
+
+function appUrl() {
+  return DEV_URL || "file://" + INDEX_HTML.replace(/\\/g, "/");
+}
+
+function isTrustedSender(event) {
+  const frameUrl = event.senderFrame?.url || "";
+  if (DEV_URL && frameUrl.startsWith(DEV_URL)) return true;
+  if (!DEV_URL && frameUrl.startsWith("file://") && frameUrl.endsWith("/dist/index.html")) return true;
+  return false;
+}
+
+function pickArgs(keys, raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const key of keys) {
+    if (raw[key] !== undefined && raw[key] !== null) out[key] = raw[key];
+  }
+  return out;
+}
+
+ipcMain.handle("vdmcp:call", async (event, op, args) => {
+  if (!isTrustedSender(event)) return { ok: false, error: "拒绝来自不受信任页面的调用" };
+  const spec = typeof op === "string" && Object.prototype.hasOwnProperty.call(OPS, op) ? OPS[op] : null;
+  if (!spec) return { ok: false, error: `未知操作：${String(op)}` };
+  try {
+    const reply = await getClient().callTool(spec.tool, pickArgs(spec.keys, args));
+    return { ok: true, data: reply.data, image: reply.image };
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : String(err) };
+  }
+});
+
+ipcMain.handle("vdmcp:env", (event) => {
+  if (!isTrustedSender(event)) return null;
+  return {
+    appVersion: app.getVersion(),
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node,
+    platform: process.platform,
+    serverPath: resolveServerPath({ repoRoot: REPO_ROOT }),
+  };
+});
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1120,
+    minHeight: 720,
+    show: false,
+    autoHideMenuBar: true,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#101216" : "#f5f3ef",
+    title: "VirtualDesktopMCP · 监视台",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webviewTag: false,
+      spellcheck: false,
+    },
+  });
+
+  win.once("ready-to-show", () => win.show());
+
+  // Navigation lock: only the app's own URL may load; popups are denied.
+  win.webContents.on("will-navigate", (event, url) => {
+    const allowed = DEV_URL ? url.startsWith(DEV_URL) : url === appUrl();
+    if (!allowed) event.preventDefault();
+  });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(() => {});
+    return { action: "deny" };
+  });
+
+  if (DEV_URL) {
+    win.loadURL(DEV_URL);
+  } else {
+    win.loadFile(INDEX_HTML);
+  }
+
+  if (SMOKE_OUT) {
+    win.webContents.once("did-finish-load", () => {
+      const delay = Number(process.env.VDMCP_MONITOR_SMOKE_DELAY || "1500");
+      setTimeout(async () => {
+        try {
+          const info = await win.webContents.executeJavaScript(
+            "window.__VDMCP_SMOKE__ ? JSON.stringify(window.__VDMCP_SMOKE__()) : null",
+          );
+          const image = await win.webContents.capturePage();
+          fs.writeFileSync(SMOKE_OUT, image.toPNG());
+          if (info && process.env.VDMCP_MONITOR_SMOKE_INFO) {
+            fs.writeFileSync(process.env.VDMCP_MONITOR_SMOKE_INFO, info, "utf8");
+          }
+          app.exit(0);
+        } catch (err) {
+          console.error("monitor smoke failed:", err);
+          app.exit(1);
+        }
+      }, delay);
+    });
+  }
+
+  mainWindow = win;
+  win.on("closed", () => {
+    if (mainWindow === win) mainWindow = null;
+  });
+  return win;
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(() => {
+    session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+    createWindow();
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") app.quit();
+  });
+
+  app.on("before-quit", () => {
+    if (client) {
+      client.stop();
+      client = null;
+    }
+  });
+}

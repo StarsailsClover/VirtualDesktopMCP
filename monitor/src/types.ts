@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: LicenseRef-AGPLNC-3.0
+// Copyright (c) 2026 StarsailsClover
+// Shared types for the monitor renderer (mirrors vdmcp-core / vdmcp-uia JSON).
+
+export interface EnvInfo {
+  appVersion: string;
+  electron: string;
+  chrome: string;
+  node: string;
+  platform: string;
+  serverPath: string | null;
+}
+
+export interface DesktopInfo {
+  name: string;
+  qualified_name?: string;
+  windows?: number;
+  pids?: number[];
+}
+
+export interface StatusInfo {
+  server: string;
+  version: string;
+  platform: string;
+  platform_supported: boolean;
+  uia_supported: boolean;
+  desktops: DesktopInfo[];
+  window_count: number;
+}
+
+export interface Rect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export interface WindowInfo {
+  hwnd: number;
+  pid: number;
+  title: string;
+  rect: Rect;
+  visible: boolean;
+}
+
+export interface LaunchResult {
+  ok: boolean;
+  desktop: string;
+  pid: number;
+  window: WindowInfo | null;
+  waited_ms?: number;
+}
+
+export interface Control {
+  name: string;
+  control_type: string;
+  automation_id: string;
+  class_name?: string;
+  native_hwnd?: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  enabled: boolean;
+  invokable: boolean;
+  toggleable: boolean;
+  selection_item?: boolean;
+  legacy_default?: boolean;
+  value?: string;
+  toggle_state?: string;
+}
+
+export interface ScoredControl {
+  name: string;
+  control_type: string;
+  score: number;
+}
+
+export interface FindResult {
+  ok: boolean;
+  desktop: string;
+  window: number;
+  query: string;
+  found: Control | null;
+  score: number;
+  candidates: string[];
+  top: ScoredControl[];
+  total: number;
+}
+
+export interface ActResult {
+  ok: boolean;
+  desktop: string;
+  window: number;
+  action: string;
+  control: Control;
+  method: string;
+  probe: { stable: boolean; moved_px?: number | null; reason: string };
+  signature_before: number;
+  signature_after: number;
+  changed: boolean;
+  after_control: Control | null;
+  match_score_after: number;
+  match_found_after: boolean;
+}
+
+export interface ScanResult {
+  ok: boolean;
+  desktop: string;
+  window: number;
+  count: number;
+  controls: Control[];
+}
+
+export interface ShotMeta {
+  ok: boolean;
+  desktop: string;
+  window: number;
+  width: number;
+  height: number;
+  bytes: number;
+  distinct_colours?: number;
+  colours?: number;
+}
+
+export interface ApiReply<T = unknown> {
+  ok: boolean;
+  data?: T;
+  image?: string | null;
+  error?: string;
+}
+
+export type ActivityKind = "ok" | "err" | "info" | "time";
+
+export interface ActivityItem {
+  id: number;
+  kind: ActivityKind;
+  text: string;
+  at: number;
+}
+
+export interface VdmcpBridge {
+  call<T = unknown>(op: string, args?: Record<string, unknown>): Promise<ApiReply<T>>;
+  env(): Promise<EnvInfo | null>;
+}
+
+declare global {
+  interface Window {
+    vdmcp?: VdmcpBridge;
+    __VDMCP_SMOKE__?: () => Record<string, unknown>;
+  }
+}
