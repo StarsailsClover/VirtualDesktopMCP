@@ -202,58 +202,79 @@ function createWindow() {
 
   if (SMOKE_OUT) {
     const preludePath = process.env.VDMCP_MONITOR_SMOKE_PRELUDE || "";
-    win.webContents.once("did-finish-load", () => {
-      const delay = Number(process.env.VDMCP_MONITOR_SMOKE_DELAY || "1500");
-      setTimeout(async () => {
-        try {
-          if (preludePath) {
-            // Optional renderer-side script (async IIFE) that drives the real UI
-            // through DOM clicks before the screenshot is taken.
-            const optsRaw = process.env.VDMCP_MONITOR_SMOKE_OPTS || "{}";
-            const code = `window.__VDMCP_SMOKE_PRELUDE_OPTS__ = ${optsRaw};\n` + fs.readFileSync(preludePath, "utf8");
-            const preludeResult = await win.webContents.executeJavaScript(code, true);
-            if (preludeResult !== undefined) {
-              console.log("smoke prelude:", typeof preludeResult === "string" ? preludeResult : JSON.stringify(preludeResult));
-            }
+    // The prelude runs after every did-finish-load; it may return
+    // `{ reload: { delay } }` to have the renderer reloaded once more (used by
+    // state-recovery scenarios, capped at 3 reloads).
+    let preludeReloads = 0;
+    let nextDelay = null;
+    let smokeRunning = false;
+    const runSmoke = async () => {
+      if (smokeRunning) return;
+      smokeRunning = true;
+      const delay = nextDelay ?? Number(process.env.VDMCP_MONITOR_SMOKE_DELAY || "1500");
+      nextDelay = null;
+      try {
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        let preludeResult;
+        if (preludePath) {
+          // Optional renderer-side script (async IIFE) that drives the real UI
+          // through DOM clicks before the screenshot is taken.
+          const optsRaw = process.env.VDMCP_MONITOR_SMOKE_OPTS || "{}";
+          const code = `window.__VDMCP_SMOKE_PRELUDE_OPTS__ = ${optsRaw};\n` + fs.readFileSync(preludePath, "utf8");
+          preludeResult = await win.webContents.executeJavaScript(code, true);
+          if (preludeResult !== undefined) {
+            console.log("smoke prelude:", typeof preludeResult === "string" ? preludeResult : JSON.stringify(preludeResult));
           }
-          const info = await win.webContents.executeJavaScript(
-            "window.__VDMCP_SMOKE__ ? JSON.stringify(window.__VDMCP_SMOKE__()) : null",
-          );
-          const image = await win.webContents.capturePage();
-          fs.writeFileSync(SMOKE_OUT, image.toPNG());
-          if (info && process.env.VDMCP_MONITOR_SMOKE_INFO) {
-            fs.writeFileSync(process.env.VDMCP_MONITOR_SMOKE_INFO, info, "utf8");
-          }
-          // Smoke hygiene: close tasks owned by the harness first (they close their
-          // desktops through the inner server), then any desktops this run created,
-          // so no target process outlives the monitor.
-          try {
-            if (harness) {
-              const ts = await harness.callTool("vd_task_status", {});
-              for (const t of ts.data?.tasks ?? []) {
-                await harness.callTool("vd_task_close", { task_id: t.task_id });
-              }
-            }
-          } catch (cleanupErr) {
-            console.error("smoke harness cleanup:", cleanupErr && cleanupErr.message ? cleanupErr.message : cleanupErr);
-          }
-          try {
-            if (client) {
-              const st = await client.callTool("vd_status", {});
-              for (const d of st.data?.desktops ?? []) {
-                await client.callTool("vd_close_desktop", { desktop: d.name, kill_processes: true });
-              }
-            }
-          } catch (cleanupErr) {
-            console.error("smoke cleanup:", cleanupErr && cleanupErr.message ? cleanupErr.message : cleanupErr);
-          }
-          stopClients();
-          app.exit(0);
-        } catch (err) {
-          console.error("monitor smoke failed:", err);
-          app.exit(1);
         }
-      }, delay);
+        if (preludeResult && typeof preludeResult === "object" && preludeResult.reload) {
+          if (preludeReloads >= 3) throw new Error("smoke prelude: 重载次数超过上限");
+          preludeReloads += 1;
+          nextDelay = Number(preludeResult.reload.delay) || 1200;
+          smokeRunning = false;
+          console.log(`smoke prelude: reload #${preludeReloads}`);
+          win.webContents.reload();
+          return;
+        }
+        const info = await win.webContents.executeJavaScript(
+          "window.__VDMCP_SMOKE__ ? JSON.stringify(window.__VDMCP_SMOKE__()) : null",
+        );
+        const image = await win.webContents.capturePage();
+        fs.writeFileSync(SMOKE_OUT, image.toPNG());
+        if (info && process.env.VDMCP_MONITOR_SMOKE_INFO) {
+          fs.writeFileSync(process.env.VDMCP_MONITOR_SMOKE_INFO, info, "utf8");
+        }
+        // Smoke hygiene: close tasks owned by the harness first (they close their
+        // desktops through the inner server), then any desktops this run created,
+        // so no target process outlives the monitor.
+        try {
+          if (harness) {
+            const ts = await harness.callTool("vd_task_status", {});
+            for (const t of ts.data?.tasks ?? []) {
+              await harness.callTool("vd_task_close", { task_id: t.task_id });
+            }
+          }
+        } catch (cleanupErr) {
+          console.error("smoke harness cleanup:", cleanupErr && cleanupErr.message ? cleanupErr.message : cleanupErr);
+        }
+        try {
+          if (client) {
+            const st = await client.callTool("vd_status", {});
+            for (const d of st.data?.desktops ?? []) {
+              await client.callTool("vd_close_desktop", { desktop: d.name, kill_processes: true });
+            }
+          }
+        } catch (cleanupErr) {
+          console.error("smoke cleanup:", cleanupErr && cleanupErr.message ? cleanupErr.message : cleanupErr);
+        }
+        stopClients();
+        app.exit(0);
+      } catch (err) {
+        console.error("monitor smoke failed:", err);
+        app.exit(1);
+      }
+    };
+    win.webContents.on("did-finish-load", () => {
+      void runSmoke();
     });
   }
 

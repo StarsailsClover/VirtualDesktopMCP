@@ -431,8 +431,11 @@ export function TaskPanel({ onLog }: Props) {
       {lastRun && (
         <div className={`task-runline${lastRun.ok ? " is-ok" : " is-err"}`}>
           {lastRun.ok ? <Check size={13} /> : <CircleAlert size={13} />}
-          上次运行 {lastRun.executed}/{lastRun.total} 步
-          {lastFailed ? ` · 卡在 #${lastFailed.index + 1} ${lastFailed.op}${lastFailed.error ? `：${lastFailed.error}` : ""}` : " · 全部通过"}
+          {lastRun.ok
+            ? `上次运行 ${lastRun.executed}/${lastRun.total} 步 · 全部通过`
+            : `上次运行止于 #${(lastFailed?.index ?? Math.max(0, lastRun.executed - 1)) + 1}/${lastRun.total} 步 · ${
+                lastFailed?.op ?? "?"
+              }${lastFailed?.error ? `：${lastFailed.error}` : ""}`}
         </div>
       )}
       {lastStep && !lastRun && (

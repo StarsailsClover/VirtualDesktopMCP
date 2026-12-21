@@ -74,7 +74,7 @@ if (process.platform === "linux" && !env.DISPLAY) {
   args = ["-a", "-s", "-screen 0 1440x900x24", electronPath, ...args];
 }
 
-const res = spawnSync(command, args, { cwd: monitorDir, env, encoding: "utf8", timeout: 90000 });
+const res = spawnSync(command, args, { cwd: monitorDir, env, encoding: "utf8", timeout: 180000 });
 
 if (res.stdout && res.stdout.trim()) process.stdout.write(res.stdout);
 // Electron logs noisy GPU/DBus warnings on headless Linux; only show stderr on failure.
