@@ -172,17 +172,26 @@ impl Desktop {
     }
 
     /// Every top-level window on this desktop.
+    ///
+    /// Quirk measured on Windows 11 (10.0.28020): `EnumDesktopWindows` on a
+    /// freshly created desktop that has **no windows yet** returns FALSE with
+    /// ERROR_INVALID_HANDLE (6) instead of succeeding with zero iterations.
+    /// Once any window exists it works normally. So an empty result is treated
+    /// as "no windows" rather than an error.
     pub fn windows(&self) -> Result<Vec<WindowInfo>> {
         let mut list: Vec<WindowInfo> = Vec::new();
-        unsafe {
+        let res = unsafe {
             EnumDesktopWindows(
                 Some(self.raw()),
                 Some(enum_proc),
                 LPARAM(&mut list as *mut Vec<WindowInfo> as isize),
             )
+        };
+        match res {
+            Ok(()) => Ok(list),
+            Err(_) if list.is_empty() => Ok(list),
+            Err(e) => Err(CoreError::Platform(format!("EnumDesktopWindows: {e}"))),
         }
-        .map_err(|e| CoreError::Platform(format!("EnumDesktopWindows: {e}")))?;
-        Ok(list)
     }
 
     /// Windows belonging to one process, largest first.
