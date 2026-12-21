@@ -503,6 +503,7 @@ impl Harness {
         let payload = json!({
             "ok": outcome.ok,
             "task_id": task.id,
+            "index": task.history.len().saturating_sub(1),
             "op": op,
             "error": outcome.error,
             "result": trim_result(&outcome.result),

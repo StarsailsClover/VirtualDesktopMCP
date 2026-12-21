@@ -441,7 +441,7 @@ export function TaskPanel({ onLog }: Props) {
       {lastStep && !lastRun && (
         <div className={`task-runline${lastStep.ok ? " is-ok" : " is-err"}`}>
           {lastStep.ok ? <Check size={13} /> : <CircleAlert size={13} />}
-          上一步 #{lastStep.index + 1} {lastStep.op} · {lastStep.ok ? "成功" : lastStep.error || "失败"}
+          上一步 #{typeof lastStep.index === "number" ? lastStep.index + 1 : cursor} {lastStep.op} · {lastStep.ok ? "成功" : lastStep.error || "失败"}
           {typeof lastStep.ms === "number" ? `（${lastStep.ms} ms）` : ""}
         </div>
       )}

@@ -137,7 +137,16 @@
 
     sessionStorage.setItem(EXPECT_KEY, JSON.stringify({ task_id: started.task_id, desktop: started.desktop }));
     sessionStorage.setItem(PHASE_KEY, "2");
-    return { ok: true, phase: 1, steps, runlineErr, errorAfterRun, exhaustedError, cursorAfterExhausted };
+    return {
+      ok: true,
+      phase: 1,
+      steps,
+      runlineErr,
+      errorAfterRun,
+      exhaustedError,
+      cursorAfterExhausted,
+      reload: { delay: 1400 },
+    };
   }
 
   // ───────────────── phase 2: reload → status recovery → single-step ─────────────────
