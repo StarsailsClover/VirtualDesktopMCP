@@ -217,11 +217,79 @@ built-in task harness from the same window:
   plan `#4/4 expect`, exhausted 下一步, reload + status recovery (4 steps /
   3 ok / 1 failed), single-step ×3, task screenshot `Count: 1`).
 
+## Alpha 7 — Cross-session attach & manual takeover
+
+A task desktop is created and owned by the harness's inner `vdmcp-mcp`
+process. Alpha 7 lets the monitor's **own** `vdmcp-mcp` session join that
+desktop without taking ownership:
+
+- **`Desktop::open(name)`** (`vdmcp-core`): `OpenDesktopW(PCWSTR(name), 0,
+  false, DESKTOP_ALL_ACCESS)` in the caller's window station, then
+  `verify()` reads the name back from the handle and must equal `name`.
+  Available only when the desktop exists in the same window station and the
+  caller has access (same user / session).
+- **`is_vdmcp_desktop_name(name)`** (pure, tested): only
+  `vdmcp-<digits>-<digits>` may be attached. `Default`, `Winlogon`,
+  `WinSta0\Default`, custom `vd_open` names and anything else are refused by
+  `vd_attach` before any Win32 call.
+- **`vd_attach {desktop}`** (`vdmcp-mcp`, tool 13): refuses names outside the
+  scheme and desktops already managed (opened or attached) by the session;
+  opens the desktop, verifies the name, counts visible windows and pushes a
+  `ManagedDesktop { desktop, pids: [], attached: true }`. From then on the
+  ordinary `vd_windows` / `vd_screenshot` / `vd_scan` / `vd_find` / `vd_act` /
+  `vd_input` / `vd_launch` work on it unchanged (`resolve_window` checks
+  handles against every managed desktop, attached ones included).
+- **Ownership stays with the creator.** `vd_close_desktop` on an attached
+  desktop kills only processes *this* session launched on it (normally none)
+  and drops the handle — `CloseDesktop` then only detaches; the desktop and
+  the harness processes are untouched. The payload reports
+  `{attached: true, detached: true, killed: []}`. `vd_status` / `vd_list`
+  include `"attached": bool` per desktop.
+- **Visible windows only.** `EnumDesktopWindows` also returns the zero-size
+  hidden helper windows every desktop carries (`Tooltip`, IME / TSF text
+  services, hook message windows). `Desktop::visible_windows()` /
+  `is_visible_window` (`visible && width > 0 && height > 0`) is used by
+  `vd_windows`, `vd_status` window counts and `vd_attach`'s window count;
+  `Desktop::windows()` (raw) stays behind `resolve_window`,
+  `windows_of` / `wait_for_window` so hidden or not-yet-shown app windows
+  are still launchable/capturable when their handle is known. Measured on
+  Windows 11: a task desktop with `vdmcp-target.exe` reported 9 raw windows
+  (first was an invisible `Tooltip` whose `PrintWindow` fails) vs 1 visible
+  app window.
+- **Monitor (`monitor/`).** `main.cjs` whitelist adds `attach` → `vd_attach`.
+  `App.tsx` keeps `tasks` from `vd_task_status {}` (fetched on connect, on
+  refresh, after a task starts and after a task closes) and passes them to
+  `DesktopRail`, which shows a **任务桌面 · Harness** group for open tasks
+  whose desktop is not attached yet (button `data-action="attach-task"`).
+  `handleAttachTask(name)` → `vd_attach` → `setTab("controls")` →
+  `vd_status` → `selectDesktop(name)` → `vd_windows` → `vd_screenshot` of the
+  largest window (monitor sorts windows by area descending so the main app
+  window leads the tabs and is auto-selected). Attached rail rows show a
+  `附着` badge, `Harness` in the owner slot and an unplug button that only
+  calls `vd_close_desktop` (detach). `TaskPanel` re-hydrates from the harness
+  on mount (dock tab switches unmount it) and reports task start/close;
+  `handleTaskClosed` detaches from a closed task's desktop when attached
+  (and selects the next desktop if it was on stage). After attach, 扫描 /
+  查找 / 调用 Invoke / 设值 / 原始输入 / 启动程序 all execute through the
+  monitor's own `vdmcp-mcp` session on the task desktop.
+- **Smoke cleanup.** Tasks are closed first via `vd_task_close`; the
+  monitor-side attached handle is then detached by the existing
+  `vd_status` → `vd_close_desktop` fallback, so the desktop object is
+  destroyed when both handles are gone. No residual `electron` / `vdmcp*`
+  processes after either Alpha 7 run.
+- Design record: `_devdocs/alpha7-attach-takeover.md`; evidence:
+  `docs/evidence/alpha7/` (`live-attach-light.png` / `live-attach-dark.png` +
+  JSON snapshots, real-DOM E2E `scripts/prelude-attach-e2e.js`: task plan
+  `6/6` `Count: 1` → rail lists `vdmcp-<pid>-0` → 附着 → stage
+  `VDMCP Target` 480×320 → scan 4 → pick `Increment` → find 100 → Invoke →
+  `界面已变化`, `Count: 2`, `shot_seq 1 → 2`).
+
 ## Next layers (not yet implemented)
-- Alpha 6+: Streamable HTTP transport, multi-desktop, packaging
+- Alpha 8+: Streamable HTTP transport, multi-desktop, packaging
   (electron-builder, app icons), harness running on `lpDesktop` with
-  callback, cross-process desktop attach/sharing so task desktops appear in
-  the monitor stage/rail.
+  callback, live polling of task-desktop window lists (attach currently
+  refreshes on click / explicit 截屏 / 扫描 / 刷新, there is no background
+  frame stream), attach for custom-named (`vd_open {name}`) desktops.
 
 ## Measured quirks (Windows 11 10.0.28020, 125% scaling)
 

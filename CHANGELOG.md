@@ -2,6 +2,65 @@
 
 <!-- GitHub@StarsailsClover -->
 
+## v26.0 Alpha 7 — 2026-12-21
+
+Cross-session attach — the Electron monitor can now join a Harness task desktop
+from its own `vdmcp-mcp` session, preview it on the centre stage and take over
+manually. Version `26.0.0-alpha.7`.
+
+- `vdmcp-core`: new `Desktop::open(name)` (`OpenDesktopW`, `DESKTOP_ALL_ACCESS`,
+  verified through `GetUserObjectInformationW`); new pure
+  `is_vdmcp_desktop_name` (`vdmcp-<digits>-<digits>` only); new
+  `Desktop::visible_windows()` / `is_visible_window` (visible, non-zero area)
+  so hidden zero-size helper windows (tooltips, IME/TSF, hook message windows)
+  no longer show up in `vd_windows`, `vd_status` or the monitor. Stub updated.
+- `vdmcp-mcp`: new tool `vd_attach {desktop}` (13 tools now). It refuses any
+  name outside the `vdmcp-<digits>-<digits>` scheme, refuses a desktop already
+  managed by the session, opens the existing desktop, verifies the name read
+  back from the handle and lists its visible windows. `ManagedDesktop` gains
+  `attached`; `vd_status` / `vd_list` report it. `vd_close_desktop` on an
+  attached desktop only detaches: it kills only processes this session launched
+  on it and drops the handle, leaving the desktop and the harness processes
+  untouched (return payload: `attached`, `detached`, `killed`). `vd_windows`
+  lists visible windows; `resolve_window` still validates against every
+  window of the managed desktop. Instructions updated.
+- `monitor/electron/main.cjs`: whitelist op `attach` → `vd_attach`
+  (`keys: ["desktop"]`).
+- Monitor renderer: `DesktopRail` gains a **任务桌面 · Harness** group from
+  `vd_task_status {}` (open tasks whose desktop is not attached yet, each with
+  an `attach-task` button), an `附着` badge / `Harness` owner / unplug button
+  for attached desktops; `App.tsx` fetches tasks on connect, refresh, after a
+  task starts and after a task closes, `handleAttachTask` attaches, switches to
+  the Controls tab, refreshes status and selects the desktop;
+  `handleTaskClosed` detaches automatically when the closed task's desktop was
+  attached (switching to the next desktop if it was selected); windows are
+  ordered largest-first so the main app window leads the stage tabs;
+  `TaskPanel` re-hydrates from the harness on mount (switching dock tabs no
+  longer blanks the console) and emits `onTasksChanged` / `onTaskClosed`;
+  smoke snapshot gains `attached` and `tasks`. Styles for the rail task group
+  and the `附着` tag use the existing Sails tokens.
+- Fix found by the first real-machine run (`4ed8398`): `vd_windows` on a task
+  desktop returned 9 windows (`Tooltip`, IME/TSF helpers, …); the monitor
+  auto-selected the first (an invisible tooltip) and `PrintWindow` failed, so
+  the stage stayed empty. `vd_windows` / `vd_status` now use
+  `visible_windows()`; the desktop has one visible window and the stage shows
+  it. Tests: `vdmcp-core` 6 (new `vdmcp_desktop_names`, `visible_window_filter`),
+  `vdmcp-mcp` 8 (new `attach_rejects_names_outside_the_vdmcp_scheme`,
+  `attach_accepts_scheme_names_and_fails_cleanly_when_missing`), `vdmcp-uia` 7,
+  `vdmcp-harness` 7, `vdmcpd` 6; `npm test` 15; `cargo check --target
+  x86_64-pc-windows-msvc` clean.
+- Smoke: new `monitor/scripts/prelude-attach-e2e.js` (real DOM clicks only):
+  任务 tab → goal + 6-step plan → 开始任务 → 运行计划 `6/6 ok` → rail lists
+  the task desktop → 附着 (`vd_attach` from the monitor's own session) →
+  `selected_desktop = vdmcp-…`, `attached` contains it, `windows = 3`,
+  `shot = 480×320` → monitor session 扫描 → pick `Increment` → 查找 (100) →
+  调用 Invoke → `invoke · 界面已变化`, stage `Count: 2`, `shot_seq 1 → 2`.
+- Evidence: `docs/evidence/alpha7/live-attach-{light,dark}.{png,json}` from
+  Windows 11 (Electron 45.8.2; light task desktop `vdmcp-25220-0`, dark
+  `vdmcp-36956-0`), no residual `electron` / `vdmcp*` processes.
+  Regressions on the same machine: `desktop mcp-smoke` PASS, `desktop
+  harness-smoke` PASS, Alpha 6 `prelude-task-branches-e2e.js` (light) PASS.
+
 ## v26.0 Alpha 6 — 2026-12-21
 
 Monitor task console — the Electron monitor now drives the built-in harness

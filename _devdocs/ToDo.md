@@ -76,6 +76,18 @@
 - [x] 真机发现并修复：`vd_task_step` 返回补 `index`（`9360d5a`），`TaskPanel` 上一步行在缺 `index` 时回退 `cursor`，不再显示 `#NaN`；smoke prelude 支持 `{reload:{delay}}` 重载握手（上限 3 次）
 - [x] 文档：README EN/ZH、CHANGELOG、ARCHITECTURE、`_devdocs/alpha6-task-console.md`、`docs/evidence/alpha6/README.md`
 
+## v26.0 Alpha 7
+
+- [x] `vdmcp-core`：`Desktop::open(name)`（`OpenDesktopW` + 名字回读校验）；`is_vdmcp_desktop_name` 纯函数（仅 `vdmcp-<数字>-<数字>`）；`Desktop::visible_windows()` / `is_visible_window`（可见且非零尺寸）
+- [x] `vdmcp-mcp`：新工具 `vd_attach {desktop}`（共 13 个工具）——拒绝非 `vdmcp-<数字>-<数字>` 名称与已受管桌面，打开已有桌面、校验名字、返回窗口数；`ManagedDesktop.attached`；`vd_status`/`vd_list` 带 `attached`；附着桌面 `vd_close_desktop` 仅解除附着（只结束本会话在其上启动的进程，不销毁桌面、不动 Harness 进程）；`vd_windows`/`vd_status` 只列可见非空窗口
+- [x] `monitor/electron/main.cjs`：白名单新增 `attach` → `vd_attach`
+- [x] 监视台渲染层：`DesktopRail` 新增「任务桌面 · Harness」分组（未附着任务桌面 +「附着」按钮）、已附着桌面显示「附着」徽标 / `Harness` 归属 / 拔插头解除附着；`App.tsx` 维护 `tasks`（连接、刷新、任务开始、任务关闭时经 `vd_task_status {}` 获取），`handleAttachTask`（attach → 切控件页 → 刷新状态 → 选中桌面 → 取窗口并截屏），`handleTaskClosed`（任务关闭时自动解除附着）；窗口按面积从大到小排序让主窗口排首位；`TaskPanel` 挂载时从 Harness 恢复任务（切换停靠标签不再空白），并回调 `onTasksChanged` / `onTaskClosed`；smoke 快照新增 `attached` / `tasks`
+- [x] 真机首跑发现并修复（`4ed8398`）：`vd_windows` 在任务桌面上返回 9 个窗口（含隐藏 `Tooltip`/IME 辅助窗口），监视台选中首个 Tooltip 导致 `PrintWindow` 失败、舞台无画面；改为只列可见非空窗口后任务桌面 1 个可见窗口，舞台正常预览
+- [x] 单测：`vdmcp-core` 6（新增 `vdmcp_desktop_names`、`visible_window_filter`）、`vdmcp-mcp` 8（新增 `attach_rejects_names_outside_the_vdmcp_scheme`、`attach_accepts_scheme_names_and_fails_cleanly_when_missing`）、`vdmcp-uia` 7、`vdmcp-harness` 7、`vdmcpd` 6；`npm test` 15/15；`cargo check --target x86_64-pc-windows-msvc` 通过；版本 `26.0.0-alpha.7`
+- [x] Windows 11 真机 E2E（`monitor/scripts/prelude-attach-e2e.js`，只点真实 DOM）：任务台 6 步计划 `6/6 ok`（`Count: 1`）→ 左栏自动列出任务桌面（`rail-task-listed`）→ 点「附着」→ `selected_desktop = vdmcp-…`、`attached` 含该桌面、`shot = 480×320` → 监视台自己的会话扫描 4 控件 → 选中 Increment → 查找 100 → 调用 Invoke → `界面已变化`、舞台 `Count: 2`、`shot_seq 1→2`；浅色（`vdmcp-25220-0`）与深色（`vdmcp-36956-0`）各一轮，无残留进程（证据 `docs/evidence/alpha7/`）
+- [x] 真机回归：`desktop mcp-smoke` PASS、`desktop harness-smoke` PASS、Alpha 6 `prelude-task-branches-e2e.js`（浅色）PASS
+- [x] 文档：README EN/ZH、CHANGELOG、ARCHITECTURE、`_devdocs/alpha7-attach-takeover.md`、`docs/evidence/alpha7/README.md`
+
 ## 后续
 
-- [ ] Alpha 6+：Streamable HTTP transport、多桌面并行、打包（electron-builder、图标）、Harness 自身以 lpDesktop 运行并回连、跨进程桌面附着/共享（让任务桌面出现在监视台舞台/左栏）
+- [ ] Alpha 8+：Streamable HTTP transport、多桌面并行、打包（electron-builder、图标）、Harness 自身以 lpDesktop 运行并回连；附着桌面的后台轮询/实时刷帧（目前选中桌面时截屏，之后手动 截屏 / 扫描 / 刷新）；允许附着自定义命名的桌面；舞台隐藏无标题辅助窗口标签
