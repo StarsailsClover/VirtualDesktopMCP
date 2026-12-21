@@ -3,12 +3,13 @@ resolver = "3"
 members = [
     "crates/vdmcp-core",
     "crates/vdmcp-uia",
+    "crates/vdmcp-mcp",
     "crates/vdmcpd",
     "crates/vdmcp-target",
 ]
 
 [workspace.package]
-version = "26.0.0-alpha.1"
+version = "26.0.0-alpha.3"
 edition = "2024"
 authors = ["StarsailsClover"]
 repository = "https://github.com/StarsailsClover/VirtualDesktopMCP"

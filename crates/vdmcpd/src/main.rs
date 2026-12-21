@@ -51,6 +51,24 @@ enum DesktopCommand {
         #[arg(long, default_value_t = 15)]
         timeout: u64,
     },
+    /// End-to-end MCP self test: spawn `vdmcp-mcp`, drive it over stdio
+    /// (initialize → tools/list → vd_open → vd_launch → vd_screenshot →
+    /// vd_scan / vd_find / vd_act / vd_input → vd_close → vd_close_desktop)
+    /// and write a JSON report.
+    McpSmoke {
+        /// Path to the vdmcp-mcp executable.
+        #[arg(long)]
+        server: PathBuf,
+        /// Path to the probe window executable (vdmcp-target.exe).
+        #[arg(long)]
+        target: PathBuf,
+        /// Directory for smoke artifacts (report, screenshot, log).
+        #[arg(long, default_value = ".")]
+        out: PathBuf,
+        /// Seconds to wait for the target window.
+        #[arg(long, default_value_t = 15)]
+        timeout: u64,
+    },
     /// End-to-end self test: create a desktop, launch the target window on it,
     /// capture it, post input to it and verify nothing leaked to the user's desktop.
     Smoke {
@@ -84,6 +102,9 @@ fn main() {
         Command::Doctor => doctor(),
         Command::Desktop { command } => match command {
             DesktopCommand::List => desktop_list(),
+            DesktopCommand::McpSmoke { server, target, out, timeout } => {
+                desktop_mcp_smoke(&server, &target, &out, timeout)
+            }
             DesktopCommand::Smoke { target, out, keep, timeout } => {
                 desktop_smoke(&target, &out, keep, timeout)
             }
@@ -383,5 +404,349 @@ fn desktop_uia_smoke(target: &PathBuf, out: &PathBuf, keep: bool, timeout_secs: 
         bail!("uia smoke checks failed");
     }
     println!("uia smoke: PASS");
+    Ok(())
+}
+
+
+// ---------------------------------------------------------------------------
+// MCP end-to-end smoke: a minimal stdio JSON-RPC client driving vdmcp-mcp
+// ---------------------------------------------------------------------------
+
+struct McpClient {
+    child: std::process::Child,
+    stdin: std::process::ChildStdin,
+    stdout: std::io::BufReader<std::process::ChildStdout>,
+    next_id: i64,
+}
+
+impl McpClient {
+    fn spawn(server: &std::path::Path) -> Result<Self> {
+        use std::process::{Command as Proc, Stdio};
+        let mut child = Proc::new(server)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .with_context(|| format!("spawn MCP server {}", server.display()))?;
+        let stdin = child.stdin.take().context("child stdin")?;
+        let stdout = std::io::BufReader::new(child.stdout.take().context("child stdout")?);
+        Ok(Self { child, stdin, stdout, next_id: 0 })
+    }
+
+    fn request(&mut self, method: &str, params: serde_json::Value) -> Result<serde_json::Value> {
+        use std::io::{BufRead, Write};
+        self.next_id += 1;
+        let id = self.next_id;
+        let line = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string();
+        writeln!(self.stdin, "{line}").context("write to MCP server")?;
+        self.stdin.flush()?;
+        loop {
+            let mut buf = String::new();
+            let n = self.stdout.read_line(&mut buf).context("read from MCP server")?;
+            if n == 0 {
+                bail!("MCP server closed stdout while waiting for {method} (id {id})");
+            }
+            let trimmed = buf.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let v: serde_json::Value = serde_json::from_str(trimmed)
+                .with_context(|| format!("non-JSON line from MCP server: {trimmed}"))?;
+            if v.get("id").and_then(|x| x.as_i64()) == Some(id) {
+                return Ok(v);
+            }
+        }
+    }
+
+    fn notify(&mut self, method: &str) -> Result<()> {
+        use std::io::Write;
+        writeln!(self.stdin, "{}", json!({ "jsonrpc": "2.0", "method": method })).context("write notification")?;
+        self.stdin.flush()?;
+        Ok(())
+    }
+
+    /// `tools/call` → (is_error, raw result object, parsed text JSON or the raw string).
+    fn call(&mut self, name: &str, args: serde_json::Value) -> Result<(bool, serde_json::Value, serde_json::Value)> {
+        let v = self.request("tools/call", json!({ "name": name, "arguments": args }))?;
+        if let Some(err) = v.get("error") {
+            bail!("protocol error calling {name}: {err}");
+        }
+        let result = v.get("result").cloned().unwrap_or(serde_json::Value::Null);
+        let is_error = result.get("isError").and_then(|b| b.as_bool()).unwrap_or(false);
+        let text = result
+            .get("content")
+            .and_then(|c| c.as_array())
+            .and_then(|a| a.iter().find(|b| b.get("type").and_then(|t| t.as_str()) == Some("text")))
+            .and_then(|b| b.get("text").and_then(|t| t.as_str()))
+            .unwrap_or("");
+        let parsed: serde_json::Value = serde_json::from_str(text).unwrap_or_else(|_| json!(text));
+        Ok((is_error, result, parsed))
+    }
+}
+
+impl Drop for McpClient {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn b64_decode(s: &str) -> Option<Vec<u8>> {
+    let val = |c: u8| -> Option<u32> {
+        match c {
+            b'A'..=b'Z' => Some(u32::from(c - b'A')),
+            b'a'..=b'z' => Some(u32::from(c - b'a') + 26),
+            b'0'..=b'9' => Some(u32::from(c - b'0') + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    };
+    let bytes: Vec<u8> = s.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
+    for chunk in bytes.chunks(4) {
+        if chunk.len() < 2 {
+            return None;
+        }
+        let n = (val(chunk[0])? << 18)
+            | (val(chunk[1])? << 12)
+            | (if chunk.len() > 2 && chunk[2] != b'=' { val(chunk[2])? << 6 } else { 0 })
+            | (if chunk.len() > 3 && chunk[3] != b'=' { val(chunk[3])? } else { 0 });
+        out.push((n >> 16) as u8);
+        if chunk.len() > 2 && chunk[2] != b'=' {
+            out.push((n >> 8) as u8);
+        }
+        if chunk.len() > 3 && chunk[3] != b'=' {
+            out.push(n as u8);
+        }
+    }
+    Some(out)
+}
+
+fn desktop_mcp_smoke(server: &PathBuf, target: &PathBuf, out: &PathBuf, timeout_secs: u64) -> Result<()> {
+    if !platform_supported() {
+        bail!("unsupported on this platform (Windows-only backend)");
+    }
+    let server = std::fs::canonicalize(server).with_context(|| format!("canonicalize server {}", server.display()))?;
+    let target = std::fs::canonicalize(target).with_context(|| format!("canonicalize target {}", target.display()))?;
+    std::fs::create_dir_all(out).with_context(|| format!("create out dir {}", out.display()))?;
+    let out = std::fs::canonicalize(out)?;
+    let log = out.join("mcp-target.log");
+    let _ = std::fs::remove_file(&log);
+
+    let mut c = McpClient::spawn(&server)?;
+    let mut steps: Vec<serde_json::Value> = Vec::new();
+
+    // 1. initialize + notifications/initialized + ping
+    let v = c.request(
+        "initialize",
+        json!({
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": { "name": "vdmcp-smoke", "version": env!("CARGO_PKG_VERSION") }
+        }),
+    )?;
+    let init_ok = v.pointer("/result/serverInfo/name").and_then(|x| x.as_str()) == Some("vdmcp-mcp")
+        && v.pointer("/result/capabilities/tools").is_some();
+    c.notify("notifications/initialized")?;
+    steps.push(json!({ "step": "initialize", "ok": init_ok, "response": v }));
+    let ping = c.request("ping", json!({}))?;
+    let ping_ok = ping.get("error").is_none() && ping.pointer("/result").is_some();
+
+    // 2. tools/list
+    let v = c.request("tools/list", json!({}))?;
+    let names: Vec<String> = v
+        .pointer("/result/tools")
+        .and_then(|t| t.as_array())
+        .map(|a| a.iter().filter_map(|t| t.get("name").and_then(|n| n.as_str()).map(String::from)).collect())
+        .unwrap_or_default();
+    let tools_ok = [
+        "vd_status", "vd_open", "vd_list", "vd_windows", "vd_launch", "vd_screenshot", "vd_scan", "vd_find",
+        "vd_act", "vd_input", "vd_close", "vd_close_desktop",
+    ]
+    .iter()
+    .all(|n| names.iter().any(|x| x == n));
+    steps.push(json!({ "step": "tools/list", "ok": tools_ok, "tools": names }));
+
+    // 3. vd_status
+    let (e, _, st) = c.call("vd_status", json!({}))?;
+    let status_ok = !e && st["platform_supported"] == true && st["uia_supported"] == true && st["server"] == "vdmcp-mcp";
+    steps.push(json!({ "step": "vd_status", "ok": status_ok, "result": st }));
+
+    // 4. vd_open
+    let (e, _, st) = c.call("vd_open", json!({}))?;
+    let desk = st["desktop"].as_str().unwrap_or("").to_string();
+    let open_ok = !e && st["ok"] == true && !desk.is_empty() && st["verified"] == st["desktop"];
+    steps.push(json!({ "step": "vd_open", "ok": open_ok, "result": st }));
+
+    // 5. vd_list
+    let (e, _, st) = c.call("vd_list", json!({}))?;
+    let list_ok = !e && st["desktops"].as_array().map(|a| a.iter().any(|d| d["name"] == desk.as_str())).unwrap_or(false);
+
+    // 6. vd_launch (probe window on the private desktop, logging to out/mcp-target.log)
+    let (e, _, st) = c.call(
+        "vd_launch",
+        json!({ "desktop": desk, "path": target, "args": ["--log", log], "wait": true, "timeout_ms": timeout_secs * 1000 }),
+    )?;
+    let pid = st["pid"].as_i64().unwrap_or(0);
+    let hwnd = st.pointer("/window/hwnd").and_then(|x| x.as_i64()).unwrap_or(0);
+    let launch_ok = !e && pid > 0 && hwnd != 0;
+    steps.push(json!({ "step": "vd_launch", "ok": launch_ok, "result": st }));
+
+    // 7. vd_windows
+    let (e, _, st) = c.call("vd_windows", json!({ "desktop": desk }))?;
+    let windows_ok = !e && st["windows"].as_array().map(|a| a.iter().any(|w| w["hwnd"] == hwnd)).unwrap_or(false);
+
+    // 8. vd_screenshot → PNG image block
+    let (e, raw, st) = c.call("vd_screenshot", json!({ "window": hwnd }))?;
+    let img_b64 = raw
+        .get("content")
+        .and_then(|c| c.as_array())
+        .and_then(|a| a.iter().find(|b| b["type"] == "image"))
+        .and_then(|b| b["data"].as_str())
+        .unwrap_or("")
+        .to_string();
+    let png_block_ok = img_b64.starts_with("iVBORw0KGgo")
+        && raw["content"]
+            .as_array()
+            .map(|a| a.iter().any(|b| b["mimeType"] == "image/png"))
+            .unwrap_or(false);
+    let mut png_saved = 0usize;
+    if let Some(bytes) = b64_decode(&img_b64) {
+        png_saved = bytes.len();
+        std::fs::write(out.join("mcp-screenshot.png"), &bytes)?;
+    }
+    let shot_ok = !e
+        && png_block_ok
+        && png_saved > 500
+        && st["distinct_colours"].as_u64().unwrap_or(0) >= 2
+        && st["width"].as_u64().unwrap_or(0) > 0;
+    steps.push(json!({ "step": "vd_screenshot", "ok": shot_ok, "meta": st, "png_bytes": png_saved }));
+
+    // 9. vd_scan
+    let (e, _, st) = c.call("vd_scan", json!({ "window": hwnd }))?;
+    let controls = st["controls"].as_array().cloned().unwrap_or_default();
+    let scan_ok = !e
+        && ["Increment", "Enable me", "Count: 0"].iter().all(|n| controls.iter().any(|c| c["name"] == *n))
+        && controls.iter().any(|c| c["control_type"] == "Edit" && c["automation_id"] == "101");
+    steps.push(json!({ "step": "vd_scan", "ok": scan_ok, "count": controls.len(), "controls": controls }));
+
+    // 10. vd_find
+    let (e, _, st) = c.call("vd_find", json!({ "window": hwnd, "query": "点击 Increment 按钮" }))?;
+    let find_ok = !e && st["found"]["name"] == "Increment" && st["score"] == 100;
+    steps.push(json!({
+        "step": "vd_find", "ok": find_ok,
+        "result": { "found": st["found"]["name"], "score": st["score"], "candidates": st["candidates"] }
+    }));
+
+    // 11. vd_act: invoke Increment (InvokePattern), verify via signature + rescan
+    let (e, _, st) = c.call("vd_act", json!({ "window": hwnd, "query": "点击 Increment 按钮" }))?;
+    let act_invoke_ok = !e
+        && st["method"] == "invoke"
+        && st["changed"] == true
+        && st["probe"]["stable"] == true
+        && st["after_control"]["name"] == "Increment";
+    steps.push(json!({
+        "step": "vd_act invoke Increment", "ok": act_invoke_ok,
+        "method": st["method"], "changed": st["changed"], "probe": st["probe"]
+    }));
+    let (e, _, st) = c.call("vd_scan", json!({ "window": hwnd }))?;
+    let counter_ok = !e && st["controls"].as_array().map(|a| a.iter().any(|c| c["name"] == "Count: 1")).unwrap_or(false);
+
+    // 12. vd_act: invoke "Enable me" (check box → toggled on)
+    let (e, _, st) = c.call("vd_act", json!({ "window": hwnd, "query": "勾选 Enable me" }))?;
+    let checkbox_ok = !e && st["changed"] == true && st["after_control"]["toggle_state"] == "on";
+    steps.push(json!({
+        "step": "vd_act invoke Enable me", "ok": checkbox_ok,
+        "method": st["method"], "changed": st["changed"], "toggle_state_after": st["after_control"]["toggle_state"]
+    }));
+
+    // 13. vd_act: set_value on the Edit addressed by automation id "101"
+    let (e, _, st) = c.call("vd_act", json!({ "window": hwnd, "query": "101", "action": "set_value", "text": "from mcp" }))?;
+    let edit_ok = !e
+        && st["method"] == "value.set_value"
+        && st["changed"] == true
+        && st["after_control"]["value"] == "from mcp"
+        && st["after_control"]["control_type"] == "Edit";
+    steps.push(json!({
+        "step": "vd_act set_value 101", "ok": edit_ok,
+        "method": st["method"], "changed": st["changed"], "value_after": st["after_control"]["value"]
+    }));
+
+    // 14. vd_input: posted click + WM_CHAR text + WM_KEYDOWN enter
+    let (e, _, st) = c.call("vd_input", json!({ "window": hwnd, "kind": "click", "x": 60, "y": 40, "button": "left" }))?;
+    let (e2, _, st2) = c.call("vd_input", json!({ "window": hwnd, "kind": "text", "text": "hi" }))?;
+    let (e3, _, st3) = c.call("vd_input", json!({ "window": hwnd, "kind": "key", "key": "enter" }))?;
+    std::thread::sleep(Duration::from_millis(500));
+    let log_text = std::fs::read_to_string(&log).unwrap_or_default();
+    let input_ok = !e
+        && !e2
+        && !e3
+        && log_text.contains("click 60 40 left")
+        && log_text.contains("text hi")
+        && log_text.contains("key 13");
+    steps.push(json!({
+        "step": "vd_input", "ok": input_ok, "results": [st, st2, st3],
+        "log": log_text.lines().collect::<Vec<_>>()
+    }));
+
+    // 15. Negative: a window handle outside managed desktops must be rejected.
+    let (e, _, st) = c.call("vd_screenshot", json!({ "window": 1 }))?;
+    let negative_ok = e && st.as_str().map(|s| s.contains("not on a managed virtual desktop")).unwrap_or(false);
+    steps.push(json!({ "step": "negative vd_screenshot(window=1)", "ok": negative_ok, "result": st }));
+
+    // 16. vd_close + vd_close_desktop + vd_list
+    let (e, _, st) = c.call("vd_close", json!({ "pid": pid }))?;
+    let close_ok = !e && st["ok"] == true;
+    std::thread::sleep(Duration::from_millis(300));
+    let (e2, _, st2) = c.call("vd_close_desktop", json!({ "desktop": desk }))?;
+    let close_desk_ok = !e2 && st2["ok"] == true;
+    let (e3, _, st3) = c.call("vd_list", json!({}))?;
+    let empty_ok = !e3 && st3["desktops"].as_array().map(|a| a.is_empty()).unwrap_or(false);
+    steps.push(json!({
+        "step": "close", "ok": close_ok && close_desk_ok && empty_ok,
+        "vd_close": st, "vd_close_desktop": st2, "vd_list_after": st3
+    }));
+
+    let checks = json!({
+        "initialize_ok": init_ok,
+        "ping_ok": ping_ok,
+        "tools_list_ok": tools_ok,
+        "vd_status_ok": status_ok,
+        "vd_open_ok": open_ok,
+        "vd_list_ok": list_ok,
+        "vd_launch_ok": launch_ok,
+        "vd_windows_ok": windows_ok,
+        "vd_screenshot_ok": shot_ok,
+        "vd_scan_ok": scan_ok,
+        "vd_find_ok": find_ok,
+        "vd_act_invoke_ok": act_invoke_ok,
+        "counter_text_updated": counter_ok,
+        "vd_act_checkbox_ok": checkbox_ok,
+        "vd_act_set_value_ok": edit_ok,
+        "vd_input_ok": input_ok,
+        "negative_window_rejected": negative_ok,
+        "close_ok": close_ok && close_desk_ok && empty_ok,
+    });
+    let passed = checks.as_object().map(|o| o.values().all(|v| v.as_bool() == Some(true))).unwrap_or(false);
+    let report = json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "server": server,
+        "target": target,
+        "desktop": desk,
+        "pid": pid,
+        "hwnd": hwnd,
+        "checks": checks,
+        "steps": steps,
+        "passed": passed,
+    });
+    let report_path = out.join("mcp-report.json");
+    std::fs::write(&report_path, serde_json::to_vec_pretty(&report)?)?;
+    println!("report: {}", report_path.display());
+    println!("{}", serde_json::to_string_pretty(&report["checks"])?);
+    if !passed {
+        bail!("mcp smoke checks failed");
+    }
+    println!("mcp smoke: PASS");
     Ok(())
 }

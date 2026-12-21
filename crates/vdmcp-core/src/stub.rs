@@ -69,6 +69,10 @@ impl Desktop {
         unsupported("press_key")
     }
 
+    pub fn release_key(&self, _hwnd: i64, _key: &str) -> Result<()> {
+        unsupported("release_key")
+    }
+
     pub fn kill(_pid: u32) -> Result<()> {
         unsupported("kill")
     }

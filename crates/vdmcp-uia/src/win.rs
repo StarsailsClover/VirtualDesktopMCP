@@ -352,6 +352,21 @@ fn read_control(el: &IUIAutomationElement, client: (f64, f64, f64, f64)) -> Opti
                 })
                 .unwrap_or(false);
         }
+        let toggle_state = if toggleable {
+            el.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId)
+                .ok()
+                .and_then(|p| p.CurrentToggleState().ok())
+                .map(|s| match s.0 {
+                    0 => "off",
+                    1 => "on",
+                    2 => "indeterminate",
+                    _ => "",
+                })
+                .unwrap_or("")
+                .to_string()
+        } else {
+            String::new()
+        };
         let value = if value_type {
             el.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
                 .and_then(|p| p.CurrentValue())
@@ -384,6 +399,7 @@ fn read_control(el: &IUIAutomationElement, client: (f64, f64, f64, f64)) -> Opti
             selection_item,
             legacy_default,
             value,
+            toggle_state,
         })
     }
 }

@@ -77,6 +77,9 @@ pub struct Control {
     pub legacy_default: bool,
     /// Value pattern text (Edit / ComboBox only, empty otherwise).
     pub value: String,
+    /// Toggle state for controls with TogglePattern: "off" | "on" | "indeterminate".
+    #[serde(default)]
+    pub toggle_state: String,
 }
 
 impl Control {
@@ -87,8 +90,8 @@ impl Control {
     /// Short identity string used for after-action verification.
     pub fn signature(&self) -> String {
         format!(
-            "{}|{}|{}|{}|{}|{}",
-            self.control_type, self.name, self.automation_id, self.enabled, self.value, self.class_name
+            "{}|{}|{}|{}|{}|{}|{}",
+            self.control_type, self.name, self.automation_id, self.enabled, self.value, self.toggle_state, self.class_name
         )
     }
 }
@@ -366,6 +369,7 @@ mod tests {
             selection_item: false,
             legacy_default: false,
             value: String::new(),
+            toggle_state: String::new(),
         }
     }
 

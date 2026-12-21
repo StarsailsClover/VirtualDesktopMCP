@@ -1,0 +1,19 @@
+[package]
+name = "vdmcp-mcp"
+description = "VirtualDesktopMCP MCP server: stdio JSON-RPC server exposing vd_* tools."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license-file.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "vdmcp-mcp"
+path = "src/main.rs"
+
+[dependencies]
+vdmcp-core = { path = "../vdmcp-core" }
+vdmcp-uia = { path = "../vdmcp-uia" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
