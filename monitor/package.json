@@ -1,8 +1,8 @@
 {
   "name": "vdmcp-monitor",
   "private": true,
-  "version": "26.0.0-alpha.8",
-  "description": "VirtualDesktopMCP monitor: PrimaFrame-Quantum-on-Electron style shell (Electron + React 19 + Vite + Sails design tokens + Lucide) for private virtual desktops.",
+  "version": "26.0.0-alpha.9",
+  "description": "VirtualDesktopMCP monitor: PrimaFrame-Quantum-on-Electron studio shell (Electron + React 19 + Vite + Sails design tokens + Lucide) for private virtual desktops.",
   "license": "SEE LICENSE IN ../LICENSE",
   "author": "StarsailsClover",
   "main": "electron/main.cjs",
@@ -14,19 +14,88 @@
     "preview": "vite preview",
     "start": "electron .",
     "test": "node --test tests/*.test.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "icon": "python3 scripts/make-icon.py",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder",
+    "dist:win": "electron-builder --win",
+    "dist:linux": "electron-builder --linux",
+    "dist:mac": "electron-builder --mac"
   },
-  "dependencies": {
-    "lucide-react": "1.94.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
-  },
+  "dependencies": {},
   "devDependencies": {
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "lucide-react": "1.94.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "typescript": "5.9.3",
     "vite": "8.4.5"
+  },
+  "build": {
+    "appId": "io.github.starsailsclover.virtualdesktopmcp",
+    "productName": "VirtualDesktopMCP",
+    "copyright": "Copyright © 2026 StarsailsClover",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../target/release",
+        "to": "bin",
+        "filter": [
+          "vdmcp-mcp.exe",
+          "vdmcp-harness.exe",
+          "vdmcp-mcp",
+          "vdmcp-harness"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "VirtualDesktopMCP-${version}-win-${arch}-setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "VirtualDesktopMCP",
+      "uninstallDisplayName": "VirtualDesktopMCP ${version}"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "build/icon.png",
+      "category": "Utility",
+      "executableName": "virtualdesktopmcp",
+      "artifactName": "VirtualDesktopMCP-${version}-linux-${arch}.${ext}"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.utilities",
+      "artifactName": "VirtualDesktopMCP-${version}-mac-${arch}.${ext}"
+    }
   }
 }

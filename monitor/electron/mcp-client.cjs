@@ -14,10 +14,16 @@ const path = require("node:path");
 const DEFAULT_PROTOCOL = "2025-06-18";
 const DEFAULT_TIMEOUT_MS = 60000;
 
-function findBinary(env, platform, repoRoot, envKey, stem) {
+function findBinary(env, platform, repoRoot, envKey, stem, resourcesDir) {
   const exe = platform === "win32" ? `${stem}.exe` : stem;
   const candidates = [];
   if (env[envKey]) candidates.push(env[envKey]);
+  // Packaged app: electron-builder ships the binaries as extraResources under
+  // `<resources>/bin`; keep `<resources>/<exe>` as a fallback layout.
+  if (resourcesDir) {
+    candidates.push(path.join(resourcesDir, "bin", exe));
+    candidates.push(path.join(resourcesDir, exe));
+  }
   if (repoRoot) {
     candidates.push(path.join(repoRoot, "target", "release", exe));
     candidates.push(path.join(repoRoot, "target", "debug", exe));
@@ -32,18 +38,18 @@ function findBinary(env, platform, repoRoot, envKey, stem) {
   return null;
 }
 
-/** Pick the `vdmcp-mcp` executable: $VDMCP_MCP_SERVER, then repo target/ builds. */
+/** Pick the `vdmcp-mcp` executable: $VDMCP_MCP_SERVER, then packaged resources, then repo target/ builds. */
 function resolveServerPath(options = {}) {
   const env = options.env || process.env;
   const platform = options.platform || process.platform;
-  return findBinary(env, platform, options.repoRoot, "VDMCP_MCP_SERVER", "vdmcp-mcp");
+  return findBinary(env, platform, options.repoRoot, "VDMCP_MCP_SERVER", "vdmcp-mcp", options.resourcesDir);
 }
 
-/** Pick the `vdmcp-harness` executable: $VDMCP_HARNESS_SERVER, then repo target/ builds. */
+/** Pick the `vdmcp-harness` executable: $VDMCP_HARNESS_SERVER, then packaged resources, then repo target/ builds. */
 function resolveHarnessPath(options = {}) {
   const env = options.env || process.env;
   const platform = options.platform || process.platform;
-  return findBinary(env, platform, options.repoRoot, "VDMCP_HARNESS_SERVER", "vdmcp-harness");
+  return findBinary(env, platform, options.repoRoot, "VDMCP_HARNESS_SERVER", "vdmcp-harness", options.resourcesDir);
 }
 
 /**
@@ -91,7 +97,7 @@ class McpStdioClient {
     this.command = command;
     this.args = args;
     this.clientName = options.clientName || "vdmcp-monitor";
-    this.clientVersion = options.clientVersion || "26.0.0-alpha.8";
+    this.clientVersion = options.clientVersion || "26.0.0-alpha.9";
     this.timeoutMs = options.timeoutMs || DEFAULT_TIMEOUT_MS;
     this.expectedServer = options.expectedServer || "vdmcp-mcp";
     this.label = options.label || this.expectedServer;

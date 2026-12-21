@@ -22,7 +22,16 @@ const { McpStdioClient, resolveServerPath, resolveHarnessPath } = require("./mcp
 const DEV_URL = process.env.VDMCP_MONITOR_DEV_URL || "";
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
 const INDEX_HTML = path.join(__dirname, "..", "dist", "index.html");
+const RUNTIME_ICON = path.join(__dirname, "icon.png");
 const SMOKE_OUT = process.env.VDMCP_MONITOR_SMOKE_OUT || "";
+
+// electron-builder ships `vdmcp-mcp` and `vdmcp-harness` as extraResources in
+// `<resources>/bin`; in a packaged app that directory is their home. During
+// development (and `electron .`) the binaries are resolved from the repo's
+// target/ tree instead, with `$VDMCP_MCP_SERVER` / `$VDMCP_HARNESS_SERVER`
+// always taking precedence.
+const RESOURCES_DIR = app.isPackaged ? process.resourcesPath : null;
+const BINARY_LOOKUP = { repoRoot: REPO_ROOT, resourcesDir: RESOURCES_DIR };
 
 if (process.env.VDMCP_MONITOR_DISABLE_GPU === "1") {
   app.disableHardwareAcceleration();
@@ -64,7 +73,7 @@ let harness = null;
 
 function getClient() {
   if (client) return client;
-  const serverPath = resolveServerPath({ repoRoot: REPO_ROOT });
+  const serverPath = resolveServerPath(BINARY_LOOKUP);
   if (!serverPath) {
     throw new Error(
       "找不到 vdmcp-mcp 可执行文件：请先 cargo build --workspace，或设置环境变量 VDMCP_MCP_SERVER。",
@@ -76,14 +85,14 @@ function getClient() {
 
 function getHarness() {
   if (harness) return harness;
-  const harnessPath = resolveHarnessPath({ repoRoot: REPO_ROOT });
+  const harnessPath = resolveHarnessPath(BINARY_LOOKUP);
   if (!harnessPath) {
     throw new Error(
       "找不到 vdmcp-harness 可执行文件：请先 cargo build --workspace，或设置环境变量 VDMCP_HARNESS_SERVER。",
     );
   }
   // Pin the inner server to the same vdmcp-mcp binary the shell resolved.
-  const serverPath = resolveServerPath({ repoRoot: REPO_ROOT });
+  const serverPath = resolveServerPath(BINARY_LOOKUP);
   const args = serverPath ? ["--server", serverPath] : [];
   harness = new McpStdioClient(harnessPath, args, {
     expectedServer: "vdmcp-harness",
@@ -156,8 +165,10 @@ ipcMain.handle("vdmcp:env", (event) => {
     chrome: process.versions.chrome,
     node: process.versions.node,
     platform: process.platform,
-    serverPath: resolveServerPath({ repoRoot: REPO_ROOT }),
-    harnessPath: resolveHarnessPath({ repoRoot: REPO_ROOT }),
+    serverPath: resolveServerPath(BINARY_LOOKUP),
+    harnessPath: resolveHarnessPath(BINARY_LOOKUP),
+    packaged: app.isPackaged,
+    resourcesDir: RESOURCES_DIR,
   };
 });
 
@@ -173,6 +184,7 @@ function createWindow() {
     autoHideMenuBar: true,
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#101216" : "#f5f3ef",
     title: "VirtualDesktopMCP · 监视台",
+    icon: fs.existsSync(RUNTIME_ICON) ? RUNTIME_ICON : undefined,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,

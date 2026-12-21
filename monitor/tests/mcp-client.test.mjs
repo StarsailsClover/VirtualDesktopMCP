@@ -97,6 +97,43 @@ test("resolveServerPath falls back release → debug → null and uses .exe on w
   assert.equal(resolveServerPath({ env: { VDMCP_MCP_SERVER: path.join(root, "nope.exe") }, platform: "win32", repoRoot: repo }), releaseWin);
 });
 
+test("resolveServerPath prefers packaged resources/bin over repo builds but not the env override", (t) => {
+  const root = tempRoot(t);
+  const resources = path.join(root, "resources");
+  const repo = path.join(root, "repo");
+  const packaged = path.join(resources, "bin", "vdmcp-mcp.exe");
+  const repoRelease = path.join(repo, "target", "release", "vdmcp-mcp.exe");
+  const envExe = path.join(root, "custom", "vdmcp-mcp.exe");
+
+  assert.equal(resolveServerPath({ env: {}, platform: "win32", repoRoot: repo, resourcesDir: resources }), null);
+
+  touch(repoRelease);
+  assert.equal(
+    resolveServerPath({ env: {}, platform: "win32", repoRoot: repo, resourcesDir: resources }),
+    repoRelease,
+  );
+
+  touch(packaged);
+  assert.equal(
+    resolveServerPath({ env: {}, platform: "win32", repoRoot: repo, resourcesDir: resources }),
+    packaged,
+  );
+
+  touch(envExe);
+  assert.equal(
+    resolveServerPath({ env: { VDMCP_MCP_SERVER: envExe }, platform: "win32", repoRoot: repo, resourcesDir: resources }),
+    envExe,
+  );
+});
+
+test("resolveHarnessPath finds the harness in packaged resources", (t) => {
+  const root = tempRoot(t);
+  const resources = path.join(root, "resources");
+  const packaged = path.join(resources, "bin", "vdmcp-harness");
+  touch(packaged);
+  assert.equal(resolveHarnessPath({ env: {}, platform: "linux", resourcesDir: resources }), packaged);
+});
+
 test("resolveHarnessPath mirrors the server lookup with its own env override", (t) => {
   const root = tempRoot(t);
   const repo = path.join(root, "repo");

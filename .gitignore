@@ -2,8 +2,11 @@
 /smoke-out/
 *.png
 !docs/**/*.png
+!monitor/build/*.png
+!monitor/electron/icon.png
 .DS_Store
 
 # Monitor (Electron) — dependencies and build output
 /monitor/node_modules/
 /monitor/dist/
+/monitor/release/

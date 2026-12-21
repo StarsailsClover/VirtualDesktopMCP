@@ -381,7 +381,7 @@ checksum = "06abde3611657adf66d383f00b093d7faecc7fa57071cce2578660c9f1010821"
 
 [[package]]
 name = "vdmcp-core"
-version = "26.0.0-alpha.8"
+version = "26.0.0-alpha.9"
 dependencies = [
  "png",
  "serde",
@@ -391,7 +391,7 @@ dependencies = [
 
 [[package]]
 name = "vdmcp-harness"
-version = "26.0.0-alpha.8"
+version = "26.0.0-alpha.9"
 dependencies = [
  "serde_json",
  "windows",
@@ -399,7 +399,7 @@ dependencies = [
 
 [[package]]
 name = "vdmcp-mcp"
-version = "26.0.0-alpha.8"
+version = "26.0.0-alpha.9"
 dependencies = [
  "serde",
  "serde_json",
@@ -410,14 +410,14 @@ dependencies = [
 
 [[package]]
 name = "vdmcp-target"
-version = "26.0.0-alpha.8"
+version = "26.0.0-alpha.9"
 dependencies = [
  "windows",
 ]
 
 [[package]]
 name = "vdmcp-uia"
-version = "26.0.0-alpha.8"
+version = "26.0.0-alpha.9"
 dependencies = [
  "regex",
  "serde",
@@ -427,7 +427,7 @@ dependencies = [
 
 [[package]]
 name = "vdmcpd"
-version = "26.0.0-alpha.8"
+version = "26.0.0-alpha.9"
 dependencies = [
  "anyhow",
  "clap",

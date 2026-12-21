@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPLNC-3.0
 // Copyright (c) 2026 StarsailsClover
 //!
-//! `vdmcp-mcp` — VirtualDesktopMCP MCP server (stdio, newline-delimited
+//! `vdmcp-mcp` — VirtualDesktopMCP MCP server (stdio and Streamable HTTP,
 //! JSON-RPC 2.0, protocol revision 2025-06-18 and earlier).
 //!
 //! The server is the control plane: it runs on the caller's desktop, owns the
@@ -16,6 +16,8 @@
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use vdmcp_core::{Desktop, MouseButton, WindowInfo};
+
+pub mod http;
 
 pub const SERVER_NAME: &str = "vdmcp-mcp";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -112,7 +114,7 @@ fn json_text(value: &Value) -> Value {
 // Tool schemas
 // ---------------------------------------------------------------------------
 
-const TOOL_NAMES: &[&str] = &[
+pub(crate) const TOOL_NAMES: &[&str] = &[
     "vd_status",
     "vd_open",
     "vd_list",
