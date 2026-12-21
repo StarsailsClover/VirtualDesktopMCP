@@ -51,6 +51,23 @@ enum DesktopCommand {
         #[arg(long, default_value_t = 15)]
         timeout: u64,
     },
+    /// End-to-end harness self test: spawn `vdmcp-harness`, start a task,
+    /// run a declarative plan (launch, find, act, expect, input), check
+    /// status and close.
+    HarnessSmoke {
+        /// Path to the vdmcp-harness executable.
+        #[arg(long)]
+        harness: PathBuf,
+        /// Path to the probe window executable (vdmcp-target.exe).
+        #[arg(long)]
+        target: PathBuf,
+        /// Directory for smoke artifacts (report, screenshot, target log).
+        #[arg(long, default_value = ".")]
+        out: PathBuf,
+        /// Seconds to wait for the target window.
+        #[arg(long, default_value_t = 15)]
+        timeout: u64,
+    },
     /// End-to-end MCP self test: spawn `vdmcp-mcp`, drive it over stdio
     /// (initialize → tools/list → vd_open → vd_launch → vd_screenshot →
     /// vd_scan / vd_find / vd_act / vd_input → vd_close → vd_close_desktop)
@@ -102,6 +119,9 @@ fn main() {
         Command::Doctor => doctor(),
         Command::Desktop { command } => match command {
             DesktopCommand::List => desktop_list(),
+            DesktopCommand::HarnessSmoke { harness, target, out, timeout } => {
+                desktop_harness_smoke(&harness, &target, &out, timeout)
+            }
             DesktopCommand::McpSmoke { server, target, out, timeout } => {
                 desktop_mcp_smoke(&server, &target, &out, timeout)
             }
@@ -748,5 +768,246 @@ fn desktop_mcp_smoke(server: &PathBuf, target: &PathBuf, out: &PathBuf, timeout_
         bail!("mcp smoke checks failed");
     }
     println!("mcp smoke: PASS");
+    Ok(())
+}
+
+
+// ---------------------------------------------------------------------------
+// Harness end-to-end smoke: an external MCP client drives vdmcp-harness,
+// which drives vdmcp-mcp, which drives the probe window on a private desktop.
+// ---------------------------------------------------------------------------
+
+fn desktop_harness_smoke(harness: &PathBuf, target: &PathBuf, out: &PathBuf, timeout_secs: u64) -> Result<()> {
+    if !platform_supported() {
+        bail!("unsupported on this platform (Windows-only backend)");
+    }
+    let harness = std::fs::canonicalize(harness)
+        .with_context(|| format!("canonicalize harness {}", harness.display()))?;
+    let target = std::fs::canonicalize(target)
+        .with_context(|| format!("canonicalize target {}", target.display()))?;
+    std::fs::create_dir_all(out).with_context(|| format!("create out dir {}", out.display()))?;
+    let out = std::fs::canonicalize(out)?;
+    let log = out.join("harness-target.log");
+    let _ = std::fs::remove_file(&log);
+    let _ = std::fs::remove_file(out.join("harness-screenshot.png"));
+    let _ = std::fs::remove_file(out.join("harness-report.json"));
+
+    let mut c = McpClient::spawn(&harness)?;
+    let mut steps: Vec<serde_json::Value> = Vec::new();
+
+    // 1. initialize + notifications/initialized + ping
+    let v = c.request(
+        "initialize",
+        json!({
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": { "name": "vdmcp-smoke", "version": env!("CARGO_PKG_VERSION") }
+        }),
+    )?;
+    let init_ok = v.pointer("/result/serverInfo/name").and_then(|x| x.as_str()) == Some("vdmcp-harness")
+        && v.pointer("/result/capabilities/tools").is_some();
+    c.notify("notifications/initialized")?;
+    steps.push(json!({ "step": "initialize", "ok": init_ok, "response": v }));
+    let ping = c.request("ping", json!({}))?;
+    let ping_ok = ping.get("error").is_none() && ping.pointer("/result").is_some();
+
+    // 2. tools/list
+    let v = c.request("tools/list", json!({}))?;
+    let names: Vec<String> = v
+        .pointer("/result/tools")
+        .and_then(|t| t.as_array())
+        .map(|a| a.iter().filter_map(|t| t.get("name").and_then(|n| n.as_str()).map(String::from)).collect())
+        .unwrap_or_default();
+    let tools_ok = [
+        "vd_task_start",
+        "vd_task_run",
+        "vd_task_step",
+        "vd_task_status",
+        "vd_task_screenshot",
+        "vd_task_close",
+    ]
+    .iter()
+    .all(|n| names.iter().any(|x| x == n));
+    steps.push(json!({ "step": "tools/list", "ok": tools_ok, "tools": names }));
+
+    // 3. vd_task_start (spawns vdmcp-mcp, opens a private desktop)
+    let desk_name = format!("vdmcp-harness-{}", std::process::id());
+    let (e, _, st) = c.call(
+        "vd_task_start",
+        json!({
+            "goal": "increment the counter, enable the check box, fill the edit and post raw input",
+            "desktop": desk_name,
+            "out_dir": out
+        }),
+    )?;
+    let task_id = st["task_id"].as_str().unwrap_or("").to_string();
+    let desk = st["desktop"].as_str().unwrap_or("").to_string();
+    let start_ok = !e
+        && !task_id.is_empty()
+        && st["ok"] == true
+        && desk == desk_name
+        && st["verified"] == true
+        && st.pointer("/server/name").and_then(|x| x.as_str()) == Some("vdmcp-mcp");
+    steps.push(json!({ "step": "vd_task_start", "ok": start_ok, "result": st }));
+
+    // 4. vd_task_step: launch the probe on the task's desktop
+    let (e, _, st) = c.call(
+        "vd_task_step",
+        json!({
+            "task_id": task_id,
+            "step": { "op": "launch", "path": target, "args": ["--log", log], "timeout_ms": timeout_secs * 1000 }
+        }),
+    )?;
+    let pid = st.pointer("/result/pid").and_then(|x| x.as_i64()).unwrap_or(0);
+    let hwnd = st.pointer("/result/window/hwnd").and_then(|x| x.as_i64()).unwrap_or(0);
+    let launch_ok = !e && st["ok"] == true && pid > 0 && hwnd != 0 && st["pid"] == pid && st["window"] == hwnd;
+    steps.push(json!({ "step": "vd_task_step launch", "ok": launch_ok, "result": st }));
+
+    // 5. vd_task_step: windows
+    let (e, _, st) = c.call("vd_task_step", json!({ "task_id": task_id, "step": { "op": "windows" } }))?;
+    let windows_ok = !e
+        && st["ok"] == true
+        && st
+            .pointer("/result/windows")
+            .and_then(|w| w.as_array())
+            .map(|a| a.iter().any(|w| w["hwnd"] == hwnd))
+            .unwrap_or(false);
+    steps.push(json!({ "step": "vd_task_step windows", "ok": windows_ok }));
+    let leak = current_desktop_windows()?.into_iter().any(|w| w.pid == pid as u32);
+
+    // 6. vd_task_screenshot → PNG image block + saved file in out_dir
+    let (e, raw, st) = c.call("vd_task_screenshot", json!({ "task_id": task_id }))?;
+    let img_b64 = raw
+        .get("content")
+        .and_then(|c| c.as_array())
+        .and_then(|a| a.iter().find(|b| b["type"] == "image"))
+        .and_then(|b| b["data"].as_str())
+        .unwrap_or("")
+        .to_string();
+    let png_block_ok = img_b64.starts_with("iVBORw0KGgo")
+        && raw["content"]
+            .as_array()
+            .map(|a| a.iter().any(|b| b["mimeType"] == "image/png"))
+            .unwrap_or(false);
+    let mut png_saved = 0usize;
+    if let Some(bytes) = b64_decode(&img_b64) {
+        if bytes.len() > 8 && bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+            png_saved = bytes.len();
+            std::fs::write(out.join("harness-screenshot.png"), &bytes)?;
+        }
+    }
+    let saved_path = st["saved"].as_str().unwrap_or("").to_string();
+    let saved_ok = !saved_path.is_empty()
+        && std::path::Path::new(&saved_path).metadata().map(|m| m.len() as usize).unwrap_or(0) == png_saved
+        && png_saved > 500;
+    let shot_ok = !e
+        && png_saved > 500
+        && png_block_ok
+        && saved_ok
+        && st["distinct_colours"].as_u64().unwrap_or(0) >= 2
+        && st["width"].as_u64().unwrap_or(0) > 0;
+    steps.push(json!({ "step": "vd_task_screenshot", "ok": shot_ok, "meta": st, "png_bytes": png_saved, "saved": saved_path }));
+
+    // 7. vd_task_run: one declarative plan, each step executed through vdmcp-mcp
+    let log_s = log.to_string_lossy().to_string();
+    let plan = json!([
+        { "op": "find", "query": "点击 Increment 按钮" },
+        { "op": "act", "query": "点击 Increment 按钮", "action": "invoke" },
+        { "op": "expect", "kind": "last", "path": "changed", "equals": true },
+        { "op": "expect", "kind": "text", "text": "Count: 1" },
+        { "op": "act", "query": "勾选 Enable me", "action": "invoke" },
+        { "op": "expect", "kind": "toggle", "name": "Enable me", "state": "on" },
+        { "op": "act", "query": "101", "action": "set_value", "text": "from harness" },
+        { "op": "expect", "kind": "value", "automation_id": "101", "equals": "from harness" },
+        { "op": "input", "kind": "click", "x": 60, "y": 40, "button": "left" },
+        { "op": "input", "kind": "text", "text": "hi" },
+        { "op": "input", "kind": "key", "key": "enter" },
+        { "op": "sleep", "ms": 400 },
+        { "op": "expect", "kind": "log", "file": log_s, "contains": "click 60 40 left" },
+        { "op": "expect", "kind": "log", "file": log_s, "contains": "text hi" },
+        { "op": "expect", "kind": "log", "file": log_s, "contains": "button 1" },
+        { "op": "expect", "kind": "log", "file": log_s, "contains": "checkbox 1" },
+        { "op": "expect", "kind": "log", "file": log_s, "contains": "edit from harness" }
+    ]);
+    let plan_len = plan.as_array().map(|a| a.len()).unwrap_or(0) as u64;
+    let (e, _, run) = c.call("vd_task_run", json!({ "task_id": task_id, "plan": plan }))?;
+    let failed: Vec<serde_json::Value> = run["steps"]
+        .as_array()
+        .map(|a| a.iter().filter(|s| s["ok"] != true).cloned().collect())
+        .unwrap_or_default();
+    let plan_ok = !e && run["ok"] == true && run["executed"] == plan_len && run["total"] == plan_len && failed.is_empty();
+    steps.push(json!({
+        "step": "vd_task_run", "ok": plan_ok,
+        "executed": run["executed"], "total": run["total"], "failed": failed, "run": run
+    }));
+
+    // 8. vd_task_status reflects the whole history of the task
+    let (e, _, st) = c.call("vd_task_status", json!({ "task_id": task_id }))?;
+    let expected_steps = 2 + plan_len;
+    let status_ok = !e
+        && st["ok"] == true
+        && st["step_count"] == expected_steps
+        && st["ok_count"] == expected_steps
+        && st["failed_count"] == 0
+        && st["pid"] == pid
+        && st["window"] == hwnd
+        && st["state"] == "open";
+    steps.push(json!({ "step": "vd_task_status", "ok": status_ok, "result": st }));
+
+    // 9. Negative: an unknown step op fails as a tool error with a JSON payload
+    let (e, _, st) = c.call("vd_task_step", json!({ "task_id": task_id, "step": { "op": "nope" } }))?;
+    let negative_ok = e
+        && st["ok"] == false
+        && st["error"].as_str().map(|s| s.contains("unknown step op")).unwrap_or(false);
+    steps.push(json!({ "step": "negative unknown step op", "ok": negative_ok, "result": st }));
+
+    // 10. vd_task_close kills the launched process, closes the desktop, forgets the task
+    let (e, _, st) = c.call("vd_task_close", json!({ "task_id": task_id }))?;
+    let close_ok = !e
+        && st["ok"] == true
+        && st["killed"].as_array().map(|a| a.iter().any(|p| p == &json!(pid))).unwrap_or(false);
+    steps.push(json!({ "step": "vd_task_close", "ok": close_ok, "result": st }));
+    let (e2, _, _) = c.call("vd_task_status", json!({ "task_id": task_id }))?;
+    let forgotten_ok = e2;
+    std::thread::sleep(Duration::from_millis(300));
+    let target_gone = Desktop::kill(pid as u32).is_err();
+    steps.push(json!({ "step": "after close", "ok": forgotten_ok && target_gone, "task_forgotten": forgotten_ok, "target_gone": target_gone }));
+
+    let checks = json!({
+        "initialize_ok": init_ok,
+        "ping_ok": ping_ok,
+        "tools_list_ok": tools_ok,
+        "task_start_ok": start_ok,
+        "launch_step_ok": launch_ok,
+        "windows_step_ok": windows_ok,
+        "no_leak_to_user_desktop": !leak,
+        "screenshot_ok": shot_ok,
+        "plan_ok": plan_ok,
+        "status_ok": status_ok,
+        "negative_step_rejected": negative_ok,
+        "close_ok": close_ok && forgotten_ok && target_gone,
+    });
+    let passed = checks.as_object().map(|o| o.values().all(|v| v.as_bool() == Some(true))).unwrap_or(false);
+    let report = json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "harness": harness,
+        "target": target,
+        "desktop": desk,
+        "task_id": task_id,
+        "pid": pid,
+        "hwnd": hwnd,
+        "plan_len": plan_len,
+        "checks": checks,
+        "steps": steps,
+        "passed": passed,
+    });
+    let report_path = out.join("harness-report.json");
+    std::fs::write(&report_path, serde_json::to_vec_pretty(&report)?)?;
+    println!("report: {}", report_path.display());
+    println!("{}", serde_json::to_string_pretty(&report["checks"])?);
+    if !passed {
+        bail!("harness smoke checks failed");
+    }
+    println!("harness smoke: PASS");
     Ok(())
 }
