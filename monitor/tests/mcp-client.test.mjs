@@ -219,10 +219,10 @@ test("client surfaces isError tool results and JSON-RPC errors as rejected promi
 });
 
 test("client times out a hung request and keeps serving later calls", async (t) => {
-  const client = makeClient({ timeoutMs: 150 });
+  const client = makeClient({ timeoutMs: 600 });
   t.after(() => client.stop());
   await client.ensure();
-  await assert.rejects(client.callTool("vd_hang"), /超时（150 ms）/);
+  await assert.rejects(client.callTool("vd_hang"), /超时（600 ms）/);
 
   const r = await client.callTool("vd_echo", {});
   assert.equal(r.data.ok, true);

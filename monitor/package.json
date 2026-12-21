@@ -5,7 +5,13 @@
   "description": "VirtualDesktopMCP monitor: PrimaFrame-Quantum-on-Electron studio shell (Electron + React 19 + Vite + Sails design tokens + Lucide) for private virtual desktops.",
   "license": "SEE LICENSE IN ../LICENSE",
   "author": "StarsailsClover",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/StarsailsClover/VirtualDesktopMCP.git"
+  },
+  "homepage": "https://github.com/StarsailsClover/VirtualDesktopMCP#readme",
   "main": "electron/main.cjs",
+  "desktopName": "virtualdesktopmcp.desktop",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -87,7 +93,8 @@
       "icon": "build/icon.png",
       "category": "Utility",
       "executableName": "virtualdesktopmcp",
-      "artifactName": "VirtualDesktopMCP-${version}-linux-${arch}.${ext}"
+      "artifactName": "VirtualDesktopMCP-${version}-linux-${arch}.${ext}",
+      "syncDesktopName": true
     },
     "mac": {
       "target": [
