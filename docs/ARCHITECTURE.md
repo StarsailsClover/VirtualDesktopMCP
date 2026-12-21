@@ -89,10 +89,48 @@ Verification: `vdmcp desktop mcp-smoke --server vdmcp-mcp.exe --target
 vdmcp-target.exe --out smoke-out` (a minimal Rust JSON-RPC client, 18 checks,
 evidence in `docs/evidence/alpha3/`).
 
+## Alpha 4 — vdmcp-harness
+
+```text
+outer MCP client ──stdio──► vdmcp-harness ──stdio (MCP client)──► vdmcp-mcp ──► vdmcp-core / vdmcp-uia
+   vd_task_* tools            Harness (tasks, step executor)        vd_* tools      private desktop
+```
+
+- The harness is both an MCP server (`vd_task_*`) and an MCP client of
+  `vdmcp-mcp`. The inner server is spawned lazily on the first
+  `vd_task_start` (path: `--server`, `$VDMCP_MCP_SERVER`, else sibling
+  `vdmcp-mcp(.exe)`), the handshake runs once, and every step is a
+  `tools/call` over newline-delimited JSON-RPC 2.0.
+- A task owns one desktop (`vd_open`), tracks the `pid` and current `window`
+  from its `launch` step, an optional `out_dir` for PNG screenshots, and a
+  history of step records (`op`, `ok`, `error`, `result`, `ms`).
+- Tools: `vd_task_start`, `vd_task_run` (declarative plan; stops at the first
+  failure unless `continue_on_error`), `vd_task_step` (one step),
+  `vd_task_status` (counters + recent history, or all tasks),
+  `vd_task_screenshot` (PNG image block + metadata, saved when `out_dir` is
+  set), `vd_task_close` (`vd_close_desktop` + forget the task).
+- Step ops: `open`, `launch`, `windows`, `scan`, `find`, `act`, `input`,
+  `screenshot`, `sleep`, `expect`, `close`, `close_desktop`. `expect` kinds:
+  `text` (control name or value contains), `toggle` (`toggle_state`),
+  `value` (`automation_id` → `value`), `log` (file contains), `last` (dotted
+  path into the previous step's result, `equals` / `contains`), `file_exists`.
+  Failed steps are `isError: true` tool results carrying the JSON observation.
+- Bulky inner results are trimmed before returning: `controls` →
+  `controls_count`, `candidates` → top 3 + `candidates_count`.
+- `Harness::drop` best-effort closes open desktops and kills the inner server.
+- Not yet done: running the harness process itself with
+  `lpDesktop = WinSta0\<name>` and reconnecting to the control plane (its
+  children would then inherit the private desktop); an LLM planner inside the
+  harness — today the outer agent supplies the plan or individual steps.
+
+Verification: `vdmcp desktop harness-smoke --harness vdmcp-harness.exe
+--target vdmcp-target.exe --out smoke-out` (12 checks, 17-step plan, evidence
+in `docs/evidence/alpha4/`).
+
 ## Next layers (not yet implemented)
-- `vdmcp-harness`: DolaLike-derived agent loop launched with
-  `lpDesktop = WinSta0\<name>` so its children inherit the private desktop;
-  it connects back to the same MCP tool surface as a client.
+- Alpha 5: Electron monitor (PrimaFrame Quantum on Electron + React + Sails
+  design system + Lucide).
+- Alpha 6+: Streamable HTTP transport, multi-desktop, packaging.
 
 ## Measured quirks (Windows 11 10.0.28020, 125% scaling)
 

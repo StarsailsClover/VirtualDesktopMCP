@@ -40,8 +40,18 @@
 - [x] `vdmcp desktop mcp-smoke` end-to-end client (6 unit tests in vdmcp-mcp, Linux stdio pipe test, Windows cross-check)
 - [x] Windows 实机：`mcp-smoke` 18/18 通过（证据 `docs/evidence/alpha3/`）；`uia-smoke` / `desktop smoke` 回归通过
 
+## v26.0 Alpha 4
+
+- [x] `vdmcp-harness` crate (lib + bin): stdio MCP server exposing 6 `vd_task_*` tools; spawns `vdmcp-mcp` as a child and calls its tools as an MCP client (stdio JSON-RPC 2.0, initialize once)
+- [x] Tools: vd_task_start / vd_task_run / vd_task_step / vd_task_status / vd_task_screenshot / vd_task_close
+- [x] Step language: open, launch, windows, scan, find, act, input, screenshot, sleep, expect (text / toggle / value / log / last / file_exists), close, close_desktop
+- [x] Task state: desktop, pid, current window, out_dir screenshots, step counters, history, last result; Drop closes open desktops
+- [x] Large inner results trimmed (controls_count, top 3 candidates)
+- [x] 7 unit tests (Linux) + `cargo check --target x86_64-pc-windows-msvc`
+- [x] `vdmcp desktop harness-smoke` end-to-end (17-step plan, 12 checks)
+- [x] Windows 实机：`harness-smoke` 12/12 通过（证据 `docs/evidence/alpha4/`）；`mcp-smoke` / `uia-smoke` / `desktop smoke` 回归通过；无残留进程
+
 ## 后续
 
-- [ ] Alpha 4：`vdmcp-harness`（内置 Harness 在私有桌面里跑，作为 MCP client；`vd_task_*`）
 - [ ] Alpha 5：Electron 监视台（PFQE 壳 + React 19 + Sails + Lucide）
-- [ ] Alpha 6+：Streamable HTTP transport、多桌面并行、打包
+- [ ] Alpha 6+：Streamable HTTP transport、多桌面并行、打包、Harness 自身以 lpDesktop 运行并回连

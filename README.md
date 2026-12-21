@@ -4,7 +4,7 @@
 
 **An MCP server that gives an Agent a private Windows desktop — invisible to the user's screen and untouched by the user's mouse and keyboard — plus a built-in Harness that works inside it.**
 
-> Status: **v26.0 Alpha 3** (desktop backend + Rust-native UIA + stdio MCP server + self-test CLI). Licensed under **AGPLNC-3.0**.
+> Status: **v26.0 Alpha 4** (desktop backend + Rust-native UIA + stdio MCP server + built-in task harness + self-test CLI). Licensed under **AGPLNC-3.0**.
 
 ## What Alpha 1 is
 
@@ -15,7 +15,8 @@ A Rust workspace with three crates:
 | `vdmcp-core` | Windows desktop backend: create a private desktop object (`CreateDesktopW`), launch programs on it (`lpDesktop = WinSta0\<name>`), enumerate its windows, capture a window off-screen (`PrintWindow(PW_RENDERFULLCONTENT)`), post input to a window (`PostMessageW`), kill processes. Non-Windows targets return `Unsupported`. |
 | `vdmcp-uia` | UI Automation layer: Rust-native `IUIAutomation` scan (client-rect clipped), text matching ported from PrimaPoint (score 100 / 82+n / 68+n, decisive ≥ 82 and ≥ 6 ahead), stability probe, semantic actions (Invoke → Toggle → SelectionItem → LegacyIAccessible → PostMessage click), ValuePattern get/set, window signature. No `FromPoint` / `WindowFromPoint`. |
 | `vdmcp-mcp` → binary `vdmcp-mcp` | MCP server over stdio (newline-delimited JSON-RPC 2.0): `vd_status`, `vd_open`, `vd_list`, `vd_windows`, `vd_launch`, `vd_screenshot` (PNG image block), `vd_scan`, `vd_find`, `vd_act`, `vd_input`, `vd_close`, `vd_close_desktop`. Window handles are accepted only for windows on managed virtual desktops; PMv2 DPI aware. |
-| `vdmcpd` → binary `vdmcp` | CLI: `vdmcp doctor`, `vdmcp desktop list`, `vdmcp desktop smoke`, `vdmcp desktop uia-smoke`, `vdmcp desktop mcp-smoke`. |
+| `vdmcp-harness` → binary `vdmcp-harness` | Built-in task harness: an MCP server of its own (`vd_task_start`, `vd_task_run`, `vd_task_step`, `vd_task_status`, `vd_task_screenshot`, `vd_task_close`) that acts as an MCP client of `vdmcp-mcp` over stdio. A task owns a private desktop; steps (`launch`, `find`, `act`, `input`, `expect`, ...) are executed by calling `vdmcp-mcp` tools. |
+| `vdmcpd` → binary `vdmcp` | CLI: `vdmcp doctor`, `vdmcp desktop list`, `vdmcp desktop smoke`, `vdmcp desktop uia-smoke`, `vdmcp desktop mcp-smoke`, `vdmcp desktop harness-smoke`. |
 | `vdmcp-target` | Probe window used by the smoke tests (paints a colour + label, logs clicks / characters / keys, mirrors typed text into its title, hosts Button "Increment", CheckBox "Enable me", Static "Count: N" and an Edit with id 101). |
 
 ### How a "virtual desktop" works here
@@ -44,12 +45,36 @@ cargo run -p vdmcpd -- desktop uia-smoke --target target\debug\vdmcp-target.exe 
 
 # MCP smoke: spawn vdmcp-mcp, drive a full session over stdio (12 tools), write mcp-report.json + mcp-screenshot.png
 cargo run -p vdmcpd -- desktop mcp-smoke --server target\debug\vdmcp-mcp.exe --target target\debug\vdmcp-target.exe --out smoke-out
+
+# Harness smoke: spawn vdmcp-harness, start a task, run a 17-step declarative plan, check status and close
+cargo run -p vdmcpd -- desktop harness-smoke --harness target\debug\vdmcp-harness.exe --target target\debug\vdmcp-target.exe --out smoke-out
 ```
 
 ### Use it from an MCP client
 
 Register a stdio server with command `vdmcp-mcp` (no arguments). Typical session:
 `vd_open` → `vd_launch` → `vd_windows` / `vd_screenshot` / `vd_scan` → `vd_find` → `vd_act` → `vd_close` → `vd_close_desktop`.
+
+### Or let the built-in harness drive: `vd_task_*`
+
+Register `vdmcp-harness` instead (command `vdmcp-harness`, no arguments; it finds `vdmcp-mcp` as a sibling binary, via `$VDMCP_MCP_SERVER`, or `--server <path>`). It spawns `vdmcp-mcp` and speaks to it as an MCP client.
+
+```text
+vd_task_start {goal, out_dir?}            → task_id, desktop (private)
+vd_task_run   {task_id, plan: [            one declarative plan, each step is an MCP call
+    {"op": "launch", "path": "...exe", "args": [...]},
+    {"op": "act", "query": "点击 Increment 按钮", "action": "invoke"},
+    {"op": "expect", "kind": "last", "path": "changed", "equals": true},
+    {"op": "expect", "kind": "text", "text": "Count: 1"},
+    {"op": "act", "query": "101", "action": "set_value", "text": "from harness"},
+    {"op": "expect", "kind": "value", "automation_id": "101", "equals": "from harness"},
+    {"op": "input", "kind": "click", "x": 60, "y": 40}
+]}
+vd_task_step  {task_id, step}               or drive it one step at a time
+vd_task_status / vd_task_screenshot / vd_task_close
+```
+
+Step ops: `open`, `launch`, `windows`, `scan`, `find`, `act`, `input`, `screenshot`, `sleep`, `expect`, `close`, `close_desktop`. `expect` kinds: `text`, `toggle`, `value`, `log` (`file` + `contains`), `last` (dotted `path` into the previous step's result + `equals` / `contains`), `file_exists`. A failed step returns `isError: true` with the JSON observation; `vd_task_run` stops at the first failure unless `continue_on_error: true`.
 
 Exit code is non-zero if any smoke check fails.
 
@@ -61,6 +86,7 @@ On Linux/macOS the workspace still compiles and unit tests run; desktop operatio
 crates/vdmcp-core     desktop backend (win.rs / stub.rs)
 crates/vdmcp-uia      UI Automation layer (win.rs / stub.rs + pure rules in lib.rs)
 crates/vdmcp-mcp      MCP stdio server binary `vdmcp-mcp` (tools + JSON-RPC layer)
+crates/vdmcp-harness  Built-in task harness binary `vdmcp-harness` (`vd_task_*` + MCP client)
 crates/vdmcpd         CLI binary `vdmcp` (doctor / desktop smoke tests)
 crates/vdmcp-target   probe window for smoke tests
 docs/ARCHITECTURE.md  design notes
@@ -73,8 +99,8 @@ _devdocs/ToDo.md      current task list
 |---|---|
 | v26.0 Alpha 1 | Desktop backend + smoke CLI |
 | Alpha 2 | `vdmcp-uia`: Rust `IUIAutomation` scan / match / probe / semantic actions |
-| Alpha 3 | `vdmcp-mcp`: stdio MCP server with 12 `vd_*` tools (this) |
-| Alpha 4 | `vdmcp-harness`: built-in harness launched on the private desktop, acting as an MCP client of the same tool surface (`vd_task_*`) |
+| Alpha 3 | `vdmcp-mcp`: stdio MCP server with 12 `vd_*` tools |
+| Alpha 4 | `vdmcp-harness`: built-in task harness (`vd_task_*` MCP server driving `vdmcp-mcp` as an MCP client) (this) |
 | Alpha 5 | Electron monitor (PrimaFrame Quantum on Electron + React 19 + Sails design system + Lucide) |
 | Alpha 6+ | Streamable HTTP transport, multi-desktop, hardening, packaging |
 

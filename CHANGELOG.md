@@ -2,6 +2,40 @@
 
 <!-- GitHub@StarsailsClover -->
 
+## v26.0 Alpha 4 — 2026-12-21
+
+- New crate `vdmcp-harness` (lib + binary `vdmcp-harness`): a built-in task
+  harness that is an MCP server of its own and an MCP client of `vdmcp-mcp`.
+  Over stdio it spawns `vdmcp-mcp` (default: sibling binary, or
+  `$VDMCP_MCP_SERVER`, or `--server <path>`), performs the MCP handshake once
+  and executes every task step by calling `vdmcp-mcp` tools as JSON-RPC.
+- 6 tools: `vd_task_start` (open a private desktop for a task, optional
+  `goal` / `desktop` / `out_dir`), `vd_task_step` (one step), `vd_task_run`
+  (declarative plan, stops at the first failed step unless
+  `continue_on_error`), `vd_task_status` (per-task counters + history, or all
+  tasks), `vd_task_screenshot` (PNG image block + metadata, saved to `out_dir`),
+  `vd_task_close` (`vd_close_desktop`, forget the task).
+- Step language (`{"op": ...}`): `open`, `launch`, `windows`, `scan`, `find`,
+  `act`, `input`, `screenshot`, `sleep`, `expect`, `close`, `close_desktop`.
+  Each task tracks its desktop, pid and current window; `launch` fills
+  pid/window from `vd_launch`, `close` clears them.
+- `expect` assertions: `text` (a control name or value contains the text),
+  `toggle` (control `name` has `toggle_state` == `state`), `value` (control
+  `automation_id` value equals), `log` (file contains), `last` (dotted path
+  into the previous step's result, `equals` / `contains`), `file_exists`.
+  Failed steps come back as `isError: true` with the JSON observation.
+- Large inner results are trimmed before they return (`controls` →
+  `controls_count`, `candidates` → top 3 + `candidates_count`).
+- `vdmcpd`: `desktop harness-smoke --harness vdmcp-harness.exe --target
+  vdmcp-target.exe --out smoke-out` drives the harness with a 17-step plan
+  (find → invoke Increment → expect Count: 1 → toggle Enable me → set_value
+  101 "from harness" → raw click/text/key → log assertions) and writes
+  `harness-report.json` + `harness-screenshot.png`.
+- Verified on Windows 11: `harness-smoke` 12/12 checks pass (evidence in
+  `docs/evidence/alpha4/`); `mcp-smoke`, `uia-smoke`, `desktop smoke`
+  regressions pass; 22 workspace unit tests pass.
+- Workspace version 26.0.0-alpha.4.
+
 ## v26.0 Alpha 3 — 2026-12-21
 
 - New crate `vdmcp-mcp` (binary `vdmcp-mcp`): stdio MCP server
