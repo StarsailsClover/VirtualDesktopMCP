@@ -117,7 +117,7 @@ export function WindowStage(props: Props) {
       </div>
 
       <div className="stage-body">
-        <div className="viewport" aria-live="off">
+        <div className={`viewport${desktop && windows.length > 0 && shot ? " has-shot" : ""}`} aria-live="off">
           {!desktop ? (
             <div className="empty">
               <span className="empty-icon" aria-hidden="true">
