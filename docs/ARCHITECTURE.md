@@ -40,3 +40,14 @@ Thread safety: handles are stored as integers inside `Desktop` and `WindowInfo`
 - `vdmcp-harness`: DolaLike-derived agent loop launched with
   `lpDesktop = WinSta0\<name>` so its children inherit the private desktop;
   it connects back to the same MCP tool surface as a client.
+
+## Measured quirks (Windows 11 10.0.28020, 125% scaling)
+
+- `EnumDesktopWindows` on a freshly created desktop with **no windows yet**
+  returns FALSE / ERROR_INVALID_HANDLE (6). After a GUI process is launched on
+  it, the same call succeeds. `Desktop::windows()` therefore treats an empty
+  result as zero windows.
+- `PostMessage` mouse coordinates are interpreted by the target in **its own**
+  DPI context. A DPI-unaware target sees client coordinates divided by the
+  scale factor (125% → 60,40 arrives as 48,32). Both `vdmcp` and `vdmcp-target`
+  are Per-Monitor-V2 DPI aware, so coordinates are physical pixels.
