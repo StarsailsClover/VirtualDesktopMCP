@@ -1,0 +1,11 @@
+start
+controls_created
+window_created
+button 1
+checkbox 1
+edit from mcp
+click 60 40 left
+text h
+text hi
+key 13
+text hi

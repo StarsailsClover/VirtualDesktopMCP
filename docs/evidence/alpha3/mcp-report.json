@@ -1,0 +1,339 @@
+{
+  "checks": {
+    "close_ok": true,
+    "counter_text_updated": true,
+    "initialize_ok": true,
+    "negative_window_rejected": true,
+    "ping_ok": true,
+    "tools_list_ok": true,
+    "vd_act_checkbox_ok": true,
+    "vd_act_invoke_ok": true,
+    "vd_act_set_value_ok": true,
+    "vd_find_ok": true,
+    "vd_input_ok": true,
+    "vd_launch_ok": true,
+    "vd_list_ok": true,
+    "vd_open_ok": true,
+    "vd_scan_ok": true,
+    "vd_screenshot_ok": true,
+    "vd_status_ok": true,
+    "vd_windows_ok": true
+  },
+  "desktop": "vdmcp-12104-0",
+  "hwnd": 2951856,
+  "passed": true,
+  "pid": 26436,
+  "server": "\\\\?\\D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\target\\debug\\vdmcp-mcp.exe",
+  "steps": [
+    {
+      "ok": true,
+      "response": {
+        "id": 1,
+        "jsonrpc": "2.0",
+        "result": {
+          "capabilities": {
+            "tools": {
+              "listChanged": false
+            }
+          },
+          "instructions": "VirtualDesktopMCP: create a private Windows desktop with vd_open, launch programs on it with vd_launch (they never appear on the user's screen), inspect with vd_windows / vd_screenshot / vd_scan / vd_find, act with vd_act or vd_input, and clean up with vd_close / vd_close_desktop.",
+          "protocolVersion": "2025-06-18",
+          "serverInfo": {
+            "name": "vdmcp-mcp",
+            "version": "26.0.0-alpha.3"
+          }
+        }
+      },
+      "step": "initialize"
+    },
+    {
+      "ok": true,
+      "step": "tools/list",
+      "tools": [
+        "vd_status",
+        "vd_open",
+        "vd_list",
+        "vd_windows",
+        "vd_launch",
+        "vd_screenshot",
+        "vd_scan",
+        "vd_find",
+        "vd_act",
+        "vd_input",
+        "vd_close",
+        "vd_close_desktop"
+      ]
+    },
+    {
+      "ok": true,
+      "result": {
+        "desktops": [],
+        "platform": "windows",
+        "platform_supported": true,
+        "server": "vdmcp-mcp",
+        "uia_supported": true,
+        "version": "26.0.0-alpha.3",
+        "window_count": 0
+      },
+      "step": "vd_status"
+    },
+    {
+      "ok": true,
+      "result": {
+        "desktop": "vdmcp-12104-0",
+        "ok": true,
+        "qualified_name": "WinSta0\\vdmcp-12104-0",
+        "verified": "vdmcp-12104-0"
+      },
+      "step": "vd_open"
+    },
+    {
+      "ok": true,
+      "result": {
+        "desktop": "vdmcp-12104-0",
+        "ok": true,
+        "pid": 26436,
+        "waited_ms": 233,
+        "window": {
+          "hwnd": 2951856,
+          "pid": 26436,
+          "rect": {
+            "bottom": 420,
+            "left": 100,
+            "right": 580,
+            "top": 100
+          },
+          "title": "VDMCP Target",
+          "visible": true
+        }
+      },
+      "step": "vd_launch"
+    },
+    {
+      "meta": {
+        "bytes": 4159,
+        "desktop": "vdmcp-12104-0",
+        "distinct_colours": 186,
+        "height": 320,
+        "ok": true,
+        "width": 480,
+        "window": 2951856
+      },
+      "ok": true,
+      "png_bytes": 4159,
+      "step": "vd_screenshot"
+    },
+    {
+      "controls": [
+        {
+          "automation_id": "2",
+          "class_name": "Button",
+          "clipped": false,
+          "control_type": "Button",
+          "enabled": true,
+          "h": 32.0,
+          "invokable": true,
+          "legacy_default": true,
+          "name": "Increment",
+          "native_hwnd": 6097550,
+          "raw_h": 32.0,
+          "raw_w": 140.0,
+          "raw_x": 129.0,
+          "raw_y": 158.0,
+          "selection_item": false,
+          "toggle_state": "",
+          "toggleable": false,
+          "type_id": 50000,
+          "value": "",
+          "w": 140.0,
+          "x": 129.0,
+          "y": 158.0
+        },
+        {
+          "automation_id": "3",
+          "class_name": "Button",
+          "clipped": false,
+          "control_type": "CheckBox",
+          "enabled": true,
+          "h": 24.0,
+          "invokable": true,
+          "legacy_default": true,
+          "name": "Enable me",
+          "native_hwnd": 330444,
+          "raw_h": 24.0,
+          "raw_w": 140.0,
+          "raw_x": 129.0,
+          "raw_y": 200.0,
+          "selection_item": false,
+          "toggle_state": "off",
+          "toggleable": true,
+          "type_id": 50002,
+          "value": "",
+          "w": 140.0,
+          "x": 129.0,
+          "y": 200.0
+        },
+        {
+          "automation_id": "4",
+          "class_name": "Static",
+          "clipped": false,
+          "control_type": "Text",
+          "enabled": true,
+          "h": 24.0,
+          "invokable": false,
+          "legacy_default": false,
+          "name": "Count: 0",
+          "native_hwnd": 461510,
+          "raw_h": 24.0,
+          "raw_w": 140.0,
+          "raw_x": 289.0,
+          "raw_y": 162.0,
+          "selection_item": false,
+          "toggle_state": "",
+          "toggleable": false,
+          "type_id": 50020,
+          "value": "",
+          "w": 140.0,
+          "x": 289.0,
+          "y": 162.0
+        },
+        {
+          "automation_id": "101",
+          "class_name": "Edit",
+          "clipped": false,
+          "control_type": "Edit",
+          "enabled": true,
+          "h": 26.0,
+          "invokable": false,
+          "legacy_default": false,
+          "name": "Count: 0",
+          "native_hwnd": 2098732,
+          "raw_h": 26.0,
+          "raw_w": 260.0,
+          "raw_x": 129.0,
+          "raw_y": 238.0,
+          "selection_item": false,
+          "toggle_state": "",
+          "toggleable": false,
+          "type_id": 50004,
+          "value": "",
+          "w": 260.0,
+          "x": 129.0,
+          "y": 238.0
+        }
+      ],
+      "count": 4,
+      "ok": true,
+      "step": "vd_scan"
+    },
+    {
+      "ok": true,
+      "result": {
+        "candidates": [
+          "点击increment按钮",
+          "increment按钮",
+          "increment"
+        ],
+        "found": "Increment",
+        "score": 100
+      },
+      "step": "vd_find"
+    },
+    {
+      "changed": true,
+      "method": "invoke",
+      "ok": true,
+      "probe": {
+        "moved_px": 0.0,
+        "reason": "stable",
+        "stable": true
+      },
+      "step": "vd_act invoke Increment"
+    },
+    {
+      "changed": true,
+      "method": "invoke",
+      "ok": true,
+      "step": "vd_act invoke Enable me",
+      "toggle_state_after": "on"
+    },
+    {
+      "changed": true,
+      "method": "value.set_value",
+      "ok": true,
+      "step": "vd_act set_value 101",
+      "value_after": "from mcp"
+    },
+    {
+      "log": [
+        "start",
+        "controls_created",
+        "window_created",
+        "button 1",
+        "checkbox 1",
+        "edit from mcp",
+        "click 60 40 left",
+        "text h",
+        "text hi",
+        "key 13",
+        "text hi"
+      ],
+      "ok": true,
+      "results": [
+        {
+          "desktop": "vdmcp-12104-0",
+          "detail": {
+            "button": "left",
+            "kind": "click",
+            "x": 60,
+            "y": 40
+          },
+          "ok": true,
+          "window": 2951856
+        },
+        {
+          "desktop": "vdmcp-12104-0",
+          "detail": {
+            "chars": 2,
+            "kind": "text"
+          },
+          "ok": true,
+          "window": 2951856
+        },
+        {
+          "desktop": "vdmcp-12104-0",
+          "detail": {
+            "key": "enter",
+            "kind": "key"
+          },
+          "ok": true,
+          "window": 2951856
+        }
+      ],
+      "step": "vd_input"
+    },
+    {
+      "ok": true,
+      "result": "window 0x1 is not on a managed virtual desktop (open one with vd_open and launch the app with vd_launch)",
+      "step": "negative vd_screenshot(window=1)"
+    },
+    {
+      "ok": true,
+      "step": "close",
+      "vd_close": {
+        "ok": true,
+        "pid": 26436
+      },
+      "vd_close_desktop": {
+        "desktop": "vdmcp-12104-0",
+        "killed": [],
+        "ok": true
+      },
+      "vd_list_after": {
+        "desktops": []
+      }
+    }
+  ],
+  "target": "\\\\?\\D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\target\\debug\\vdmcp-target.exe",
+  "version": "26.0.0-alpha.3"
+}
