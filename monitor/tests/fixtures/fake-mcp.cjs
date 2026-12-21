@@ -29,7 +29,7 @@ rl.on("line", (line) => {
       result: {
         protocolVersion: msg.params?.protocolVersion ?? "2025-06-18",
         capabilities: { tools: {} },
-        serverInfo: { name: "vdmcp-mcp", version: "26.0.0-test" },
+        serverInfo: { name: process.env.FAKE_MCP_NAME || "vdmcp-mcp", version: "26.0.0-test" },
       },
     });
     return;

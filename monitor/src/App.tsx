@@ -16,12 +16,14 @@ import type {
   ScanResult,
   ShotMeta,
   StatusInfo,
+  TaskTab,
   WindowInfo,
 } from "./types";
 import { TopBar, type Theme } from "./components/TopBar";
 import { DesktopRail } from "./components/DesktopRail";
 import { WindowStage, type ShotState } from "./components/WindowStage";
 import { Inspector } from "./components/Inspector";
+import { getTaskSnapshot } from "./components/TaskPanel";
 import "./styles/tokens.css";
 import "./styles/app.css";
 
@@ -73,7 +75,7 @@ export default function App() {
   const [hwnd, setHwnd] = useState<number | null>(null);
   const [shot, setShot] = useState<ShotState | null>(null);
   const [controls, setControls] = useState<Control[] | null>(null);
-  const [tab, setTab] = useState<"controls" | "activity">("controls");
+  const [tab, setTab] = useState<TaskTab>("controls");
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [find, setFind] = useState<FindResult | null>(null);
   const [lastAct, setLastAct] = useState<ActResult | null>(null);
@@ -407,6 +409,7 @@ export default function App() {
       shot: shot ? { width: shot.meta.width, height: shot.meta.height } : null,
       shot_seq: shot?.seq ?? 0,
       controls: controls?.length ?? null,
+      task: getTaskSnapshot(),
       panels: document.querySelectorAll(".panel").length,
       version: status?.version ?? null,
     });
@@ -460,6 +463,7 @@ export default function App() {
         onNewDesktop={() => void handleNewDesktop()}
         onFocusLaunch={handleFocusLaunch}
         onSetTab={setTab}
+        onLog={pushLog}
       />
       <Inspector
         desktop={desktop}

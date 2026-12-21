@@ -14,14 +14,10 @@ const path = require("node:path");
 const DEFAULT_PROTOCOL = "2025-06-18";
 const DEFAULT_TIMEOUT_MS = 60000;
 
-/** Pick the `vdmcp-mcp` executable: $VDMCP_MCP_SERVER, then repo target/ builds. */
-function resolveServerPath(options = {}) {
-  const env = options.env || process.env;
-  const platform = options.platform || process.platform;
-  const repoRoot = options.repoRoot;
-  const exe = platform === "win32" ? "vdmcp-mcp.exe" : "vdmcp-mcp";
+function findBinary(env, platform, repoRoot, envKey, stem) {
+  const exe = platform === "win32" ? `${stem}.exe` : stem;
   const candidates = [];
-  if (env.VDMCP_MCP_SERVER) candidates.push(env.VDMCP_MCP_SERVER);
+  if (env[envKey]) candidates.push(env[envKey]);
   if (repoRoot) {
     candidates.push(path.join(repoRoot, "target", "release", exe));
     candidates.push(path.join(repoRoot, "target", "debug", exe));
@@ -34,6 +30,20 @@ function resolveServerPath(options = {}) {
     }
   }
   return null;
+}
+
+/** Pick the `vdmcp-mcp` executable: $VDMCP_MCP_SERVER, then repo target/ builds. */
+function resolveServerPath(options = {}) {
+  const env = options.env || process.env;
+  const platform = options.platform || process.platform;
+  return findBinary(env, platform, options.repoRoot, "VDMCP_MCP_SERVER", "vdmcp-mcp");
+}
+
+/** Pick the `vdmcp-harness` executable: $VDMCP_HARNESS_SERVER, then repo target/ builds. */
+function resolveHarnessPath(options = {}) {
+  const env = options.env || process.env;
+  const platform = options.platform || process.platform;
+  return findBinary(env, platform, options.repoRoot, "VDMCP_HARNESS_SERVER", "vdmcp-harness");
 }
 
 /**
@@ -74,14 +84,18 @@ class McpStdioClient {
   /**
    * @param {string} command
    * @param {string[]} args
-   * @param {{ clientName?: string, clientVersion?: string, timeoutMs?: number }} [options]
+   * @param {{ clientName?: string, clientVersion?: string, timeoutMs?: number, expectedServer?: string, label?: string }} [options]
+   *   `expectedServer` is checked against `serverInfo.name` during the handshake; `label` is used in diagnostics.
    */
   constructor(command, args = [], options = {}) {
     this.command = command;
     this.args = args;
     this.clientName = options.clientName || "vdmcp-monitor";
-    this.clientVersion = options.clientVersion || "26.0.0-alpha.5";
+    this.clientVersion = options.clientVersion || "26.0.0-alpha.6";
     this.timeoutMs = options.timeoutMs || DEFAULT_TIMEOUT_MS;
+    this.expectedServer = options.expectedServer || "vdmcp-mcp";
+    this.label = options.label || this.expectedServer;
+    this.env = options.env || null;
     this.child = null;
     this.nextId = 0;
     this.pending = new Map();
@@ -107,7 +121,11 @@ class McpStdioClient {
   }
 
   async _start() {
-    const child = spawn(this.command, this.args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    const child = spawn(this.command, this.args, {
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
+      env: this.env ? { ...process.env, ...this.env } : process.env,
+    });
     this.child = child;
     this.buffer = "";
     this.stderrTail = "";
@@ -123,11 +141,11 @@ class McpStdioClient {
         this.child = null;
         this.serverInfo = null;
       }
-      this._failAll(new Error(`无法启动 vdmcp-mcp：${err.message}`));
+      this._failAll(new Error(`无法启动 ${this.label}：${err.message}`));
     });
     child.on("exit", (code, signal) => {
       const tail = this.stderrTail.trim();
-      this._failAll(new Error(`vdmcp-mcp 已退出（code=${code ?? "null"} signal=${signal ?? "null"}）${tail ? "：" + tail : ""}`));
+      this._failAll(new Error(`${this.label} 已退出（code=${code ?? "null"} signal=${signal ?? "null"}）${tail ? "：" + tail : ""}`));
       if (this.child === child) this.child = null;
       this.serverInfo = null;
     });
@@ -138,7 +156,7 @@ class McpStdioClient {
         capabilities: {},
         clientInfo: { name: this.clientName, version: this.clientVersion },
       });
-      if (!init || init.serverInfo?.name !== "vdmcp-mcp") {
+      if (!init || init.serverInfo?.name !== this.expectedServer) {
         throw new Error(`意外的内部 MCP 服务器：${JSON.stringify(init?.serverInfo ?? init)}`);
       }
       this.serverInfo = init.serverInfo;
@@ -195,7 +213,7 @@ class McpStdioClient {
 
   _write(message) {
     if (!this.running || !this.child?.stdin) {
-      throw new Error("vdmcp-mcp 未运行");
+      throw new Error(`${this.label} 未运行`);
     }
     this.child.stdin.write(JSON.stringify(message) + "\n");
   }
@@ -237,7 +255,7 @@ class McpStdioClient {
     const child = this.child;
     this.child = null;
     this.serverInfo = null;
-    this._failAll(new Error("vdmcp-mcp 已停止"));
+    this._failAll(new Error(`${this.label} 已停止`));
     if (child && child.exitCode === null) {
       try {
         child.kill();
@@ -248,4 +266,4 @@ class McpStdioClient {
   }
 }
 
-module.exports = { McpStdioClient, resolveServerPath, normalizeToolResult, DEFAULT_PROTOCOL };
+module.exports = { McpStdioClient, resolveServerPath, resolveHarnessPath, normalizeToolResult, DEFAULT_PROTOCOL };

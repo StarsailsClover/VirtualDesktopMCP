@@ -49,6 +49,7 @@ export function TopBar({ env, status, error, busy, theme, onRefresh, onToggleThe
           className="icon-btn"
           onClick={onRefresh}
           disabled={refreshing}
+          data-action="refresh"
           title="刷新状态"
           aria-label="刷新状态"
         >

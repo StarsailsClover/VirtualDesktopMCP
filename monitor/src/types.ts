@@ -9,6 +9,7 @@ export interface EnvInfo {
   node: string;
   platform: string;
   serverPath: string | null;
+  harnessPath: string | null;
 }
 
 export interface DesktopInfo {
@@ -139,8 +140,74 @@ export interface ActivityItem {
   at: number;
 }
 
+// ── Task console (vdmcp-harness `vd_task_*`) ─────────────────────────
+
+export interface TaskHistoryItem {
+  index: number;
+  op: string;
+  ok: boolean;
+  error: string | null;
+  ms: number;
+}
+
+export interface TaskInfo {
+  task_id: string;
+  goal?: string;
+  desktop?: string;
+  state?: string;
+  pid?: number | null;
+  window?: number | null;
+  step_count?: number;
+  ok_count?: number;
+  failed_count?: number;
+  shot_count?: number;
+  last_error?: string | null;
+  history?: TaskHistoryItem[];
+}
+
+export interface TaskStatusResult {
+  ok: boolean;
+  tasks?: TaskInfo[];
+  task_id?: string;
+  goal?: string;
+  desktop?: string;
+  state?: string;
+  pid?: number | null;
+  window?: number | null;
+  step_count?: number;
+  ok_count?: number;
+  failed_count?: number;
+  shot_count?: number;
+  last_error?: string | null;
+  history?: TaskHistoryItem[];
+}
+
+export interface TaskStepResult {
+  index: number;
+  op: string;
+  ok: boolean;
+  error: string | null;
+  ms?: number;
+  result?: unknown;
+}
+
+export interface TaskRunResult {
+  ok: boolean;
+  task_id: string;
+  executed: number;
+  total: number;
+  steps: TaskStepResult[];
+  desktop?: string;
+  pid?: number | null;
+  window?: number | null;
+  state?: string;
+}
+
+export type TaskTab = "controls" | "activity" | "task";
+
 export interface VdmcpBridge {
   call<T = unknown>(op: string, args?: Record<string, unknown>): Promise<ApiReply<T>>;
+  task<T = unknown>(op: string, args?: Record<string, unknown>): Promise<ApiReply<T>>;
   env(): Promise<EnvInfo | null>;
 }
 

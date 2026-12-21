@@ -17,7 +17,7 @@
 const { app, BrowserWindow, ipcMain, nativeTheme, session, shell } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
-const { McpStdioClient, resolveServerPath } = require("./mcp-client.cjs");
+const { McpStdioClient, resolveServerPath, resolveHarnessPath } = require("./mcp-client.cjs");
 
 const DEV_URL = process.env.VDMCP_MONITOR_DEV_URL || "";
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
@@ -44,8 +44,22 @@ const OPS = {
   closeDesktop: { tool: "vd_close_desktop", keys: ["desktop", "kill_processes"] },
 };
 
+/**
+ * Task console whitelist: renderer-side op → `vdmcp-harness` tool + allowed keys.
+ * `run` gets a longer timeout because a plan executes many desktop steps in one call.
+ */
+const TASK_OPS = {
+  start: { tool: "vd_task_start", keys: ["goal", "desktop", "out_dir"], timeoutMs: 60000 },
+  run: { tool: "vd_task_run", keys: ["task_id", "plan", "continue_on_error"], timeoutMs: 240000 },
+  step: { tool: "vd_task_step", keys: ["task_id", "step"], timeoutMs: 90000 },
+  status: { tool: "vd_task_status", keys: ["task_id"], timeoutMs: 30000 },
+  screenshot: { tool: "vd_task_screenshot", keys: ["task_id"], timeoutMs: 60000 },
+  close: { tool: "vd_task_close", keys: ["task_id"], timeoutMs: 60000 },
+};
+
 let mainWindow = null;
 let client = null;
+let harness = null;
 
 function getClient() {
   if (client) return client;
@@ -55,8 +69,38 @@ function getClient() {
       "找不到 vdmcp-mcp 可执行文件：请先 cargo build --workspace，或设置环境变量 VDMCP_MCP_SERVER。",
     );
   }
-  client = new McpStdioClient(serverPath, []);
+  client = new McpStdioClient(serverPath, [], { clientVersion: app.getVersion() });
   return client;
+}
+
+function getHarness() {
+  if (harness) return harness;
+  const harnessPath = resolveHarnessPath({ repoRoot: REPO_ROOT });
+  if (!harnessPath) {
+    throw new Error(
+      "找不到 vdmcp-harness 可执行文件：请先 cargo build --workspace，或设置环境变量 VDMCP_HARNESS_SERVER。",
+    );
+  }
+  // Pin the inner server to the same vdmcp-mcp binary the shell resolved.
+  const serverPath = resolveServerPath({ repoRoot: REPO_ROOT });
+  const args = serverPath ? ["--server", serverPath] : [];
+  harness = new McpStdioClient(harnessPath, args, {
+    expectedServer: "vdmcp-harness",
+    label: "vdmcp-harness",
+    clientVersion: app.getVersion(),
+  });
+  return harness;
+}
+
+function stopClients() {
+  if (harness) {
+    harness.stop();
+    harness = null;
+  }
+  if (client) {
+    client.stop();
+    client = null;
+  }
 }
 
 function appUrl() {
@@ -91,6 +135,18 @@ ipcMain.handle("vdmcp:call", async (event, op, args) => {
   }
 });
 
+ipcMain.handle("vdmcp:task", async (event, op, args) => {
+  if (!isTrustedSender(event)) return { ok: false, error: "拒绝来自不受信任页面的调用" };
+  const spec = typeof op === "string" && Object.prototype.hasOwnProperty.call(TASK_OPS, op) ? TASK_OPS[op] : null;
+  if (!spec) return { ok: false, error: `未知任务操作：${String(op)}` };
+  try {
+    const reply = await getHarness().callTool(spec.tool, pickArgs(spec.keys, args), spec.timeoutMs);
+    return { ok: true, data: reply.data, image: reply.image };
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : String(err) };
+  }
+});
+
 ipcMain.handle("vdmcp:env", (event) => {
   if (!isTrustedSender(event)) return null;
   return {
@@ -100,6 +156,7 @@ ipcMain.handle("vdmcp:env", (event) => {
     node: process.versions.node,
     platform: process.platform,
     serverPath: resolveServerPath({ repoRoot: REPO_ROOT }),
+    harnessPath: resolveHarnessPath({ repoRoot: REPO_ROOT }),
   };
 });
 
@@ -167,8 +224,19 @@ function createWindow() {
           if (info && process.env.VDMCP_MONITOR_SMOKE_INFO) {
             fs.writeFileSync(process.env.VDMCP_MONITOR_SMOKE_INFO, info, "utf8");
           }
-          // Smoke hygiene: close any desktops this run created so no target
-          // process outlives the monitor.
+          // Smoke hygiene: close tasks owned by the harness first (they close their
+          // desktops through the inner server), then any desktops this run created,
+          // so no target process outlives the monitor.
+          try {
+            if (harness) {
+              const ts = await harness.callTool("vd_task_status", {});
+              for (const t of ts.data?.tasks ?? []) {
+                await harness.callTool("vd_task_close", { task_id: t.task_id });
+              }
+            }
+          } catch (cleanupErr) {
+            console.error("smoke harness cleanup:", cleanupErr && cleanupErr.message ? cleanupErr.message : cleanupErr);
+          }
           try {
             if (client) {
               const st = await client.callTool("vd_status", {});
@@ -179,10 +247,7 @@ function createWindow() {
           } catch (cleanupErr) {
             console.error("smoke cleanup:", cleanupErr && cleanupErr.message ? cleanupErr.message : cleanupErr);
           }
-          if (client) {
-            client.stop();
-            client = null;
-          }
+          stopClients();
           app.exit(0);
         } catch (err) {
           console.error("monitor smoke failed:", err);
@@ -223,9 +288,6 @@ if (!gotLock) {
   });
 
   app.on("before-quit", () => {
-    if (client) {
-      client.stop();
-      client = null;
-    }
+    stopClients();
   });
 }

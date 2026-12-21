@@ -13,6 +13,10 @@ const bridge = Object.freeze({
   call(op, args) {
     return ipcRenderer.invoke("vdmcp:call", String(op), args ?? {});
   },
+  /** Task console: whitelisted `vd_task_*` ops executed by vdmcp-harness. */
+  task(op, args) {
+    return ipcRenderer.invoke("vdmcp:task", String(op), args ?? {});
+  },
   env() {
     return ipcRenderer.invoke("vdmcp:env");
   },

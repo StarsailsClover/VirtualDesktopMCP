@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(here, "fixtures", "fake-mcp.cjs");
-const { McpStdioClient, resolveServerPath, normalizeToolResult, DEFAULT_PROTOCOL } = require("../electron/mcp-client.cjs");
+const { McpStdioClient, resolveServerPath, resolveHarnessPath, normalizeToolResult, DEFAULT_PROTOCOL } = require("../electron/mcp-client.cjs");
 
 // ── normalizeToolResult ──────────────────────────────────────────────
 
@@ -95,6 +95,50 @@ test("resolveServerPath falls back release → debug → null and uses .exe on w
 
   // Pointing at a missing candidate is ignored.
   assert.equal(resolveServerPath({ env: { VDMCP_MCP_SERVER: path.join(root, "nope.exe") }, platform: "win32", repoRoot: repo }), releaseWin);
+});
+
+test("resolveHarnessPath mirrors the server lookup with its own env override", (t) => {
+  const root = tempRoot(t);
+  const repo = path.join(root, "repo");
+  const envExe = path.join(root, "custom", "vdmcp-harness.exe");
+  touch(path.join(repo, "target", "debug", "vdmcp-harness.exe"));
+  assert.equal(
+    resolveHarnessPath({ env: {}, platform: "win32", repoRoot: repo }),
+    path.join(repo, "target", "debug", "vdmcp-harness.exe"),
+  );
+  touch(envExe);
+  assert.equal(resolveHarnessPath({ env: { VDMCP_HARNESS_SERVER: envExe }, platform: "win32", repoRoot: repo }), envExe);
+  // The mcp override must not leak into the harness lookup.
+  assert.equal(resolveHarnessPath({ env: { VDMCP_MCP_SERVER: envExe }, platform: "win32", repoRoot: repo }), path.join(repo, "target", "debug", "vdmcp-harness.exe"));
+});
+
+test("client accepts a second server identity (vdmcp-harness) and rejects a mismatched one", async (t) => {
+  const harness = new McpStdioClient(process.execPath, [FIXTURE], {
+    timeoutMs: 2000,
+    expectedServer: "vdmcp-harness",
+    env: { FAKE_MCP_NAME: "vdmcp-harness" },
+  });
+  t.after(() => harness.stop());
+  const init = await harness.ensure();
+  assert.equal(init.name, "vdmcp-harness");
+  const echo = await harness.callTool("vd_echo", { from: "harness" });
+  assert.equal(echo.data.ok, true);
+
+  // A default client (expecting vdmcp-mcp) must refuse the harness identity and kill the child.
+  const wrong = new McpStdioClient(process.execPath, [FIXTURE], {
+    timeoutMs: 2000,
+    env: { FAKE_MCP_NAME: "vdmcp-harness" },
+  });
+  await assert.rejects(wrong.ensure(), /意外的内部 MCP 服务器/);
+  assert.equal(wrong.running, false);
+
+  const badHarness = new McpStdioClient(process.execPath, [FIXTURE], {
+    timeoutMs: 2000,
+    expectedServer: "vdmcp-harness",
+    label: "vdmcp-harness",
+  });
+  t.after(() => badHarness.stop());
+  await assert.rejects(badHarness.callTool("vd_echo"), /意外的内部 MCP 服务器/);
 });
 
 // ── McpStdioClient (against the fixture server) ──────────────────────

@@ -8,6 +8,7 @@ import {
   CircleAlert,
   History,
   Info,
+  ListChecks,
   ListTree,
   LoaderCircle,
   Monitor,
@@ -15,8 +16,9 @@ import {
   RefreshCw,
   ScanSearch,
 } from "lucide-react";
-import type { ActivityItem, Control, ShotMeta, WindowInfo } from "../types";
+import type { ActivityItem, ActivityKind, Control, ShotMeta, TaskTab, WindowInfo } from "../types";
 import { fmtTime, hwndHex, shortTitle } from "../api";
+import { TaskPanel } from "./TaskPanel";
 
 export interface ShotState {
   url: string;
@@ -31,7 +33,7 @@ interface Props {
   hwnd: number | null;
   shot: ShotState | null;
   controls: Control[] | null;
-  tab: "controls" | "activity";
+  tab: TaskTab;
   activity: ActivityItem[];
   pickedName: string | null;
   busy: string | null;
@@ -41,7 +43,8 @@ interface Props {
   onScan: () => void;
   onNewDesktop: () => void;
   onFocusLaunch: () => void;
-  onSetTab: (tab: "controls" | "activity") => void;
+  onSetTab: (tab: TaskTab) => void;
+  onLog: (kind: ActivityKind, text: string) => void;
 }
 
 function controlStateText(c: Control): { text: string; dot: string } {
@@ -73,6 +76,7 @@ export function WindowStage(props: Props) {
     onNewDesktop,
     onFocusLaunch,
     onSetTab,
+    onLog,
   } = props;
 
   const activeWindow = windows.find((w) => w.hwnd === hwnd) ?? null;
@@ -224,6 +228,18 @@ export function WindowStage(props: Props) {
               活动
               <span className="tab-count num">{activity.length}</span>
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "task"}
+              className={`tab${tab === "task" ? " is-active" : ""}`}
+              onClick={() => onSetTab("task")}
+              data-action="tab-task"
+              title="任务台：由内嵌 Harness 执行 vd_task_* 计划"
+            >
+              <ListChecks size={14} />
+              任务
+            </button>
             <div className="dock-tools">
               {tab === "controls" && (
                 <button
@@ -242,7 +258,9 @@ export function WindowStage(props: Props) {
           </div>
 
           <div className="dock-body">
-            {tab === "controls" ? (
+            {tab === "task" ? (
+              <TaskPanel onLog={onLog} />
+            ) : tab === "controls" ? (
               controls ? (
                 controls.length === 0 ? (
                   <div className="dock-empty">

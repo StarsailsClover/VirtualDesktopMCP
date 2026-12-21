@@ -18,6 +18,19 @@ export async function callOp<T = unknown>(
   }
 }
 
+/** Task console call: `vd_task_*` through `vdmcp-harness` (window.vdmcp.task). */
+export async function callTask<T = unknown>(
+  op: string,
+  args: Record<string, unknown> = {},
+): Promise<ApiReply<T>> {
+  if (!window.vdmcp) return { ok: false, error: "预加载桥不可用（window.vdmcp 缺失）" };
+  try {
+    return await window.vdmcp.task<T>(op, args);
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 export async function getEnv(): Promise<EnvInfo | null> {
   if (!window.vdmcp) return null;
   try {
