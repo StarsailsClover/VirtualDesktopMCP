@@ -28,14 +28,36 @@ posting both double-delivers every character.
 Thread safety: handles are stored as integers inside `Desktop` and `WindowInfo`
 (`hwnd: i64`), so values are `Send + Sync` without `unsafe impl`.
 
-## Next layers (not in Alpha 1)
+## Alpha 2 — vdmcp-uia
 
-- `vdmcp-uia`: Rust `IUIAutomation` client on a dedicated STA thread; scans the
-  window's control tree, matches text, probes stability, performs semantic
-  actions (Invoke/Toggle/SelectionItem/LegacyIAccessible) and verifies after.
-  Active-desktop-only helpers (`AutomationElement.FromPoint`, `WindowFromPoint`)
-  are avoided; occlusion is judged inside the private desktop (Z-order +
-  client-rect containment).
+```text
+vdmcp desktop uia-smoke
+  └─ vdmcp-uia
+       Uia::new               CoInitializeEx(MTA) + CoCreateInstance(CUIAutomation8)
+       scan(hwnd)             ElementFromHandle → FindAll(TreeScope_Descendants, TrueCondition)
+                              → filter (type map incl. WinForms Pane by class, offscreen, ≥4px,
+                                intersect client rect) → Control{name,type,automation_id,class,
+                                native_hwnd, rect, clipped, enabled, invokable, toggleable,
+                                selection_item, legacy_default, value}
+       find(query)            pure match_control(): normalise → candidates → score → decisive
+       probe(control, 120ms)  two rescans: ≤160px from original centre, ≤90px between scans,
+                              stable if centre moves ≤ 4 px
+       invoke(control)        InvokePattern → TogglePattern → SelectionItemPattern →
+                              LegacyIAccessible DoDefaultAction → PostMessage click fallback
+       set_value / get_value  ValuePattern SetValue / CurrentValue
+       signature(hwnd)        hash of scanned control signatures (before/after verification)
+```
+
+Matching rules (ported from PrimaPoint `electron/uia.cjs` and covered by unit tests):
+`100` exact name, `82 + min(10, len)` candidate inside name, `68 + min(12, len)` name
+inside candidate; decisive = top ≥ 82 and ≥ 6 ahead of the runner-up. `automation_id` is
+scored like a name. Punctuation includes 「」《》 in addition to PrimaPoint's set.
+No `FromPoint` / `WindowFromPoint` anywhere (active-desktop semantics).
+`Uia` is created and used on one thread; COM is uninitialised on drop when it was
+initialised here.
+
+## Next layers (not yet implemented)
+
 - `vdmcp-mcp`: stdio MCP server (`rmcp`) exposing `vd_*` tools.
 - `vdmcp-harness`: DolaLike-derived agent loop launched with
   `lpDesktop = WinSta0\<name>` so its children inherit the private desktop;

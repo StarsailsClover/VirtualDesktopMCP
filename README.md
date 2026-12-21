@@ -4,7 +4,7 @@
 
 **An MCP server that gives an Agent a private Windows desktop — invisible to the user's screen and untouched by the user's mouse and keyboard — plus a built-in Harness that works inside it.**
 
-> Status: **v26.0 Alpha 1** (desktop backend + self-test CLI). Licensed under **AGPLNC-3.0**.
+> Status: **v26.0 Alpha 2** (desktop backend + Rust-native UIA + self-test CLI). Licensed under **AGPLNC-3.0**.
 
 ## What Alpha 1 is
 
@@ -13,8 +13,9 @@ A Rust workspace with three crates:
 | Crate | What it does |
 |---|---|
 | `vdmcp-core` | Windows desktop backend: create a private desktop object (`CreateDesktopW`), launch programs on it (`lpDesktop = WinSta0\<name>`), enumerate its windows, capture a window off-screen (`PrintWindow(PW_RENDERFULLCONTENT)`), post input to a window (`PostMessageW`), kill processes. Non-Windows targets return `Unsupported`. |
-| `vdmcpd` → binary `vdmcp` | CLI: `vdmcp doctor`, `vdmcp desktop list`, `vdmcp desktop smoke`. |
-| `vdmcp-target` | Probe window used by the smoke test (logs clicks / characters / keys, mirrors typed text into its title, paints a solid colour + label). |
+| `vdmcp-uia` | UI Automation layer: Rust-native `IUIAutomation` scan (client-rect clipped), text matching ported from PrimaPoint (score 100 / 82+n / 68+n, decisive ≥ 82 and ≥ 6 ahead), stability probe, semantic actions (Invoke → Toggle → SelectionItem → LegacyIAccessible → PostMessage click), ValuePattern get/set, window signature. No `FromPoint` / `WindowFromPoint`. |
+| `vdmcpd` → binary `vdmcp` | CLI: `vdmcp doctor`, `vdmcp desktop list`, `vdmcp desktop smoke`, `vdmcp desktop uia-smoke`. |
+| `vdmcp-target` | Probe window used by the smoke tests (paints a colour + label, logs clicks / characters / keys, mirrors typed text into its title, hosts Button "Increment", CheckBox "Enable me", Static "Count: N" and an Edit with id 101). |
 
 ### How a "virtual desktop" works here
 
@@ -36,6 +37,9 @@ cargo run -p vdmcpd -- desktop list
 
 # End-to-end smoke: create desktop → launch probe on it → capture → click/type → verify → kill
 cargo run -p vdmcpd -- desktop smoke --target target\debug\vdmcp-target.exe --out smoke-out
+
+# UIA smoke: scan → match by text → probe → invoke/toggle → set Edit value → verify
+cargo run -p vdmcpd -- desktop uia-smoke --target target\debug\vdmcp-target.exe --out smoke-out
 ```
 
 Exit code is non-zero if any smoke check fails.
@@ -46,6 +50,7 @@ On Linux/macOS the workspace still compiles and unit tests run; desktop operatio
 
 ```text
 crates/vdmcp-core     desktop backend (win.rs / stub.rs)
+crates/vdmcp-uia      UI Automation layer (win.rs / stub.rs + pure rules in lib.rs)
 crates/vdmcpd         CLI & (later) MCP server binary `vdmcp`
 crates/vdmcp-target   probe window for smoke tests
 docs/ARCHITECTURE.md  design notes
@@ -56,8 +61,8 @@ _devdocs/ToDo.md      current task list
 
 | Version | Theme |
 |---|---|
-| v26.0 Alpha 1 | Desktop backend + smoke CLI (this) |
-| Alpha 2 | `vdmcp-uia`: Rust `IUIAutomation` scan / match / probe / semantic actions (ported rules from PrimaPoint) |
+| v26.0 Alpha 1 | Desktop backend + smoke CLI |
+| Alpha 2 | `vdmcp-uia`: Rust `IUIAutomation` scan / match / probe / semantic actions (this) |
 | Alpha 3 | `vdmcp-mcp`: stdio MCP server exposing `vd_open / vd_launch / vd_windows / vd_screenshot / vd_tree / vd_find / vd_act / vd_close` |
 | Alpha 4 | `vdmcp-harness`: built-in harness launched on the private desktop, acting as an MCP client of the same tool surface (`vd_task_*`) |
 | Alpha 5 | Electron monitor (PrimaFrame Quantum on Electron + React 19 + Sails design system + Lucide) |

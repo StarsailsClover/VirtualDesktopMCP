@@ -2,6 +2,29 @@
 
 <!-- GitHub@StarsailsClover -->
 
+## v26.0 Alpha 2 — 2026-12-21
+
+- New crate `vdmcp-uia` (Rust-native `IUIAutomation`, no PowerShell):
+  - scan descendants from a window handle, clip to the client rect, record
+    type / automation id / class / native hwnd / capabilities (invokable,
+    toggleable, selectionItem, legacyDefault) / Edit value;
+  - pure matching rules ported from PrimaPoint: normalise text, build
+    candidates (polite prefixes, step words, location phrases, verbs,
+    indicators, suffixes), score 100 / 82+n / 68+n, decisive hit = top score
+    ≥ 82 and ≥ 6 ahead of the runner-up; WinForms `Pane` → Button/Edit/List/
+    ComboBox/Text mapping; automation id is matched like a name;
+  - stability probe (two scans `settle_ms` apart, ≤ 160 px then ≤ 90 px,
+    stable when the centre moves ≤ 4 px);
+  - semantic invoke: InvokePattern → TogglePattern → SelectionItemPattern →
+    LegacyIAccessible DoDefaultAction → PostMessage click fallback;
+  - ValuePattern get/set and window signature (hash of control signatures).
+  - No `FromPoint` / `WindowFromPoint` (active-desktop semantics).
+- `vdmcp-target` gains native child controls: Button "Increment", CheckBox
+  "Enable me", Static "Count: N" and an Edit (control id 101).
+- `vdmcp desktop uia-smoke`: end-to-end UIA self test, JSON report, non-zero
+  exit on failure. Verified on Windows 11 (18 checks pass, evidence in
+  `docs/evidence/alpha2/`).
+
 ## v26.0 Alpha 1 — 2026-12-21
 
 - Workspace `VirtualDesktopMCP` (AGPLNC-3.0): `vdmcp-core`, `vdmcpd` (`vdmcp`), `vdmcp-target`.

@@ -4,15 +4,16 @@
 
 **一个本地 MCP Server：给 Agent 一个独立于主桌面的私有 Windows 桌面（用户屏幕上看不见、不抢用户鼠标键盘），并内置一个在这个桌面里干活的 Harness。**
 
-> 状态：**v26.0 Alpha 1**（桌面后端 + 自检 CLI）。许可：**AGPLNC-3.0**。
+> 状态：**v26.0 Alpha 2**（桌面后端 + Rust 原生 UIA + 自检 CLI）。许可：**AGPLNC-3.0**。
 
 ## Alpha 1 有什么
 
 | crate | 作用 |
 |---|---|
 | `vdmcp-core` | Windows 桌面后端：建私有桌面对象（`CreateDesktopW`）、在它上面启动程序（`lpDesktop = WinSta0\<name>`）、枚举窗口、离屏截图（`PrintWindow(PW_RENDERFULLCONTENT)`）、向窗口投递输入（`PostMessageW`）、结束进程。非 Windows 目标返回 `Unsupported`。 |
-| `vdmcpd` → 二进制 `vdmcp` | CLI：`vdmcp doctor`、`vdmcp desktop list`、`vdmcp desktop smoke`。 |
-| `vdmcp-target` | 冒烟测试用的探针窗口（记录点击/字符/按键，把输入文字同步进标题栏，自绘色块 + 文字）。 |
+| `vdmcp-uia` | UI Automation 层：Rust 原生 `IUIAutomation` 扫描（客户区裁剪）、移植自 PrimaPoint 的文本匹配（100 / 82+n / 68+n，最高分 ≥ 82 且领先 ≥ 6 才命中）、稳定性探针、语义动作（Invoke → Toggle → SelectionItem → LegacyIAccessible → PostMessage 点击回退）、ValuePattern 读写、窗口签名。不使用 `FromPoint` / `WindowFromPoint`。 |
+| `vdmcpd` → 二进制 `vdmcp` | CLI：`vdmcp doctor`、`vdmcp desktop list`、`vdmcp desktop smoke`、`vdmcp desktop uia-smoke`。 |
+| `vdmcp-target` | 冒烟测试用的探针窗口（自绘色块 + 文字、记录点击/字符/按键、把输入同步进标题栏；另有 Button "Increment"、CheckBox "Enable me"、Static "Count: N"、Edit(id 101)）。 |
 
 ### 「虚拟桌面」是怎么实现的
 
@@ -33,6 +34,9 @@ cargo run -p vdmcpd -- doctor
 cargo run -p vdmcpd -- desktop list
 
 cargo run -p vdmcpd -- desktop smoke --target target\debug\vdmcp-target.exe --out smoke-out
+
+# UIA 冒烟：扫描 → 文本匹配 → 探针 → invoke/toggle → 设置 Edit 值 → 复验
+cargo run -p vdmcpd -- desktop uia-smoke --target target\debug\vdmcp-target.exe --out smoke-out
 ```
 
 冒烟测试任一项不通过则退出码非 0。Linux/macOS 上工作区可编译、单测可跑，桌面操作返回 `unsupported`。

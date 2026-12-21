@@ -18,9 +18,20 @@
 - [x] Windows 实机（ZC的STRIKE6，Win11 10.0.28020，125% 缩放，非管理员）：`cargo build` + `cargo test` + `desktop smoke` 通过（证据 `docs/evidence/alpha1/`）
 - [x] 推送到 GitHub `StarsailsClover/VirtualDesktopMCP`（默认分支 `v26.0`）
 
+
+## v26.0 Alpha 2
+
+- [x] `vdmcp-uia` crate: pure rules (normalise / candidates / score / decisive threshold / Pane mapping / automation id)
+- [x] `vdmcp-uia`: Rust IUIAutomation client (MTA COM, ElementFromHandle, descendants, client-rect clipping, capabilities, value)
+- [x] `vdmcp-uia`: stability probe (120 ms, 160/90 px search, 4 px threshold)
+- [x] `vdmcp-uia`: semantic invoke chain Invoke → Toggle → SelectionItem → LegacyIAccessible → PostMessage click
+- [x] `vdmcp-uia`: ValuePattern get/set, window signature
+- [x] `vdmcp-target`: Button / CheckBox / Static / Edit child controls
+- [x] `vdmcp desktop uia-smoke` + 6 unit tests (Linux) + Windows cross-check
+- [x] Windows 实机：`uia-smoke` 18 项检查全部通过（证据 `docs/evidence/alpha2/`）；Alpha 1 `desktop smoke` 回归通过
+
 ## 后续
 
-- [ ] Alpha 2：`vdmcp-uia`（Rust IUIAutomation：扫描/匹配/探针/语义动作/复验；移植 PrimaPoint 规则）
 - [ ] Alpha 3：`vdmcp-mcp`（stdio MCP Server，`vd_*` 工具）
 - [ ] Alpha 4：`vdmcp-harness`（内置 Harness 在私有桌面里跑，作为 MCP client）
 - [ ] Alpha 5：Electron 监视台（PFQE 壳 + React 19 + Sails + Lucide）
