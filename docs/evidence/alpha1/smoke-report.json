@@ -1,0 +1,38 @@
+{
+  "capture": {
+    "distinct_colours": 182,
+    "height": 320,
+    "png_bytes": 3388,
+    "width": 480
+  },
+  "checks": {
+    "capture_non_blank": true,
+    "click_posted": true,
+    "desktop_verified": true,
+    "no_leak_to_user_desktop": true,
+    "process_launched": true,
+    "text_posted": true,
+    "window_found": true,
+    "window_listed_on_desktop": true,
+    "window_title_updated": true
+  },
+  "desktop": "vdmcp-smoke-14588-0",
+  "kept_running": false,
+  "log": "start\nwindow_created\nclick 60 40 left\ntext v\ntext vd\ntext vdm\ntext vdmc\ntext vdmcp\ntext vdmcp \ntext vdmcp o\ntext vdmcp ok\n",
+  "passed": true,
+  "pid": 6800,
+  "title": "VDMCP Target | vdmcp ok",
+  "version": "26.0.0-alpha.1",
+  "window": {
+    "hwnd": 3344674,
+    "pid": 6800,
+    "rect": {
+      "bottom": 420,
+      "left": 100,
+      "right": 580,
+      "top": 100
+    },
+    "title": "VDMCP Target",
+    "visible": true
+  }
+}
