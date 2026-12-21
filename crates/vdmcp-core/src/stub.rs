@@ -17,6 +17,10 @@ impl Desktop {
         unsupported("CreateDesktop (Windows only)")
     }
 
+    pub fn open(_name: &str) -> Result<Self> {
+        unsupported("OpenDesktop (Windows only)")
+    }
+
     pub fn unique_name(prefix: &str) -> String {
         format!("{prefix}-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0))
     }

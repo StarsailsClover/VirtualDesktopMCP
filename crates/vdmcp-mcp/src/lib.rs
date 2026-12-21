@@ -116,6 +116,7 @@ const TOOL_NAMES: &[&str] = &[
     "vd_status",
     "vd_open",
     "vd_list",
+    "vd_attach",
     "vd_windows",
     "vd_launch",
     "vd_screenshot",
@@ -148,6 +149,16 @@ pub fn tool_defs() -> Value {
             "name": "vd_list",
             "description": "List the virtual desktops managed by this server session.",
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+        },
+        {
+            "name": "vd_attach",
+            "description": "Attach to an existing vdmcp desktop created by another process or session in the same window station (for example the task desktop of vdmcp-harness), then use the usual vd_windows / vd_screenshot / vd_scan / vd_find / vd_act / vd_input tools on it. Only names of the form vdmcp-<digits>-<digits> are accepted; Default, Winlogon and arbitrary desktops are refused. An attached desktop is not owned by this session: vd_close_desktop only detaches from it.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "desktop": { "type": "string", "description": "Existing desktop name of the form vdmcp-<digits>-<digits> (the `desktop` field returned by vd_task_start / vd_task_status)." } },
+                "required": ["desktop"],
+                "additionalProperties": false
+            }
         },
         {
             "name": "vd_windows",
@@ -256,7 +267,7 @@ pub fn tool_defs() -> Value {
         },
         {
             "name": "vd_close_desktop",
-            "description": "Close a managed virtual desktop: terminates the processes this server launched on it (unless kill_processes = false) and releases the desktop handle.",
+            "description": "Close a managed virtual desktop: terminates the processes this server launched on it (unless kill_processes = false) and releases the desktop handle. On an attached desktop (vd_attach) this only detaches: the desktop itself and the processes launched by other sessions are left untouched.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "desktop": { "type": "string" }, "kill_processes": { "type": "boolean", "default": true } },
@@ -273,7 +284,11 @@ pub fn tool_defs() -> Value {
 
 struct ManagedDesktop {
     desktop: Desktop,
+    /// Processes launched by *this* session on the desktop.
     pids: Vec<u32>,
+    /// `true` when the desktop was opened with `vd_attach` (owned by another
+    /// process, e.g. a harness task): closing only detaches, never destroys.
+    attached: bool,
 }
 
 pub struct ToolOutput {
@@ -348,6 +363,7 @@ impl Session {
             "vd_status" => self.vd_status(&args),
             "vd_open" => self.vd_open(&args),
             "vd_list" => self.vd_list(&args),
+            "vd_attach" => self.vd_attach(&args),
             "vd_windows" => self.vd_windows(&args),
             "vd_launch" => self.vd_launch(&args),
             "vd_screenshot" => self.vd_screenshot(&args),
@@ -373,6 +389,7 @@ impl Session {
                 "qualified_name": d.desktop.qualified_name(),
                 "windows": n,
                 "pids": d.pids,
+                "attached": d.attached,
             }));
         }
         Ok(ToolOutput::ok(json!({
@@ -402,17 +419,50 @@ impl Session {
         let desktop = Desktop::create(&name).map_err(|e| e.to_string())?;
         let verified = desktop.verify().map_err(|e| e.to_string())?;
         let qualified = desktop.qualified_name();
-        self.desktops.push(ManagedDesktop { desktop, pids: Vec::new() });
-        Ok(ToolOutput::ok(json!({ "ok": true, "desktop": name, "qualified_name": qualified, "verified": verified })))
+        self.desktops.push(ManagedDesktop { desktop, pids: Vec::new(), attached: false });
+        Ok(ToolOutput::ok(json!({ "ok": true, "desktop": name, "qualified_name": qualified, "verified": verified, "attached": false })))
     }
 
     fn vd_list(&self, _args: &Value) -> std::result::Result<ToolOutput, String> {
         let list: Vec<Value> = self
             .desktops
             .iter()
-            .map(|d| json!({ "name": d.desktop.name(), "qualified_name": d.desktop.qualified_name(), "pids": d.pids }))
+            .map(|d| json!({ "name": d.desktop.name(), "qualified_name": d.desktop.qualified_name(), "pids": d.pids, "attached": d.attached }))
             .collect();
         Ok(ToolOutput::ok(json!({ "desktops": list })))
+    }
+
+    /// Attach to a desktop created by another session/process in the same
+    /// window station (e.g. a harness task desktop). Ownership stays with the
+    /// creator: `vd_close_desktop` on an attached desktop only detaches.
+    fn vd_attach(&mut self, args: &Value) -> std::result::Result<ToolOutput, String> {
+        let name = arg_str(args, "desktop")?;
+        if !vdmcp_core::is_vdmcp_desktop_name(&name) {
+            return Err(format!(
+                "desktop {name:?} cannot be attached: only vdmcp-<digits>-<digits> desktops created by vd_open / vd_task_start may be attached"
+            ));
+        }
+        if self.desktops.iter().any(|d| d.desktop.name() == name) {
+            return Err(format!("desktop {name:?} is already managed by this session (attached or opened)"));
+        }
+        let desktop = Desktop::open(&name).map_err(|e| {
+            format!("cannot open desktop {name:?} (is the session that created it still running?): {e}")
+        })?;
+        let verified = desktop.verify().map_err(|e| e.to_string())?;
+        if verified != name {
+            return Err(format!("desktop name mismatch after attach: expected {name:?}, got {verified:?}"));
+        }
+        let windows = desktop.windows().map_err(|e| e.to_string())?.len();
+        let qualified = desktop.qualified_name();
+        self.desktops.push(ManagedDesktop { desktop, pids: Vec::new(), attached: true });
+        Ok(ToolOutput::ok(json!({
+            "ok": true,
+            "desktop": name,
+            "qualified_name": qualified,
+            "verified": verified,
+            "attached": true,
+            "windows": windows,
+        })))
     }
 
     fn vd_windows(&self, args: &Value) -> std::result::Result<ToolOutput, String> {
@@ -655,6 +705,8 @@ impl Session {
             .iter()
             .position(|d| d.desktop.name() == name)
             .ok_or_else(|| format!("unknown desktop {name:?}"))?;
+        // Only processes launched by *this* session are candidates; on an
+        // attached desktop the harness-owned processes are not in `pids`.
         let mut killed = Vec::new();
         if kill {
             for &pid in &self.desktops[idx].pids {
@@ -663,8 +715,18 @@ impl Session {
                 }
             }
         }
-        self.desktops.remove(idx); // drops the handle, closing the desktop
-        Ok(ToolOutput::ok(json!({ "ok": true, "desktop": name, "killed": killed })))
+        let attached = self.desktops[idx].attached;
+        // Dropping the handle closes a desktop this session created once the
+        // last handle is released; for an attached desktop it only detaches,
+        // the owner keeps the desktop alive.
+        self.desktops.remove(idx);
+        Ok(ToolOutput::ok(json!({
+            "ok": true,
+            "desktop": name,
+            "attached": attached,
+            "detached": attached,
+            "killed": killed,
+        })))
     }
 }
 
@@ -741,7 +803,7 @@ impl Server {
                     "protocolVersion": client_version,
                     "capabilities": { "tools": { "listChanged": false } },
                     "serverInfo": { "name": SERVER_NAME, "version": VERSION },
-                    "instructions": "VirtualDesktopMCP: create a private Windows desktop with vd_open, launch programs on it with vd_launch (they never appear on the user's screen), inspect with vd_windows / vd_screenshot / vd_scan / vd_find, act with vd_act or vd_input, and clean up with vd_close / vd_close_desktop."
+                    "instructions": "VirtualDesktopMCP: create a private Windows desktop with vd_open, launch programs on it with vd_launch (they never appear on the user's screen), inspect with vd_windows / vd_screenshot / vd_scan / vd_find, act with vd_act or vd_input, and clean up with vd_close / vd_close_desktop. vd_attach joins an existing vdmcp-<pid>-<n> desktop created by another session (for example a harness task desktop); vd_close_desktop only detaches from it."
                 }))
             }
             "ping" => Ok(json!({})),
@@ -844,6 +906,33 @@ mod tests {
         assert_eq!(v["result"]["isError"], true);
         let msg = v["result"]["content"][0]["text"].as_str().unwrap();
         assert!(msg.contains("unknown desktop"), "{msg}");
+    }
+
+    #[test]
+    fn attach_rejects_names_outside_the_vdmcp_scheme() {
+        let mut s = Server::new();
+        for (i, bad) in ["Default", "Winlogon", "WinSta0\\Default", "vdmcp-1", "vdmcp-1-", "vdmcp-x-0", "work-1-0", ""].iter().enumerate() {
+            let v = call(&mut s, i as i64 + 1, "tools/call", json!({"name": "vd_attach", "arguments": {"desktop": bad}}));
+            assert_eq!(v["result"]["isError"], true, "name {bad:?} must be refused");
+            let msg = v["result"]["content"][0]["text"].as_str().unwrap();
+            assert!(msg.contains("cannot be attached") || msg.contains("invalid") || msg.contains("missing"), "name {bad:?}: {msg}");
+        }
+        let v = call(&mut s, 99, "tools/call", json!({"name": "vd_attach", "arguments": {}}));
+        assert_eq!(v["result"]["isError"], true);
+    }
+
+    #[test]
+    fn attach_accepts_scheme_names_and_fails_cleanly_when_missing() {
+        let mut s = Server::new();
+        let v = call(&mut s, 1, "tools/call", json!({"name": "vd_attach", "arguments": {"desktop": "vdmcp-424242-0"}}));
+        assert_eq!(v["result"]["isError"], true);
+        let msg = v["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(msg.contains("cannot open desktop"), "{msg}");
+        // A failed attach must not leave a phantom entry behind.
+        let v = call(&mut s, 2, "tools/call", json!({"name": "vd_list", "arguments": {}}));
+        let text = v["result"]["content"][0]["text"].as_str().unwrap();
+        let meta: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(meta["desktops"].as_array().unwrap().len(), 0);
     }
 
     #[cfg(not(windows))]

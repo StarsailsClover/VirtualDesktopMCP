@@ -34,6 +34,22 @@ pub use stub::{Desktop, current_desktop_windows, station_desktops};
 #[cfg(windows)]
 pub use win::{Desktop, current_desktop_windows, station_desktops};
 
+/// Whether `name` has the shape produced by `Desktop::unique_name("vdmcp")`:
+/// `vdmcp-<digits>-<digits>`. Cross-process attaching (`vd_attach`) is limited
+/// to this shape so a stray tool call can never attach to `Default`,
+/// `Winlogon` or any other desktop in the window station.
+pub fn is_vdmcp_desktop_name(name: &str) -> bool {
+    let mut parts = name.split('-');
+    matches!(
+        (parts.next(), parts.next(), parts.next(), parts.next()),
+        (Some("vdmcp"), Some(pid), Some(seq), None)
+            if !pid.is_empty()
+                && !seq.is_empty()
+                && pid.bytes().all(|b| b.is_ascii_digit())
+                && seq.bytes().all(|b| b.is_ascii_digit())
+    )
+}
+
 /// Errors returned by the desktop backend.
 #[derive(Debug, Error)]
 pub enum CoreError {
@@ -234,6 +250,19 @@ mod tests {
         assert_eq!(parse_vk("7"), Some(0x37));
         assert_eq!(parse_vk("f13"), None);
         assert_eq!(parse_vk(""), None);
+    }
+
+    #[test]
+    fn vdmcp_desktop_names() {
+        assert!(is_vdmcp_desktop_name("vdmcp-12844-0"));
+        assert!(is_vdmcp_desktop_name("vdmcp-1-12"));
+        assert!(!is_vdmcp_desktop_name("Default"));
+        assert!(!is_vdmcp_desktop_name("WinSta0\\Default"));
+        assert!(!is_vdmcp_desktop_name("vdmcp-12844"));
+        assert!(!is_vdmcp_desktop_name("vdmcp-12844-"));
+        assert!(!is_vdmcp_desktop_name("vdmcp-a-0"));
+        assert!(!is_vdmcp_desktop_name("vdmcp-12844-0-1"));
+        assert!(!is_vdmcp_desktop_name("custom-12844-0"));
     }
 
     #[test]

@@ -45,6 +45,8 @@ interface Props {
   onFocusLaunch: () => void;
   onSetTab: (tab: TaskTab) => void;
   onLog: (kind: ActivityKind, text: string) => void;
+  onTasksChanged: () => void;
+  onTaskClosed: (desktop?: string | null) => void;
 }
 
 function controlStateText(c: Control): { text: string; dot: string } {
@@ -77,6 +79,8 @@ export function WindowStage(props: Props) {
     onFocusLaunch,
     onSetTab,
     onLog,
+    onTasksChanged,
+    onTaskClosed,
   } = props;
 
   const activeWindow = windows.find((w) => w.hwnd === hwnd) ?? null;
@@ -259,7 +263,7 @@ export function WindowStage(props: Props) {
 
           <div className="dock-body">
             {tab === "task" ? (
-              <TaskPanel onLog={onLog} />
+              <TaskPanel onLog={onLog} onTasksChanged={onTasksChanged} onTaskClosed={onTaskClosed} />
             ) : tab === "controls" ? (
               controls ? (
                 controls.length === 0 ? (

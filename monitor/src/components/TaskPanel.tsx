@@ -51,7 +51,14 @@ export function getTaskSnapshot(): TaskSnapshot {
 
 interface Props {
   onLog: (kind: ActivityKind, text: string) => void;
+  /** Called after a task is created so the rail can list its desktop. */
+  onTasksChanged?: () => void;
+  /** Called after a task is closed with the desktop it used (for detaching). */
+  onTaskClosed?: (desktop?: string | null) => void;
 }
+
+function defaultOnTasksChanged() {}
+function defaultOnTaskClosed(_desktop?: string | null) {}
 
 interface TaskShot {
   url: string;
@@ -81,7 +88,11 @@ function parseToolPayload(message: string): Record<string, unknown> | null {
   }
 }
 
-export function TaskPanel({ onLog }: Props) {
+export function TaskPanel({
+  onLog,
+  onTasksChanged = defaultOnTasksChanged,
+  onTaskClosed = defaultOnTaskClosed,
+}: Props) {
   const [goal, setGoal] = useState("");
   const [planText, setPlanText] = useState("");
   const [task, setTask] = useState<TaskInfo | null>(null);
@@ -92,6 +103,13 @@ export function TaskPanel({ onLog }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const shotSeq = useRef(0);
+
+  // Hydrate from the harness on mount: switching dock tabs unmounts this
+  // panel while the task keeps running inside vdmcp-harness.
+  useEffect(() => {
+    void refresh(undefined, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     taskSnapshot = {
@@ -178,6 +196,7 @@ export function TaskPanel({ onLog }: Props) {
     setTask(t);
     onLog("ok", `任务 ${t.task_id} 已开始（私有桌面 ${t.desktop}）`);
     await refresh(t.task_id, true);
+    onTasksChanged();
   }
 
   async function handleRun() {
@@ -279,6 +298,7 @@ export function TaskPanel({ onLog }: Props) {
     setBusy("close");
     setError(null);
     const id = task.task_id;
+    const desk = task.desktop ?? null;
     const r = await callTask<{ task_id: string; desktop: string; steps?: number }>("close", { task_id: id });
     setBusy(null);
     if (!r.ok) {
@@ -293,6 +313,7 @@ export function TaskPanel({ onLog }: Props) {
     setLastStep(null);
     setShot(null);
     setCursor(0);
+    onTaskClosed(desk);
   }
 
   const lastFailed = lastRun?.steps?.find((s) => !s.ok);

@@ -16,7 +16,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
 use windows::Win32::System::StationsAndDesktops::{
     CloseDesktop, CloseWindowStation, CreateDesktopW, DESKTOP_CONTROL_FLAGS, EnumDesktopWindows,
-    EnumDesktopsW, GetUserObjectInformationW, HDESK, OpenWindowStationW, UOI_NAME,
+    EnumDesktopsW, GetUserObjectInformationW, HDESK, OpenDesktopW, OpenWindowStationW, UOI_NAME,
 };
 use windows::Win32::System::Threading::{
     CreateProcessW, OpenProcess, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION, PROCESS_TERMINATE,
@@ -65,6 +65,29 @@ impl Desktop {
             )
         }
         .map_err(|e| CoreError::Platform(format!("CreateDesktopW({name}): {e}")))?;
+        Ok(Self { name: name.to_string(), handle: handle.0 as isize })
+    }
+
+    /// Open an existing desktop in the caller's window station by name.
+    ///
+    /// Used to attach to a desktop created by another process (for example a
+    /// task desktop owned by `vdmcp-harness`'s inner server). Fails when no
+    /// desktop with that name exists in the current window station, or when
+    /// the caller lacks access to it.
+    pub fn open(name: &str) -> Result<Self> {
+        if name.is_empty() || name.contains('\\') {
+            return Err(CoreError::InvalidInput(format!("invalid desktop name: {name:?}")));
+        }
+        let name_w = wide(name);
+        let handle = unsafe {
+            OpenDesktopW(
+                windows::core::PCWSTR(name_w.as_ptr()),
+                DESKTOP_CONTROL_FLAGS(0),
+                false,
+                DESKTOP_ALL_ACCESS,
+            )
+        }
+        .map_err(|e| CoreError::Platform(format!("OpenDesktopW({name}): {e}")))?;
         Ok(Self { name: name.to_string(), handle: handle.0 as isize })
     }
 

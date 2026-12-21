@@ -10,7 +10,7 @@ members = [
 ]
 
 [workspace.package]
-version = "26.0.0-alpha.6"
+version = "26.0.0-alpha.7"
 edition = "2024"
 authors = ["StarsailsClover"]
 repository = "https://github.com/StarsailsClover/VirtualDesktopMCP"

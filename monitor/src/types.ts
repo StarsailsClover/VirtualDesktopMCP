@@ -17,6 +17,8 @@ export interface DesktopInfo {
   qualified_name?: string;
   windows?: number;
   pids?: number[];
+  /** True when the desktop was opened with vd_attach (owned by another session, e.g. harness). */
+  attached?: boolean;
 }
 
 export interface StatusInfo {

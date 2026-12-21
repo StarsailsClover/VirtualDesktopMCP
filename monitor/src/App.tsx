@@ -3,7 +3,7 @@
 // App shell: owns all state, talks to `vdmcp-mcp` through window.vdmcp.
 
 import { useEffect, useRef, useState } from "react";
-import { callOp, errText, getEnv } from "./api";
+import { callOp, callTask, errText, getEnv } from "./api";
 import type {
   ActResult,
   ActivityItem,
@@ -16,6 +16,7 @@ import type {
   ScanResult,
   ShotMeta,
   StatusInfo,
+  TaskInfo,
   TaskTab,
   WindowInfo,
 } from "./types";
@@ -71,6 +72,7 @@ export default function App() {
   const [busy, setBusy] = useState<string | null>(null);
 
   const [desktop, setDesktop] = useState<string | null>(null);
+  const [tasks, setTasks] = useState<TaskInfo[]>([]);
   const [windows, setWindows] = useState<WindowInfo[]>([]);
   const [hwnd, setHwnd] = useState<number | null>(null);
   const [shot, setShot] = useState<ShotState | null>(null);
@@ -103,6 +105,16 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  /** Harness-owned task desktops (`vd_task_status` without id → `{ tasks }`). */
+  async function refreshTasks(): Promise<TaskInfo[]> {
+    const r = await callTask<{ ok?: boolean; tasks?: TaskInfo[] }>("status", {});
+    if (r.ok && r.data && Array.isArray(r.data.tasks)) {
+      setTasks(r.data.tasks);
+      return r.data.tasks;
+    }
+    return [];
+  }
 
   async function refreshStatusOnly(): Promise<StatusInfo | null> {
     const r = await callOp<StatusInfo>("status");
@@ -176,6 +188,7 @@ export default function App() {
       }
       setStatus(r.data);
       setError(null);
+      void refreshTasks();
       const first: DesktopInfo | undefined = r.data.desktops[0];
       if (first) await selectDesktop(first.name);
     })();
@@ -187,6 +200,7 @@ export default function App() {
 
   async function handleRefresh() {
     setBusy("status");
+    void refreshTasks();
     const r = await callOp<StatusInfo>("status");
     if (!r.ok || !r.data) {
       setBusy(null);
@@ -276,6 +290,48 @@ export default function App() {
       setQuery("");
       if (list.length > 0) await selectDesktop(list[0].name);
     }
+  }
+
+  /** Attach to a harness task desktop (owned by another session) and show it on the stage. */
+  async function handleAttachTask(name: string) {
+    if (busy) return;
+    setBusy("attach");
+    const r = await callOp<{ ok: boolean; desktop: string; windows?: number; attached?: boolean }>("attach", { desktop: name });
+    setBusy(null);
+    if (!r.ok || !r.data) {
+      pushLog("err", `附着任务桌面失败：${errText(r)}`);
+      return;
+    }
+    pushLog("ok", `已附着任务桌面 ${name}（${r.data.windows ?? 0} 个窗口），可在主舞台预览并接管`);
+    setTab("controls");
+    await refreshStatusOnly();
+    await selectDesktop(name);
+  }
+
+  /** A harness task was closed: if we were attached to its desktop, detach first. */
+  async function handleTaskClosed(desktopName?: string | null) {
+    if (desktopName) {
+      const st = await refreshStatusOnly();
+      const entry = st?.desktops.find((d) => d.name === desktopName);
+      if (entry?.attached) {
+        const r = await callOp<{ ok: boolean; detached?: boolean }>("closeDesktop", { desktop: desktopName });
+        if (r.ok) pushLog("info", `任务已关闭，已从 ${desktopName} 解除附着`);
+        const st2 = await refreshStatusOnly();
+        if (desktop === desktopName) {
+          setDesktop(null);
+          setWindows([]);
+          setHwnd(null);
+          setShot(null);
+          setControls(null);
+          setFind(null);
+          setLastAct(null);
+          setQuery("");
+          const next = st2?.desktops[0];
+          if (next) await selectDesktop(next.name);
+        }
+      }
+    }
+    await refreshTasks();
   }
 
   async function handleScan() {
@@ -405,6 +461,8 @@ export default function App() {
       theme: document.documentElement.dataset.theme ?? "light",
       bridge: typeof window.vdmcp !== "undefined",
       selected_desktop: desktop,
+      attached: (status?.desktops ?? []).filter((d) => d.attached).map((d) => d.name),
+      tasks: tasks.map((t) => ({ task_id: t.task_id, desktop: t.desktop, state: t.state })),
       windows: windows.length,
       shot: shot ? { width: shot.meta.width, height: shot.meta.height } : null,
       shot_seq: shot?.seq ?? 0,
@@ -416,7 +474,7 @@ export default function App() {
     return () => {
       delete window.__VDMCP_SMOKE__;
     };
-  }, [desktop, windows.length, shot, controls, status]);
+  }, [desktop, windows.length, shot, controls, status, tasks]);
 
   function handleFocusLaunch() {
     const el = document.getElementById("vdmcp-launch-path") as HTMLInputElement | null;
@@ -436,6 +494,7 @@ export default function App() {
       />
       <DesktopRail
         desktops={status?.desktops ?? []}
+        tasks={tasks}
         selected={desktop}
         busy={busy}
         onSelect={(name) => {
@@ -443,6 +502,7 @@ export default function App() {
         }}
         onNew={() => void handleNewDesktop()}
         onCloseDesktop={(name) => void handleCloseDesktop(name)}
+        onAttachTask={(name) => void handleAttachTask(name)}
       />
       <WindowStage
         desktop={desktop}
@@ -464,6 +524,8 @@ export default function App() {
         onFocusLaunch={handleFocusLaunch}
         onSetTab={setTab}
         onLog={pushLog}
+        onTasksChanged={() => void refreshTasks()}
+        onTaskClosed={(name) => void handleTaskClosed(name)}
       />
       <Inspector
         desktop={desktop}

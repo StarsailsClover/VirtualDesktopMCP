@@ -454,6 +454,74 @@ select.input {
   color: var(--danger);
 }
 
+.desktop-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.desk-tag {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10px;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+}
+
+.rail-tasks {
+  flex: none;
+  margin: 0 0 8px;
+  padding: 10px 10px 0;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.rail-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.staged-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 168px;
+  overflow-y: auto;
+  padding-bottom: 2px;
+}
+
+.task-desk-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 6px 7px 10px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.task-desk-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.task-desk-item .btn {
+  flex: none;
+}
+
 .rail-note {
   margin: 0 10px 12px;
   padding: 9px 10px;

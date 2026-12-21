@@ -33,6 +33,7 @@ const OPS = {
   status: { tool: "vd_status", keys: [] },
   list: { tool: "vd_list", keys: [] },
   open: { tool: "vd_open", keys: ["name"] },
+  attach: { tool: "vd_attach", keys: ["desktop"] },
   windows: { tool: "vd_windows", keys: ["desktop"] },
   launch: { tool: "vd_launch", keys: ["desktop", "path", "args", "cwd", "wait", "timeout_ms"] },
   screenshot: { tool: "vd_screenshot", keys: ["window", "desktop"] },
