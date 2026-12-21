@@ -162,10 +162,55 @@ as the human-facing control plane for `vdmcp-mcp`:
 - Design record: `_devdocs/alpha5-monitor-design.md`; evidence:
   `docs/evidence/alpha5/` (Linux stub smoke + Windows 11 live light/dark E2E).
 
+## Alpha 6 — Task console in the monitor (`vdmcp-harness`)
+
+The monitor gains a second, lazily spawned MCP client so a human can drive the
+built-in task harness from the same window:
+
+- **Two identities, one binary set.** `main.cjs` keeps the original
+  `McpStdioClient` for `vdmcp-mcp` (`serverInfo.name = vdmcp-mcp`) and a
+  `getHarness()` singleton for `vdmcp-harness`, spawned with
+  `--server <resolveServerPath()>` so the harness's inner MCP client uses the
+  same `vdmcp-mcp` binary. The stdio client constructor takes
+  `expectedServer` (default `vdmcp-mcp`), `label` and `env`; a handshake whose
+  `serverInfo.name` differs is rejected and the child is killed.
+  `resolveHarnessPath` follows `$VDMCP_HARNESS_SERVER` → `target/release` →
+  `target/debug`, mirroring `resolveServerPath`.
+- **Whitelisted IPC.** `vdmcp:task` (sender-validated like `vdmcp:call`)
+  maps six ops `start/run/step/status/screenshot/close` onto the six
+  `vd_task_*` tools after filtering argument keys per op. `run` gets a 240 s
+  timeout (a plan can launch, sleep and expect), others 30–120 s. The bridge
+  is still frozen: `window.vdmcp = { call, task, env }`.
+- **TaskPanel** (`src/components/TaskPanel.tsx`) owns the task UI state
+  (goal, plan text, task id, last run, last step, inline screenshot, cursor,
+  busy, error) and exposes `getTaskSnapshot()` to the smoke hook. Buttons:
+  开始任务 (`vd_task_start` then immediate `vd_task_status`), 运行计划
+  (parses the plan text as a JSON array → `vd_task_run`; if the harness
+  returns `isError` with a JSON payload it is parsed and shown as “卡在第 N
+  步”), 下一步 (`plan[cursor]` → `vd_task_step`), 刷新状态 (`vd_task_status`,
+  recovering the first task when no id is held), 任务截屏
+  (`vd_task_screenshot`, PNG shown inline with saved path), 关闭任务
+  (`vd_task_close`, state cleared). Task events go to the shared Activity log.
+- **Process hygiene.** Smoke cleanup now first closes every open task via
+  the harness (`vd_task_status` → `vd_task_close` for each), then runs the
+  existing `vd_status` / `vd_close_desktop` fallback through the monitor's
+  own client, then `stopClients()`. `before-quit` stops both clients.
+- **Known boundary.** Managed desktops are per `vdmcp-mcp` process. A task's
+  desktop is created by the harness's inner `vdmcp-mcp`, so the monitor's own
+  client (`vd_status` / `vd_windows`) cannot see it: the rail and stage stay
+  on the monitor session, while the Task tab shows the task's own status,
+  screenshot and history. Desktop attach/sharing across processes is left
+  for a later alpha.
+- Design record: `_devdocs/alpha6-task-console.md`; evidence:
+  `docs/evidence/alpha6/` (`live-task-light.png` / `live-task-dark.png` +
+  JSON snapshots, Windows 11 real machine, E2E `scripts/prelude-task-e2e.js`,
+  6-step plan `6/6 全部通过`, task screenshot 480×320).
+
 ## Next layers (not yet implemented)
 - Alpha 6+: Streamable HTTP transport, multi-desktop, packaging
-  (electron-builder, app icons), wiring `vd_task_*` (harness) into the
-  monitor.
+  (electron-builder, app icons), harness running on `lpDesktop` with
+  callback, cross-process desktop attach/sharing so task desktops appear in
+  the monitor stage/rail.
 
 ## Measured quirks (Windows 11 10.0.28020, 125% scaling)
 

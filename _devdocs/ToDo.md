@@ -64,6 +64,16 @@
 - [x] Windows 11 真机 E2E（`prelude-e2e.js` 只点真实 DOM）：新建桌面 → 启动 vdmcp-target.exe → 480×320 截屏 → 扫描 4 个控件 → 查找 Increment（100 分）→ Invoke（Count: 1，界面已变化）；浅色 + 深色（活动日志 6 条）截图；无残留进程（证据 `docs/evidence/alpha5/`）
 - [x] 文档：README EN/ZH、CHANGELOG、ARCHITECTURE、`_devdocs/alpha5-monitor-design.md`
 
+## v26.0 Alpha 6
+
+- [x] `mcp-client.cjs`：`McpStdioClient` 新增 `expectedServer` / `label` / `env`（握手校验 `serverInfo.name`）；新增 `resolveHarnessPath`（`$VDMCP_HARNESS_SERVER` → release → debug）；版本 26.0.0-alpha.6
+- [x] `main.cjs`：懒启动第二个客户端 `vdmcp-harness`（`--server` 指向同一个 `vdmcp-mcp`）；新 IPC `vdmcp:task`（start/run/step/status/screenshot/close 六个白名单 + 参数键过滤 + 分操作超时）；`stopClients()`；smoke 清理先关任务再兜底关桌面
+- [x] `preload.cjs`：冻结桥新增 `task(op, args)`
+- [x] `TaskPanel.tsx` + `WindowStage`「任务」标签：目标 + JSON 计划、开始任务 / 运行计划 / 下一步 / 刷新状态 / 任务截屏 / 关闭任务、状态条、运行结论、任务截屏、步骤历史；任务事件写入活动日志
+- [x] 单测 15 项（新增 `resolveHarnessPath` 与第二身份握手 2 例）Linux + Windows 通过；`npm run build`、`cargo build --workspace` 通过
+- [x] Windows 11 真机 E2E（`prelude-task-e2e.js` 只点真实 DOM）：填目标 + 6 步计划 → 开始任务 → 运行计划 6/6 全部通过 → 任务截屏 480×320 → 浅色/深色截图；无残留进程（证据 `docs/evidence/alpha6/`）
+- [x] 文档：README EN/ZH、CHANGELOG、ARCHITECTURE、`_devdocs/alpha6-task-console.md`、`docs/evidence/alpha6/README.md`
+
 ## 后续
 
-- [ ] Alpha 6+：Streamable HTTP transport、多桌面并行、打包（electron-builder、图标）、Harness 自身以 lpDesktop 运行并回连、监视台接入 `vd_task_*` / 打包分发
+- [ ] Alpha 6+：Streamable HTTP transport、多桌面并行、打包（electron-builder、图标）、Harness 自身以 lpDesktop 运行并回连、跨进程桌面附着/共享（让任务桌面出现在监视台舞台/左栏）

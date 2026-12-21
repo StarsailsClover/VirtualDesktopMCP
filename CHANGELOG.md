@@ -2,6 +2,57 @@
 
 <!-- GitHub@StarsailsClover -->
 
+## v26.0 Alpha 6 — 2026-12-21
+
+Monitor task console — the Electron monitor now drives the built-in harness
+(`vdmcp-harness`) through `vd_task_*`.
+
+- `monitor/electron/mcp-client.cjs`: `McpStdioClient` gains `expectedServer`
+  (handshake checks `serverInfo.name`, so the monitor never mistakes a plain
+  `vdmcp-mcp` child for the harness), `label` (diagnostic text) and `env`
+  (child environment overrides); `clientVersion` → `26.0.0-alpha.6`. New
+  `resolveHarnessPath` — `$VDMCP_HARNESS_SERVER` → `target/release` →
+  `target/debug`. The default `serverInfo.name` check stays `vdmcp-mcp`.
+- `monitor/electron/main.cjs`: second, lazily spawned `McpStdioClient` for
+  `vdmcp-harness`, started with `--server <resolved vdmcp-mcp>` so both MCP
+  servers use the same binaries; new validated IPC channel `vdmcp:task` with
+  a 6-op whitelist (`start/run/step/status/screenshot/close` →
+  `vd_task_start/...`), per-op argument keys filtered, `run` timeout 240 s,
+  others 30–120 s. `vdmcp:env` now reports `harnessPath`. `stopClients()` on
+  `before-quit`. Smoke cleanup first closes every open task through the
+  harness (`vd_task_status` → `vd_task_close`), then falls back to the
+  monitor's own `vd_status` / `vd_close_desktop`.
+- `monitor/electron/preload.cjs`: frozen bridge gains `task(op, args)` →
+  `vdmcp:task`.
+- Renderer: new **任务 (Task)** tab in the dock (`TaskPanel.tsx`, Lucide
+  `ListChecks`) — goal + JSON step plan, 开始任务 / 运行计划 / 下一步 /
+  刷新状态 / 任务截屏 / 关闭任务, status chips (task id, state, desktop,
+  step counts, window, pid), run verdict line, inline task screenshot with
+  saved path, step history table. Harness `isError` JSON payloads are parsed
+  into a step-failure view (“卡在第 N 步”). Task events are pushed to the
+  shared Activity log. `getTaskSnapshot()` exposes state to the smoke hook.
+- Styles: task console block appended to `src/styles/app.css` (same Sails
+  tokens; accent reserved for the primary action and live state).
+- Tests: 15 cases (was 13) — `resolveHarnessPath` lookup/isolation of
+  `$VDMCP_HARNESS_SERVER`; second identity handshake with
+  `serverInfo.name = vdmcp-harness`, rejection of a mismatching identity with
+  child cleanup, and explicit `expectedServer` mismatch error. `npm run
+  build` + `npm test` pass on Linux and Windows 11; `cargo build --workspace`
+  passes.
+- Smoke: new `monitor/scripts/prelude-task-e2e.js` — real-DOM E2E in the Task
+  tab: fill goal and a 6-step plan (`launch` → `windows` → `scan` → `find
+  Increment` → `act invoke Increment` → `expect kind:text "Count: 1"`), click
+  开始任务 → 运行计划 → `6/6 全部通过` → 任务截屏 480×320; dark run then
+  switches to the Activity tab (3 task log rows).
+- Evidence (`docs/evidence/alpha6/`): `live-task-light.png` /
+  `live-task-dark.png` + JSON snapshots, Windows 11 real machine, Electron
+  45.8.2, no residual processes after the run.
+- Known boundary: each `vdmcp-mcp` process owns its own managed-desktop
+  list; the task's desktop lives in the harness's inner `vdmcp-mcp`, so it
+  does not appear in the monitor rail/stage (which show the monitor's own
+  session). The task console shows its own status, screenshot and history.
+  A later alpha can add desktop attach/sharing.
+
 ## v26.0 Alpha 5 — 2026-12-21
 
 - New `monitor/` sub-project: an Electron 45 desktop monitor in the
