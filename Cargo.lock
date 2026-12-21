@@ -397,6 +397,7 @@ dependencies = [
  "serde_json",
  "vdmcp-core",
  "vdmcp-uia",
+ "windows",
 ]
 
 [[package]]

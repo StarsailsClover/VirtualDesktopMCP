@@ -8,6 +8,18 @@
 use std::io::{self, BufRead, Write};
 
 fn main() {
+    #[cfg(windows)]
+    {
+        // Input messages posted from a DPI-unaware process to a DPI-aware window
+        // get their client coordinates scaled by the system (seen on Windows 11
+        // at 125%: (60,40) arrived as (75,50)). Be per-monitor DPI aware so
+        // client coordinates and UIA rectangles are physical pixels everywhere.
+        unsafe {
+            let _ = windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
+                windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+            );
+        }
+    }
     let stdin = io::stdin();
     let stdout = io::stdout();
     let mut out = io::BufWriter::new(stdout.lock());
