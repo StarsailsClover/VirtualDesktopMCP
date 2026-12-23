@@ -1,0 +1,162 @@
+
+smoke prelude: {"ok":true,"steps":["click:start:A","click:start:B","click:start:C","max_running:2","click:run:A","click:run:B","cap-blocked:C","rows-complete:6/6","click:run:C","failed-step-inline:C:2:expect","rename:A","rename:B:validation","close:B","filter:ok","click:start:D","click:run:D","click:start:E","click:run:E"],"A":"task-1","B":"task-2","C":"task-3","D":"task-4","E":"task-5","capState":{"runDisabled":true,"runTitle":"已达并发上限（2 个任务同时运行），等待完成或取消一个后再运行","statusText":"task-3· open· 共 3 个任务· 运行中 2/2 · 已达并发上限"},"doneRows":{"a":"任务 A：点击 Increment → Count: 1task-1 · vdmcp-29220-0 · 6 步完成 6/6","b":"任务 B：并行跑同一计划task-2 · vdmcp-21700-0 · 6 步完成 6/6"},"cRow":{"text":"任务 C：失败计划（行内失败步）task-3 · vdmcp-34252-0 · 2 步失败 · 第 2 步 expect","failedClass":true,"last_run":{"cancelled":false,"executed":2,"failed_step":{"index":1,"op":"expect"},"ms":344,"ok":false,"total":2}},"renamedA":"任务 A：点击 Increment → Count: 1（已重命名）","renamedB":"任务 B：已改名","final":{"items":4,"running_count":2,"max_running":2,"selected":"task-4","selected_running":true,"selected_progress":"1/2 · sleep","status_main":"task-4· running· 共 4 个任务· 运行中 2/2 · 已达并发上限","progress_text":"1/2 · sleep","rows":["任务 A：点击 Increment → Count: 1（已重命名）task-1 · vdmcp-29220-0 · 6 步完成 6/6","任务 C：失败计划（行内失败步）task-3 · vdmcp-34252-0 · 2 步失败 · 第 2 步 expect","任务 D：后台演示进度task-4 · vdmcp-20808-0 · 1 步运行中 1/2 · sleep","任务 E：占满并发上限task-5 · vdmcp-37852-0 · 1 步运行中 1/2 · sleep"],"tasks":[{"task_id":"task-1","goal":"任务 A：点击 Increment → Count: 1（已重命名）","desktop":"vdmcp-29220-0","state":"open","running":false,"current_op":null,"executed":0,"total":0,"step_count":6,"failed_count":0,"pid":38384,"window":3539530,"last_run":{"cancelled":false,"executed":6,"failed_step":null,"ms":3680,"ok":true,"total":6}},{"task_id":"task-3","goal":"任务 C：失败计划（行内失败步）","desktop":"vdmcp-34252-0","state":"open","running":false,"current_op":null,"executed":0,"total":0,"step_count":2,"failed_count":1,"pid":41660,"window":7080934,"last_run":{"cancelled":false,"executed":2,"failed_step":{"index":1,"op":"expect"},"ms":344,"ok":false,"total":2}},{"task_id":"task-4","goal":"任务 D：后台演示进度","desktop":"vdmcp-20808-0","state":"running","running":true,"current_op":"sleep","executed":1,"total":2,"step_count":1,"failed_count":0,"pid":25176,"window":3673560,"last_run":null},{"task_id":"task-5","goal":"任务 E：占满并发上限","desktop":"vdmcp-37852-0","state":"running","running":true,"current_op":"sleep","executed":1,"total":2,"step_count":1,"failed_count":0,"pid":33496,"window":3804822,"last_run":null}]}}
+{
+  "ok": true,
+  "screenshot": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\docs\\evidence\\alpha14\\tasks-polish-light.png",
+  "bytes": 239556,
+  "width": 1783,
+  "height": 1082,
+  "state": {
+    "title": "VirtualDesktopMCP · 监视台",
+    "theme": "light",
+    "bridge": true,
+    "selected_desktop": null,
+    "attached": [],
+    "tasks": [
+      {
+        "task_id": "task-1",
+        "desktop": "vdmcp-29220-0",
+        "state": "open",
+        "running": false,
+        "current_op": null,
+        "executed": 0,
+        "total": 0
+      },
+      {
+        "task_id": "task-3",
+        "desktop": "vdmcp-34252-0",
+        "state": "open",
+        "running": false,
+        "current_op": null,
+        "executed": 0,
+        "total": 0
+      },
+      {
+        "task_id": "task-4",
+        "desktop": "vdmcp-20808-0",
+        "state": "running",
+        "running": true,
+        "current_op": "sleep",
+        "executed": 1,
+        "total": 2
+      },
+      {
+        "task_id": "task-5",
+        "desktop": "vdmcp-37852-0",
+        "state": "open",
+        "running": false,
+        "current_op": null,
+        "executed": 0,
+        "total": 0
+      }
+    ],
+    "windows": 0,
+    "shot": null,
+    "shot_seq": 0,
+    "controls": null,
+    "task": {
+      "task_id": "task-4",
+      "desktop": "vdmcp-20808-0",
+      "state": "running",
+      "step_count": 1,
+      "ok_count": 1,
+      "failed_count": 0,
+      "cursor": 0,
+      "last_run": null,
+      "shot": null,
+      "running": true,
+      "current_op": "sleep",
+      "executed": 1,
+      "total": 2,
+      "running_count": 2,
+      "max_running": 2,
+      "filter": "",
+      "only_running": false,
+      "renaming": null,
+      "tasks": [
+        {
+          "task_id": "task-1",
+          "goal": "任务 A：点击 Increment → Count: 1（已重命名）",
+          "desktop": "vdmcp-29220-0",
+          "state": "open",
+          "running": false,
+          "current_op": null,
+          "executed": 0,
+          "total": 0,
+          "step_count": 6,
+          "failed_count": 0,
+          "pid": 38384,
+          "window": 3539530,
+          "last_run": {
+            "cancelled": false,
+            "executed": 6,
+            "failed_step": null,
+            "ms": 3680,
+            "ok": true,
+            "total": 6
+          }
+        },
+        {
+          "task_id": "task-3",
+          "goal": "任务 C：失败计划（行内失败步）",
+          "desktop": "vdmcp-34252-0",
+          "state": "open",
+          "running": false,
+          "current_op": null,
+          "executed": 0,
+          "total": 0,
+          "step_count": 2,
+          "failed_count": 1,
+          "pid": 41660,
+          "window": 7080934,
+          "last_run": {
+            "cancelled": false,
+            "executed": 2,
+            "failed_step": {
+              "index": 1,
+              "op": "expect"
+            },
+            "ms": 344,
+            "ok": false,
+            "total": 2
+          }
+        },
+        {
+          "task_id": "task-4",
+          "goal": "任务 D：后台演示进度",
+          "desktop": "vdmcp-20808-0",
+          "state": "running",
+          "running": true,
+          "current_op": "sleep",
+          "executed": 1,
+          "total": 2,
+          "step_count": 1,
+          "failed_count": 0,
+          "pid": 25176,
+          "window": 3673560,
+          "last_run": null
+        },
+        {
+          "task_id": "task-5",
+          "goal": "任务 E：占满并发上限",
+          "desktop": "vdmcp-37852-0",
+          "state": "running",
+          "running": true,
+          "current_op": "sleep",
+          "executed": 1,
+          "total": 2,
+          "step_count": 1,
+          "failed_count": 0,
+          "pid": 33496,
+          "window": 3804822,
+          "last_run": null
+        }
+      ]
+    },
+    "panels": 0,
+    "actions_open": false,
+    "palette_open": false,
+    "live": true,
+    "version": "26.0.0-alpha.14"
+  }
+}

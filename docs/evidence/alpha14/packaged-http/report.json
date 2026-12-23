@@ -1,0 +1,367 @@
+{
+  "platform": "windows 11 real device (vm)",
+  "version": "26.0.0-alpha.14",
+  "allPassed": true,
+  "checks": {
+    "startup_line": true,
+    "hosted_line": true,
+    "hosted_desktop_listed": true,
+    "hosted_child_process": true,
+    "initialize": true,
+    "eight_tools": true,
+    "status_empty_with_limits": true,
+    "start_a": true,
+    "rename_a": true,
+    "rename_visible_in_status": true,
+    "three_tasks": true,
+    "run_a_bg": true,
+    "rename_while_running": true,
+    "run_b_bg": true,
+    "list_shows_two_running_at_cap": true,
+    "list_items_carry_last_run_field": true,
+    "cap_rejects_background": true,
+    "cap_rejects_sync": true,
+    "rejected_task_untouched": true,
+    "wait_a_b_ok": true,
+    "list_last_run_ok": true,
+    "run_c_bg_accepted": true,
+    "c_failed": true,
+    "list_failed_step_c": true,
+    "detail_failed_step_c": true,
+    "rename_validation": true,
+    "rename_validation_keeps_goal": true,
+    "close_all": true,
+    "tasks_empty_after_close": true,
+    "delete_session": true,
+    "supervisor_exit_cleans_child_and_desktop": true,
+    "opt_out_no_hosted_line": true,
+    "opt_out_single_process": true,
+    "cli_max_running_3": true,
+    "no_residual_processes": true
+  },
+  "details": {
+    "startup_line": "vdmcp-harness 26.0.0-alpha.14 — running on private desktop WinSta0\\vdmcp-harness-34732\nvdmcp-harness 26.0.0-alpha.14 — Streamable HTTP listening on http://127.0.0.1:7354/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)",
+    "hosted_line": {
+      "hostedLine": "running on private desktop WinSta0\\vdmcp-harness-34732",
+      "stderr": "vdmcp-harness 26.0.0-alpha.14 — running on private desktop WinSta0\\vdmcp-harness-34732\nvdmcp-harness 26.0.0-alpha.14 — Streamable HTTP listening on http://127.0.0.1:7354/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)"
+    },
+    "hosted_desktop_listed": {
+      "supPid": 34732,
+      "desktops": [
+        "CodexSandboxDesktop-533b9395e7f7d22021d35620401aa6e7",
+        "CodexSandboxDesktop-b3707828f488341d9653f4a1a93f6625",
+        "Default",
+        "vdmcp-harness-34732"
+      ]
+    },
+    "hosted_child_process": {
+      "supPid": 34732,
+      "procs": [
+        [
+          34732,
+          15896
+        ],
+        [
+          11156,
+          34732
+        ]
+      ]
+    },
+    "hosted": {
+      "supervisor_pid": 34732,
+      "child_pid": 11156,
+      "desktop": "vdmcp-harness-34732"
+    },
+    "initialize": {
+      "name": "vdmcp-harness",
+      "version": "26.0.0-alpha.14"
+    },
+    "eight_tools": [
+      "vd_task_start",
+      "vd_task_run",
+      "vd_task_wait",
+      "vd_task_step",
+      "vd_task_status",
+      "vd_task_rename",
+      "vd_task_screenshot",
+      "vd_task_close"
+    ],
+    "status_empty_with_limits": {
+      "max_running": 2,
+      "ok": true,
+      "running_count": 0,
+      "tasks": []
+    },
+    "start_a": {
+      "desktop": "vdmcp-9988-0",
+      "goal": "旧名字 A",
+      "ok": true,
+      "server": {
+        "name": "vdmcp-mcp",
+        "version": "26.0.0-alpha.14"
+      },
+      "state": "open",
+      "task_id": "task-1",
+      "tools": [
+        "vd_task_start",
+        "vd_task_run",
+        "vd_task_wait",
+        "vd_task_step",
+        "vd_task_status",
+        "vd_task_rename",
+        "vd_task_screenshot",
+        "vd_task_close"
+      ],
+      "verified": true
+    },
+    "rename_a": {
+      "goal": "新名字 A — 已改名",
+      "ok": true,
+      "task_id": "task-1"
+    },
+    "rename_visible_in_status": "新名字 A — 已改名",
+    "three_tasks": {
+      "A": "task-1",
+      "B": "task-2",
+      "C": "task-3",
+      "dB": "vdmcp-35604-0",
+      "dC": "vdmcp-8360-0"
+    },
+    "run_a_bg": {
+      "accepted": true,
+      "desktop": "vdmcp-9988-0",
+      "executed": 0,
+      "ok": true,
+      "running": true,
+      "state": "running",
+      "task_id": "task-1",
+      "total": 1,
+      "wait_tool": "vd_task_wait"
+    },
+    "rename_while_running": {
+      "rn": {
+        "goal": "运行中改名 A",
+        "ok": true,
+        "task_id": "task-1"
+      },
+      "running": true,
+      "goal": "运行中改名 A"
+    },
+    "run_b_bg": {
+      "accepted": true,
+      "desktop": "vdmcp-35604-0",
+      "executed": 0,
+      "ok": true,
+      "running": true,
+      "state": "running",
+      "task_id": "task-2",
+      "total": 1,
+      "wait_tool": "vd_task_wait"
+    },
+    "list_shows_two_running_at_cap": {
+      "running_count": 2,
+      "max_running": 2,
+      "rows": [
+        {
+          "current_op": "sleep",
+          "desktop": "vdmcp-9988-0",
+          "executed": 0,
+          "failed_count": 0,
+          "goal": "运行中改名 A",
+          "last_run": null,
+          "ok_count": 0,
+          "pid": null,
+          "running": true,
+          "state": "running",
+          "step_count": 0,
+          "task_id": "task-1",
+          "total": 1,
+          "window": null
+        },
+        {
+          "current_op": "sleep",
+          "desktop": "vdmcp-35604-0",
+          "executed": 0,
+          "failed_count": 0,
+          "goal": "任务 B",
+          "last_run": null,
+          "ok_count": 0,
+          "pid": null,
+          "running": true,
+          "state": "running",
+          "step_count": 0,
+          "task_id": "task-2",
+          "total": 1,
+          "window": null
+        },
+        {
+          "current_op": null,
+          "desktop": "vdmcp-8360-0",
+          "executed": 0,
+          "failed_count": 0,
+          "goal": "失败计划 C",
+          "last_run": null,
+          "ok_count": 0,
+          "pid": null,
+          "running": false,
+          "state": "open",
+          "step_count": 0,
+          "task_id": "task-3",
+          "total": 0,
+          "window": null
+        }
+      ]
+    },
+    "list_items_carry_last_run_field": [
+      {
+        "id": "task-1",
+        "last_run": null
+      },
+      {
+        "id": "task-2",
+        "last_run": null
+      },
+      {
+        "id": "task-3",
+        "last_run": null
+      }
+    ],
+    "cap_rejects_background": "concurrency limit reached: 2 plan(s) already running (max_running 2); wait with vd_task_wait or cancel one with vd_task_close before starting another",
+    "cap_rejects_sync": "concurrency limit reached: 2 plan(s) already running (max_running 2); wait with vd_task_wait or cancel one with vd_task_close before starting another",
+    "rejected_task_untouched": {
+      "running": false,
+      "last_run": null
+    },
+    "wait_a_b_ok": {
+      "a": {
+        "ok": true,
+        "executed": 1,
+        "total": 1
+      },
+      "b": {
+        "ok": true,
+        "executed": 1,
+        "total": 1
+      }
+    },
+    "list_last_run_ok": {
+      "A": {
+        "cancelled": false,
+        "executed": 1,
+        "failed_step": null,
+        "ms": 1601,
+        "ok": true,
+        "total": 1
+      },
+      "B": {
+        "cancelled": false,
+        "executed": 1,
+        "failed_step": null,
+        "ms": 1600,
+        "ok": true,
+        "total": 1
+      },
+      "running_count": 0
+    },
+    "run_c_bg_accepted": {
+      "accepted": true,
+      "desktop": "vdmcp-8360-0",
+      "executed": 0,
+      "ok": true,
+      "running": true,
+      "state": "running",
+      "task_id": "task-3",
+      "total": 2,
+      "wait_tool": "vd_task_wait"
+    },
+    "c_failed": {
+      "ok": false,
+      "executed": 2,
+      "total": 2,
+      "cancelled": false
+    },
+    "list_failed_step_c": {
+      "cancelled": false,
+      "executed": 2,
+      "failed_step": {
+        "index": 1,
+        "op": "expect"
+      },
+      "ms": 940,
+      "ok": false,
+      "total": 2
+    },
+    "detail_failed_step_c": {
+      "cancelled": false,
+      "executed": 2,
+      "failed_step": {
+        "index": 1,
+        "op": "expect"
+      },
+      "ms": 940,
+      "ok": false,
+      "total": 2
+    },
+    "rename_validation": {
+      "empty": "argument `goal` must not be empty",
+      "long": "argument `goal` is too long (max 200 characters)",
+      "unknown": "unknown task \"task-404\" (start one with vd_task_start)"
+    },
+    "rename_validation_keeps_goal": "失败计划 C",
+    "close_all": [
+      {
+        "task_id": "task-1",
+        "ok": true,
+        "cancelled_run": false
+      },
+      {
+        "task_id": "task-2",
+        "ok": true,
+        "cancelled_run": false
+      },
+      {
+        "task_id": "task-3",
+        "ok": true,
+        "cancelled_run": false
+      }
+    ],
+    "tasks_empty_after_close": {
+      "max_running": 2,
+      "ok": true,
+      "running_count": 0,
+      "tasks": []
+    },
+    "delete_session": {
+      "del": 204,
+      "after": 404
+    },
+    "supervisor_exit_cleans_child_and_desktop": {
+      "procsAfter": [],
+      "desktops": [
+        "CodexSandboxDesktop-533b9395e7f7d22021d35620401aa6e7",
+        "CodexSandboxDesktop-b3707828f488341d9653f4a1a93f6625",
+        "Default"
+      ],
+      "supPid": 34732
+    },
+    "opt_out_no_hosted_line": "vdmcp-harness 26.0.0-alpha.14 — Streamable HTTP listening on http://127.0.0.1:7355/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)",
+    "opt_out_single_process": {
+      "pid": 31648,
+      "procs2": [
+        [
+          31648,
+          15896
+        ]
+      ]
+    },
+    "cli_max_running_3": {
+      "max_running": 3,
+      "ok": true,
+      "running_count": 0,
+      "tasks": []
+    },
+    "no_residual_processes": ""
+  },
+  "stderr": "vdmcp-harness 26.0.0-alpha.14 — running on private desktop WinSta0\\vdmcp-harness-34732\nvdmcp-harness 26.0.0-alpha.14 — Streamable HTTP listening on http://127.0.0.1:7354/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)\n",
+  "ms": 0
+}

@@ -1,0 +1,87 @@
+
+smoke prelude: {"ok":true,"steps":["tab:task","click:task-start","task-started","click:task-run","task-run:6/6:ok","click:task-shot","task-shot"],"runline":"上次运行 6/6 步 · 全部通过","state":{"title":"VirtualDesktopMCP · 监视台","theme":"light","bridge":true,"selected_desktop":null,"attached":[],"tasks":[{"task_id":"task-1","desktop":"vdmcp-15160-0","state":"open","running":false,"current_op":null,"executed":0,"total":0}],"windows":0,"shot":null,"shot_seq":0,"controls":null,"task":{"task_id":"task-1","desktop":"vdmcp-15160-0","state":"open","step_count":6,"ok_count":6,"failed_count":0,"cursor":6,"last_run":{"executed":6,"total":6,"ok":true},"shot":{"width":480,"height":320},"running":false,"current_op":null,"executed":0,"total":0,"running_count":0,"max_running":4,"filter":"","only_running":false,"renaming":null,"tasks":[{"task_id":"task-1","goal":"E2E：启动 vdmcp-target.exe，点击 Increment 并确认 Count: 1","desktop":"vdmcp-15160-0","state":"open","running":false,"current_op":null,"executed":0,"total":0,"step_count":6,"failed_count":0,"pid":19120,"window":3739204,"last_run":{"cancelled":false,"executed":6,"failed_step":null,"ms":2933,"ok":true,"total":6}}]},"panels":0,"actions_open":false,"palette_open":false,"live":true,"version":"26.0.0-alpha.14"}}
+{
+  "ok": true,
+  "screenshot": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\docs\\evidence\\alpha14\\regression\\prelude-task-e2e.png",
+  "bytes": 175877,
+  "width": 1783,
+  "height": 1082,
+  "state": {
+    "title": "VirtualDesktopMCP · 监视台",
+    "theme": "light",
+    "bridge": true,
+    "selected_desktop": null,
+    "attached": [],
+    "tasks": [
+      {
+        "task_id": "task-1",
+        "desktop": "vdmcp-15160-0",
+        "state": "open",
+        "running": false,
+        "current_op": null,
+        "executed": 0,
+        "total": 0
+      }
+    ],
+    "windows": 0,
+    "shot": null,
+    "shot_seq": 0,
+    "controls": null,
+    "task": {
+      "task_id": "task-1",
+      "desktop": "vdmcp-15160-0",
+      "state": "open",
+      "step_count": 6,
+      "ok_count": 6,
+      "failed_count": 0,
+      "cursor": 6,
+      "last_run": {
+        "executed": 6,
+        "total": 6,
+        "ok": true
+      },
+      "shot": {
+        "width": 480,
+        "height": 320
+      },
+      "running": false,
+      "current_op": null,
+      "executed": 0,
+      "total": 0,
+      "running_count": 0,
+      "max_running": 4,
+      "filter": "",
+      "only_running": false,
+      "renaming": null,
+      "tasks": [
+        {
+          "task_id": "task-1",
+          "goal": "E2E：启动 vdmcp-target.exe，点击 Increment 并确认 Count: 1",
+          "desktop": "vdmcp-15160-0",
+          "state": "open",
+          "running": false,
+          "current_op": null,
+          "executed": 0,
+          "total": 0,
+          "step_count": 6,
+          "failed_count": 0,
+          "pid": 19120,
+          "window": 3739204,
+          "last_run": {
+            "cancelled": false,
+            "executed": 6,
+            "failed_step": null,
+            "ms": 2933,
+            "ok": true,
+            "total": 6
+          }
+        }
+      ]
+    },
+    "panels": 0,
+    "actions_open": false,
+    "palette_open": false,
+    "live": true,
+    "version": "26.0.0-alpha.14"
+  }
+}

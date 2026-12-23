@@ -1,0 +1,89 @@
+
+smoke prelude: {"ok":true,"steps":["tab:task","click:task-start","task-started:vdmcp-41428-0","click:task-run","task-run:6/6:ok","rail-task-listed","click:attach-task","attached:vdmcp-41428-0:win=1:shot=480x320","click:scan","scan:4","pick:Increment","click:find","click:invoke","takeover:invoke · 界面已变化","shot_seq:1->4","drawer-closed"],"task_desktop":"vdmcp-41428-0","note":"invoke · 界面已变化","state":{"title":"VirtualDesktopMCP · 监视台","theme":"light","bridge":true,"selected_desktop":"vdmcp-41428-0","attached":["vdmcp-41428-0"],"tasks":[{"task_id":"task-1","desktop":"vdmcp-41428-0","state":"open","running":false,"current_op":null,"executed":0,"total":0}],"windows":1,"shot":{"width":480,"height":320},"shot_seq":4,"controls":4,"task":{"task_id":"task-1","desktop":"vdmcp-41428-0","state":"open","step_count":6,"ok_count":6,"failed_count":0,"cursor":6,"last_run":{"executed":6,"total":6,"ok":true},"shot":null,"running":false,"current_op":null,"executed":0,"total":0,"running_count":0,"max_running":4,"filter":"","only_running":false,"renaming":null,"tasks":[{"task_id":"task-1","goal":"E2E：任务桌面启动 vdmcp-target.exe 并点击 Increment（Count: 1），随后由监视台附着接管","desktop":"vdmcp-41428-0","state":"open","running":false,"current_op":null,"executed":0,"total":0,"step_count":6,"failed_count":0,"pid":2180,"window":5636798,"last_run":{"cancelled":false,"executed":6,"failed_step":null,"ms":2915,"ok":true,"total":6}}]},"panels":0,"actions_open":false,"palette_open":false,"live":true,"version":"26.0.0-alpha.14"}}
+{
+  "ok": true,
+  "screenshot": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\docs\\evidence\\alpha14\\regression\\prelude-attach-e2e.png",
+  "bytes": 127006,
+  "width": 1783,
+  "height": 1082,
+  "state": {
+    "title": "VirtualDesktopMCP · 监视台",
+    "theme": "light",
+    "bridge": true,
+    "selected_desktop": "vdmcp-41428-0",
+    "attached": [
+      "vdmcp-41428-0"
+    ],
+    "tasks": [
+      {
+        "task_id": "task-1",
+        "desktop": "vdmcp-41428-0",
+        "state": "open",
+        "running": false,
+        "current_op": null,
+        "executed": 0,
+        "total": 0
+      }
+    ],
+    "windows": 1,
+    "shot": {
+      "width": 480,
+      "height": 320
+    },
+    "shot_seq": 4,
+    "controls": 4,
+    "task": {
+      "task_id": "task-1",
+      "desktop": "vdmcp-41428-0",
+      "state": "open",
+      "step_count": 6,
+      "ok_count": 6,
+      "failed_count": 0,
+      "cursor": 6,
+      "last_run": {
+        "executed": 6,
+        "total": 6,
+        "ok": true
+      },
+      "shot": null,
+      "running": false,
+      "current_op": null,
+      "executed": 0,
+      "total": 0,
+      "running_count": 0,
+      "max_running": 4,
+      "filter": "",
+      "only_running": false,
+      "renaming": null,
+      "tasks": [
+        {
+          "task_id": "task-1",
+          "goal": "E2E：任务桌面启动 vdmcp-target.exe 并点击 Increment（Count: 1），随后由监视台附着接管",
+          "desktop": "vdmcp-41428-0",
+          "state": "open",
+          "running": false,
+          "current_op": null,
+          "executed": 0,
+          "total": 0,
+          "step_count": 6,
+          "failed_count": 0,
+          "pid": 2180,
+          "window": 5636798,
+          "last_run": {
+            "cancelled": false,
+            "executed": 6,
+            "failed_step": null,
+            "ms": 2915,
+            "ok": true,
+            "total": 6
+          }
+        }
+      ]
+    },
+    "panels": 0,
+    "actions_open": false,
+    "palette_open": false,
+    "live": true,
+    "version": "26.0.0-alpha.14"
+  }
+}
