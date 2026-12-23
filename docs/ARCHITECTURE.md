@@ -471,7 +471,7 @@ desktop without taking ownership:
   `vd_task_start`, `vd_task_run` 6-step plan on the real target window
   (`Count: 1`, screenshot saved), status, close, `DELETE` (inner
   `vdmcp-mcp.exe` exits), Bearer token (`realm="vdmcp-harness"`), foreign
-  `Origin` 403, no residual processes — 18/18 checks. Packaging:
+  `Origin` 403, no residual processes — 20/20 checks. Packaging:
   `VirtualDesktopMCP-26.0.0-alpha.11-win-x64-setup.exe` (122,443,449
   B) and `VirtualDesktopMCP-26.0.0-alpha.11-linux-x86_64.AppImage`
   (127,290,260 B). Design record: `_devdocs/alpha11-harness-http.md`.

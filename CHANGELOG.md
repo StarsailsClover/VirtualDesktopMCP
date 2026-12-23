@@ -57,7 +57,7 @@ semantics and the stdio defaults are unchanged; version
   - Windows 11 (10.0.28020, 125% scaling): MSVC debug (12.0 s) and release
     workspace (1 min 53 s) builds; `cargo test -p vdmcp-http -p vdmcp-harness
     -p vdmcp-core` — 7 / 8 / 7 pass; real-device HTTP E2E
-    (`docs/evidence/alpha11/win-http-live/e2e-report.json`, 18/18 checks):
+    (`docs/evidence/alpha11/win-http-live/e2e-report.json`, 20/20 checks):
     `vdmcp-harness.exe --http 127.0.0.1:7332 --server target\debug\vdmcp-mcp.exe`
     next to `vdmcp-mcp.exe --http 127.0.0.1:7331`; harness handshake, 6
     `vd_task_*`, empty status list, `vd_task_start` (lazy inner `vdmcp-mcp`
