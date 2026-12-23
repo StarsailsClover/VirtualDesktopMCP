@@ -136,7 +136,7 @@ mod imp {
             }
         }
 
-        let mut exe_w = wide(&exe_s);
+        let exe_w = wide(&exe_s);
         let mut cmd_w = wide(&cmd);
         let mut desktop_w = wide(&desktop.qualified_name());
         // Child inherits our environment (lpEnvironment = NULL), including this.

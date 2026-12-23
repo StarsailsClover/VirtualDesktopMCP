@@ -60,6 +60,11 @@
 
   const setGoalAndPlan = async (goal, plan) => {
     setValue(await until("任务目标输入框", () => document.getElementById("vdmcp-task-goal")), goal);
+    await setPlan(plan);
+  };
+
+  // The plan textarea is shared by every task: set it right before each run.
+  const setPlan = async (plan) => {
     setValue(await until("任务计划输入框", () => document.getElementById("vdmcp-task-plan")), JSON.stringify(plan, null, 2));
     await sleep(120);
   };
@@ -101,6 +106,9 @@
 
   if (!opts.target) throw new Error("prelude: opts.target 为空");
   const wantTheme = opts.mode === "dark" ? "dark" : "light";
+  // mode "scroll" (light theme) scrolls the dock to the bottom before capture
+  // so the status line, concurrency hint and progress bar are in frame.
+  const scrollBottom = opts.mode === "scroll";
   if ((document.documentElement.dataset.theme || "light") !== wantTheme) {
     document.querySelector('[data-action="theme"]').click();
     await sleep(300);
@@ -142,8 +150,10 @@
 
   // ── A & B running → 2/2 cap; C idle cannot start ────────────────────
   await selectItem(A, "A", (t) => t.running === false);
+  await setPlan(plan6);
   await clickRun("A", A);
   await selectItem(B, "B", (t) => t.running === false);
+  await setPlan(plan6);
   await clickRun("B", B);
   await until("两个任务同时后台运行", () => taskSnap().running_count === 2 && taskById(A)?.running && taskById(B)?.running && idle(), 8000, 80);
 
@@ -174,6 +184,7 @@
 
   // ── C failing plan → inline failed step on its row ──────────────────
   await selectItem(C, "C", () => true);
+  await setPlan(planFail);
   await clickRun("C", C);
   await until("C 失败并结算", () => {
     const t = taskSnap();
@@ -226,7 +237,7 @@
     return el && !el.disabled ? el : null;
   });
   closeB.click();
-  await until("B 已关闭，剩 3 行", () => wraps().length === 3 && (taskSnap().tasks || []).length === 3 && !taskById(B) && idle(), 8000);
+  await until("B 已关闭，剩 2 行", () => wraps().length === 2 && (taskSnap().tasks || []).length === 2 && !taskById(B) && idle(), 8000);
   await sleep(200);
   steps.push("close:B");
 
@@ -237,12 +248,12 @@
   setValue(filterInput, "不存在的关键词zzz");
   await until("过滤无结果空态", () => !!document.querySelector(".task-filter-empty") && wraps().length === 0, 5000);
   setValue(filterInput, "");
-  await until("清空过滤回到 3 行", () => wraps().length === 3, 5000);
+  await until("清空过滤回到 2 行", () => wraps().length === 2, 5000);
   const toggle = await until("只看运行中开关", () => document.querySelector('.dock [data-action="task-filter-running"]'));
   toggle.click();
   await until("只看运行中：无运行任务时 0 行 + 空态", () => wraps().length === 0 && !!document.querySelector(".task-filter-empty") && toggle.getAttribute("aria-pressed") === "true", 5000);
   toggle.click();
-  await until("关闭只看运行中：3 行", () => wraps().length === 3 && toggle.getAttribute("aria-pressed") === "false", 5000);
+  await until("关闭只看运行中：2 行", () => wraps().length === 2 && toggle.getAttribute("aria-pressed") === "false", 5000);
   steps.push("filter:ok");
 
   // ── final visual: D & E run at 1/2 · sleep in parallel (2/2 at cap) ──
@@ -254,11 +265,13 @@
   await startTask("D");
   const D = taskSnap().task_id;
   await selectItem(D, "D", (t) => t.running === false);
+  await setPlan(planSlow);
   await clickRun("D", D);
   await setGoalAndPlan("任务 E：占满并发上限", planSlow);
   await startTask("E");
   const E = taskSnap().task_id;
   await selectItem(E, "E", (t) => t.running === false);
+  await setPlan(planSlow);
   await clickRun("E", E);
 
   await until("D/E 并行运行在 1/2 · sleep 且显示并发上限", () => {
@@ -298,7 +311,7 @@
   await sleep(200);
 
   const dockBody = document.querySelector(".dock-body");
-  if (dockBody) dockBody.scrollTop = 0;
+  if (dockBody) dockBody.scrollTop = scrollBottom ? dockBody.scrollHeight : 0;
   await sleep(150);
 
   return {

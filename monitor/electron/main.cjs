@@ -196,6 +196,10 @@ function createWindow() {
       nodeIntegration: false,
       webviewTag: false,
       spellcheck: false,
+      // Alpha 14: the live stage (1.2 s) and the task console poll (300 ms)
+      // must keep their cadence even while the window is covered by another
+      // app; Chromium otherwise throttles timers of occluded windows to 1 s.
+      backgroundThrottling: false,
     },
   });
 
