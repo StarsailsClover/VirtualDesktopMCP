@@ -1,0 +1,73 @@
+
+smoke prelude: {"ok":true,"phase":1,"steps":["tab:task","click:task-start","task-started","click:task-run","task-run:failed-at-4","click:task-step-exhausted","task-step:exhausted"],"runlineErr":"上次运行止于 #4/4 步 · expect：no control shows text \"Count: 2\"","errorAfterRun":"计划在第 4 步（expect）失败：no control shows text \"Count: 2\"","exhaustedError":"计划已经执行完毕，没有下一步","cursorAfterExhausted":4,"reload":{"delay":1400}}
+smoke prelude: reload #1
+smoke prelude: {"ok":true,"phase":2,"steps":["tab:task","click:task-status","task-status:recovered","click:task-close","task-closed","click:task-start-2","task-started-2","click:task-step-1","task-step:1","click:task-step-2","task-step:2","click:task-step-3","task-step:3","click:task-shot","task-shot"],"recovered":{"task_id":"task-1","desktop":"vdmcp-22104-0","state":"open","step_count":4,"ok_count":3,"failed_count":1,"cursor":4,"last_run":{"executed":4,"total":4,"ok":false},"shot":null,"running":false,"current_op":null,"executed":0,"total":0,"running_count":0,"tasks":[{"task_id":"task-1","goal":"E2E：失败分支与刷新恢复","desktop":"vdmcp-22104-0","state":"open","running":false,"current_op":null,"executed":0,"total":0,"step_count":4,"failed_count":1,"pid":41632,"window":1969600}]},"recoveredStatus":"task-1· open桌面 vdmcp-22104-0 · 步骤 4 · 成功 3 · 失败 1 · pid 41632 · 窗口 0x001E0DC0","histRows":["#1launch219 ms成功","#2scan59 ms成功","#3act583 ms成功","#4expect9 msno control shows text \"Count: 2\""],"stepLines":["上一步 #1 launch · 成功（217 ms）","上一步 #2 scan · 成功（73 ms）","上一步 #3 act · 成功（622 ms）"],"finalRunline":"上一步 #3 act · 成功（622 ms）","state":{"title":"VirtualDesktopMCP · 监视台","theme":"light","bridge":true,"selected_desktop":null,"attached":[],"tasks":[{"task_id":"task-2","desktop":"vdmcp-40420-0","state":"open","running":false,"current_op":null,"executed":0,"total":0}],"windows":0,"shot":null,"shot_seq":0,"controls":null,"task":{"task_id":"task-2","desktop":"vdmcp-40420-0","state":"open","step_count":3,"ok_count":3,"failed_count":0,"cursor":3,"last_run":null,"shot":{"width":480,"height":320},"running":false,"current_op":null,"executed":0,"total":0,"running_count":0,"tasks":[{"task_id":"task-2","goal":"E2E：下一步单步执行","desktop":"vdmcp-40420-0","state":"open","running":false,"current_op":null,"executed":0,"total":0,"step_count":3,"failed_count":0,"pid":40824,"window":921354}]},"panels":0,"actions_open":false,"palette_open":false,"live":true,"version":"26.0.0-alpha.13"}}
+{
+  "ok": true,
+  "screenshot": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\docs\\evidence\\alpha13\\regression\\prelude-task-branches-e2e.png",
+  "bytes": 179498,
+  "width": 1783,
+  "height": 1082,
+  "state": {
+    "title": "VirtualDesktopMCP · 监视台",
+    "theme": "light",
+    "bridge": true,
+    "selected_desktop": null,
+    "attached": [],
+    "tasks": [
+      {
+        "task_id": "task-2",
+        "desktop": "vdmcp-40420-0",
+        "state": "open",
+        "running": false,
+        "current_op": null,
+        "executed": 0,
+        "total": 0
+      }
+    ],
+    "windows": 0,
+    "shot": null,
+    "shot_seq": 0,
+    "controls": null,
+    "task": {
+      "task_id": "task-2",
+      "desktop": "vdmcp-40420-0",
+      "state": "open",
+      "step_count": 3,
+      "ok_count": 3,
+      "failed_count": 0,
+      "cursor": 3,
+      "last_run": null,
+      "shot": {
+        "width": 480,
+        "height": 320
+      },
+      "running": false,
+      "current_op": null,
+      "executed": 0,
+      "total": 0,
+      "running_count": 0,
+      "tasks": [
+        {
+          "task_id": "task-2",
+          "goal": "E2E：下一步单步执行",
+          "desktop": "vdmcp-40420-0",
+          "state": "open",
+          "running": false,
+          "current_op": null,
+          "executed": 0,
+          "total": 0,
+          "step_count": 3,
+          "failed_count": 0,
+          "pid": 40824,
+          "window": 921354
+        }
+      ]
+    },
+    "panels": 0,
+    "actions_open": false,
+    "palette_open": false,
+    "live": true,
+    "version": "26.0.0-alpha.13"
+  }
+}

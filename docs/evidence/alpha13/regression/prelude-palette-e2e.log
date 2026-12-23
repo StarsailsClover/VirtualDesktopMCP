@@ -1,0 +1,46 @@
+
+smoke prelude: {"ok":true,"steps":["ctrl-k:palette-open","palette-filter:新建私有桌面","palette:new-desktop:vdmcp-40768-0","palette:launch-drawer-focused","click:launch","window-captured","esc:drawer-closed","controls-scanned","row:drawer-opened","invoke:invoke · 界面已变化","palette:reopened:14"],"note":"invoke · 界面已变化","state":{"title":"VirtualDesktopMCP · 监视台","theme":"light","bridge":true,"selected_desktop":"vdmcp-40768-0","attached":[],"tasks":[],"windows":1,"shot":{"width":480,"height":320},"shot_seq":4,"controls":4,"task":{"task_id":null,"desktop":null,"state":null,"step_count":0,"ok_count":0,"failed_count":0,"cursor":0,"last_run":null,"shot":null,"running":false,"current_op":null,"executed":0,"total":0,"running_count":0,"tasks":[]},"panels":0,"actions_open":false,"palette_open":true,"live":true,"version":"26.0.0-alpha.13"}}
+{
+  "ok": true,
+  "screenshot": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\docs\\evidence\\alpha13\\regression\\prelude-palette-e2e.png",
+  "bytes": 167792,
+  "width": 1783,
+  "height": 1082,
+  "state": {
+    "title": "VirtualDesktopMCP · 监视台",
+    "theme": "light",
+    "bridge": true,
+    "selected_desktop": "vdmcp-40768-0",
+    "attached": [],
+    "tasks": [],
+    "windows": 1,
+    "shot": {
+      "width": 480,
+      "height": 320
+    },
+    "shot_seq": 4,
+    "controls": 4,
+    "task": {
+      "task_id": null,
+      "desktop": null,
+      "state": null,
+      "step_count": 0,
+      "ok_count": 0,
+      "failed_count": 0,
+      "cursor": 0,
+      "last_run": null,
+      "shot": null,
+      "running": false,
+      "current_op": null,
+      "executed": 0,
+      "total": 0,
+      "running_count": 0,
+      "tasks": []
+    },
+    "panels": 0,
+    "actions_open": false,
+    "palette_open": true,
+    "live": true,
+    "version": "26.0.0-alpha.13"
+  }
+}
