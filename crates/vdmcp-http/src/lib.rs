@@ -1,0 +1,874 @@
+// SPDX-License-Identifier: LicenseRef-AGPLNC-3.0
+// Copyright (c) 2026 StarsailsClover
+//!
+//! Shared Streamable HTTP transport (MCP revision 2025-06-18) used by both
+//! `vdmcp-mcp` and `vdmcp-harness`.
+//!
+//! One endpoint (`/mcp`) carrying JSON-RPC 2.0 over plain HTTP/1.1:
+//!
+//! - `POST /mcp` with an `initialize` request creates a session (one fresh
+//!   line handler from the factory) and returns the JSON-RPC response
+//!   (`application/json`) plus an `Mcp-Session-Id` response header. Later
+//!   POSTs must echo that header. Requests get their JSON-RPC response
+//!   (`200`); notifications / responses get `202 Accepted` with an empty body.
+//! - `GET /mcp` answers `405 Method Not Allowed` (this server never pushes
+//!   server-initiated messages, so no SSE stream is offered).
+//! - `DELETE /mcp` with the session header terminates the session (`204`);
+//!   dropping the session drops its handler (the harness closes its open
+//!   desktops and kills its inner `vdmcp-mcp` child there).
+//! - Missing session header on a non-initialize request → `400`; unknown or
+//!   terminated session → `404`; malformed JSON → `400` with a `-32700`
+//!   JSON-RPC error object.
+//!
+//! Hardening: binds loopback by default, rejects foreign `Origin` headers
+//! (DNS-rebinding guard), caps headers/body, and can require an
+//! `Authorization: Bearer <token>` when a token is configured.
+
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde_json::Value;
+
+/// The single MCP endpoint path.
+pub const MCP_PATH: &str = "/mcp";
+
+const MAX_HEADER_BYTES: usize = 16 * 1024;
+const MAX_HEADER_COUNT: usize = 100;
+const MAX_BODY_BYTES: usize = 4 * 1024 * 1024;
+const IO_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Protocol revisions this transport accepts in `MCP-Protocol-Version`.
+/// `2025-06-18` is the default; older revisions are accepted because the
+/// stdio servers also negotiate them.
+pub const SUPPORTED_PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
+
+/// One newline-delimited JSON-RPC server instance, as exposed over stdio by
+/// the binaries. `rpc_line` takes one request line and returns the response
+/// line, or `None` for notifications / client responses.
+pub trait LineHandler: Send + 'static {
+    fn rpc_line(&mut self, line: &str) -> Option<String>;
+}
+
+struct Shared<F, T> {
+    sessions: Mutex<HashMap<String, Arc<Mutex<T>>>>,
+    token: Option<String>,
+    realm: String,
+    factory: F,
+}
+
+/// A bound Streamable HTTP server. Call [`HttpServer::run`] to accept requests.
+pub struct HttpServer<F, T> {
+    listener: TcpListener,
+    local_addr: SocketAddr,
+    shared: Arc<Shared<F, T>>,
+}
+
+impl<F, T> HttpServer<F, T>
+where
+    F: Fn() -> T + Send + Sync + 'static,
+    T: LineHandler,
+{
+    /// Bind `addr` (e.g. `127.0.0.1:7331` or `127.0.0.1:0`). `realm` is used
+    /// in the `WWW-Authenticate: Bearer realm="…"` challenge. `factory` is
+    /// called once per `initialize` to create that session's handler. When
+    /// `token` is `Some`, every request must carry `Authorization: Bearer
+    /// <token>`.
+    pub fn bind(addr: &str, token: Option<String>, realm: &str, factory: F) -> std::io::Result<Self> {
+        let listener = TcpListener::bind(addr)?;
+        let local_addr = listener.local_addr()?;
+        let shared = Arc::new(Shared {
+            sessions: Mutex::new(HashMap::new()),
+            token,
+            realm: realm.to_string(),
+            factory,
+        });
+        Ok(Self { listener, local_addr, shared })
+    }
+
+    /// The actual bound address (useful when binding port `0`).
+    pub fn local_addr(&self) -> SocketAddr {
+        self.local_addr
+    }
+
+    /// Accept connections forever (one thread per connection).
+    pub fn run(self) {
+        for stream in self.listener.incoming() {
+            let Ok(stream) = stream else { continue };
+            let shared = self.shared.clone();
+            std::thread::spawn(move || handle_connection(stream, &shared));
+        }
+    }
+}
+
+/// Bind and serve forever; prints one startup line to stderr.
+///
+/// `name` is the binary name (also the bearer-auth realm), `version` its
+/// version string.
+pub fn serve<F, T>(
+    name: &str,
+    version: &str,
+    addr: &str,
+    token: Option<String>,
+    factory: F,
+) -> std::io::Result<()>
+where
+    F: Fn() -> T + Send + Sync + 'static,
+    T: LineHandler,
+{
+    let server = HttpServer::bind(addr, token, name, factory)?;
+    eprintln!(
+        "{name} {version} — Streamable HTTP listening on http://{}{} (POST JSON-RPC 2.0; Ctrl-C to stop)",
+        server.local_addr(),
+        MCP_PATH
+    );
+    server.run();
+    Ok(())
+}
+
+/// True for `http(s)://localhost...`, `127.0.0.1...` and `[::1]...` origins.
+pub fn is_local_origin(origin: &str) -> bool {
+    let Some(rest) = origin
+        .strip_prefix("http://")
+        .or_else(|| origin.strip_prefix("https://"))
+    else {
+        return false;
+    };
+    let authority = rest.split('/').next().unwrap_or(rest);
+    let host = if let Some(after_bracket) = authority.strip_prefix('[') {
+        after_bracket.split(']').next().unwrap_or("")
+    } else {
+        authority.split(':').next().unwrap_or("")
+    };
+    matches!(host, "localhost" | "127.0.0.1" | "::1")
+}
+
+/// `Some(true)` for an address whose resolved IPs are all loopback,
+/// `Some(false)` for a resolvable non-loopback address, `None` when the
+/// address does not resolve.
+pub fn is_loopback(addr: &str) -> Option<bool> {
+    let mut addrs = addr.to_socket_addrs().ok()?;
+    let first = addrs.next()?;
+    Some(std::iter::once(first).chain(addrs).all(|a| a.ip().is_loopback()))
+}
+
+fn new_session_id() -> String {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
+    let count = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let pid = u64::from(std::process::id());
+    // `RandomState::new()` is keyed from OS randomness, so two hashes with
+    // different salts give 128 unpredictable bits without extra crates.
+    let mut id = String::with_capacity(32);
+    for salt in [0u64, 0x9e37_79b9_7f4a_7c15u64] {
+        use std::hash::{BuildHasher, Hasher};
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u64(nanos ^ salt);
+        h.write_u64(count);
+        h.write_u64(pid);
+        id.push_str(&format!("{:016x}", h.finish()));
+    }
+    id
+}
+
+// ---------------------------------------------------------------------------
+// HTTP/1.1 plumbing
+// ---------------------------------------------------------------------------
+
+struct Request {
+    method: String,
+    target: String,
+    headers: HashMap<String, String>,
+    body: Vec<u8>,
+}
+
+struct HttpFail {
+    /// `0` means "drop the connection without answering".
+    status: u16,
+    message: String,
+    www_authenticate: bool,
+}
+
+impl HttpFail {
+    fn new(status: u16, message: impl Into<String>) -> Self {
+        Self { status, message: message.into(), www_authenticate: false }
+    }
+
+    fn silent() -> Self {
+        Self { status: 0, message: String::new(), www_authenticate: false }
+    }
+}
+
+struct Response {
+    status: u16,
+    content_type: Option<&'static str>,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+impl Response {
+    fn json(status: u16, body: impl Into<String>) -> Self {
+        Self {
+            status,
+            content_type: Some("application/json"),
+            headers: Vec::new(),
+            body: body.into().into_bytes(),
+        }
+    }
+
+    fn text(status: u16, message: impl Into<String>) -> Self {
+        Self::json(status, serde_json::json!({ "error": message.into() }).to_string())
+    }
+
+    fn empty(status: u16) -> Self {
+        Self { status, content_type: None, headers: Vec::new(), body: Vec::new() }
+    }
+
+    fn header(mut self, name: &str, value: impl Into<String>) -> Self {
+        self.headers.push((name.to_string(), value.into()));
+        self
+    }
+}
+
+fn rpc_fail(status: u16, code: i64, message: &str) -> Response {
+    Response::json(
+        status,
+        serde_json::json!({ "jsonrpc": "2.0", "id": null, "error": { "code": code, "message": message } })
+            .to_string(),
+    )
+}
+
+fn reason(status: u16) -> &'static str {
+    match status {
+        200 => "OK",
+        202 => "Accepted",
+        204 => "No Content",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        413 => "Payload Too Large",
+        431 => "Request Header Fields Too Large",
+        501 => "Not Implemented",
+        _ => "Error",
+    }
+}
+
+fn handle_connection<F, T>(mut stream: TcpStream, shared: &Arc<Shared<F, T>>)
+where
+    F: Fn() -> T + Send + Sync + 'static,
+    T: LineHandler,
+{
+    let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
+    let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
+    let parsed = {
+        let mut reader = BufReader::new(&stream);
+        read_request(&mut reader)
+    };
+    match parsed {
+        Ok(req) => {
+            let resp = route(req, shared);
+            let _ = write_response(&mut stream, resp);
+        }
+        Err(fail) => {
+            if fail.status != 0 {
+                let resp = if fail.www_authenticate {
+                    Response::text(fail.status, &fail.message)
+                        .header("WWW-Authenticate", format!("Bearer realm=\"{}\"", shared.realm))
+                } else {
+                    rpc_fail(fail.status, -32700, &fail.message)
+                };
+                let _ = write_response(&mut stream, resp);
+            }
+        }
+    }
+}
+
+fn read_request<R: BufRead>(reader: &mut R) -> Result<Request, HttpFail> {
+    let mut line = String::new();
+    let n = reader.read_line(&mut line).map_err(|_| HttpFail::silent())?;
+    if n == 0 || n > MAX_HEADER_BYTES {
+        return Err(HttpFail::silent());
+    }
+    let mut parts = line.trim_end_matches(['\r', '\n']).split_whitespace();
+    let (Some(method), Some(target), Some(version)) = (parts.next(), parts.next(), parts.next()) else {
+        return Err(HttpFail::new(400, "malformed request line"));
+    };
+    if !version.starts_with("HTTP/1.") {
+        return Err(HttpFail::new(400, "only HTTP/1.1 is supported"));
+    }
+    let method = method.to_ascii_uppercase();
+    let target = target.to_string();
+
+    let mut headers = HashMap::new();
+    let mut header_bytes = n;
+    loop {
+        let mut hline = String::new();
+        let read = reader.read_line(&mut hline).map_err(|_| HttpFail::new(400, "unable to read headers"))?;
+        if read == 0 {
+            return Err(HttpFail::new(400, "unexpected end of headers"));
+        }
+        header_bytes += read;
+        if header_bytes > MAX_HEADER_BYTES || headers.len() > MAX_HEADER_COUNT {
+            return Err(HttpFail::new(431, "request headers too large"));
+        }
+        let hline = hline.trim_end_matches(['\r', '\n']);
+        if hline.is_empty() {
+            break;
+        }
+        let Some((name, value)) = hline.split_once(':') else {
+            return Err(HttpFail::new(400, "malformed header"));
+        };
+        headers.insert(name.trim().to_ascii_lowercase(), value.trim().to_string());
+    }
+
+    if headers.get("transfer-encoding").is_some_and(|v| v.to_ascii_lowercase().contains("chunked")) {
+        return Err(HttpFail::new(501, "Transfer-Encoding: chunked is not supported; send Content-Length"));
+    }
+    let length: usize = match headers.get("content-length") {
+        Some(v) => v.parse().map_err(|_| HttpFail::new(400, "invalid Content-Length"))?,
+        None => 0,
+    };
+    if length > MAX_BODY_BYTES {
+        return Err(HttpFail::new(413, "request body too large"));
+    }
+    let mut body = vec![0u8; length];
+    if length > 0 {
+        reader.read_exact(&mut body).map_err(|_| HttpFail::new(400, "unable to read request body"))?;
+    }
+    Ok(Request { method, target, headers, body })
+}
+
+fn write_response(stream: &mut TcpStream, resp: Response) -> std::io::Result<()> {
+    let mut head = format!("HTTP/1.1 {} {}\r\n", resp.status, reason(resp.status));
+    if let Some(ct) = resp.content_type {
+        head.push_str(&format!("Content-Type: {ct}\r\n"));
+    }
+    for (k, v) in &resp.headers {
+        head.push_str(&format!("{k}: {v}\r\n"));
+    }
+    head.push_str(&format!("Content-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n", resp.body.len()));
+    stream.write_all(head.as_bytes())?;
+    if !resp.body.is_empty() {
+        stream.write_all(&resp.body)?;
+    }
+    stream.flush()
+}
+
+fn method_not_allowed() -> Response {
+    Response::text(405, "only POST and DELETE are allowed on /mcp").header("Allow", "POST, DELETE")
+}
+
+// ---------------------------------------------------------------------------
+// Routing
+// ---------------------------------------------------------------------------
+
+fn route<F, T>(req: Request, shared: &Arc<Shared<F, T>>) -> Response
+where
+    F: Fn() -> T + Send + Sync + 'static,
+    T: LineHandler,
+{
+    let path = req.target.split('?').next().unwrap_or("");
+    if path != MCP_PATH {
+        return Response::text(404, "not found: the MCP endpoint is /mcp");
+    }
+
+    // DNS-rebinding guard: browsers always send Origin; non-browser clients
+    // (agents) normally do not. Only loopback origins are accepted.
+    if let Some(origin) = req.headers.get("origin") {
+        if !is_local_origin(origin) {
+            return Response::text(403, format!("forbidden Origin: {origin}"));
+        }
+    }
+
+    if let Some(token) = &shared.token {
+        let authorized = req
+            .headers
+            .get("authorization")
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .is_some_and(|t| t == token.as_str());
+        if !authorized {
+            let mut resp = Response::text(401, "missing or invalid bearer token");
+            resp.headers
+                .push(("WWW-Authenticate".to_string(), format!("Bearer realm=\"{}\"", shared.realm)));
+            return resp;
+        }
+    }
+
+    match req.method.as_str() {
+        "POST" => handle_post(req, shared),
+        "DELETE" => handle_delete(&req, shared),
+        _ => method_not_allowed(),
+    }
+}
+
+fn handle_post<F, T>(req: Request, shared: &Arc<Shared<F, T>>) -> Response
+where
+    F: Fn() -> T + Send + Sync + 'static,
+    T: LineHandler,
+{
+    if req.body.is_empty() {
+        return rpc_fail(400, -32700, "parse error: empty request body");
+    }
+    let msg: Value = match serde_json::from_slice(&req.body) {
+        Ok(v) => v,
+        Err(e) => return rpc_fail(400, -32700, &format!("parse error: {e}")),
+    };
+    let Some(obj) = msg.as_object() else {
+        return rpc_fail(400, -32600, "invalid request: body must be a single JSON-RPC object");
+    };
+    if obj.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
+        return rpc_fail(400, -32600, "invalid request: jsonrpc must be \"2.0\"");
+    }
+    let method = obj.get("method").and_then(Value::as_str).unwrap_or("");
+    if method.is_empty() {
+        return rpc_fail(400, -32600, "invalid request: missing method");
+    }
+    if let Some(version) = req.headers.get("mcp-protocol-version") {
+        if !SUPPORTED_PROTOCOL_VERSIONS.contains(&version.as_str()) {
+            return Response::text(400, format!("unsupported MCP-Protocol-Version: {version}"));
+        }
+    }
+
+    let is_initialize = method == "initialize";
+    let session: Arc<Mutex<T>> = if is_initialize {
+        let id = new_session_id();
+        let server = Arc::new(Mutex::new((shared.factory)()));
+        shared
+            .sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.clone(), server.clone());
+        let body = String::from_utf8_lossy(&req.body).to_string();
+        let reply = lock_server(&server).rpc_line(&body);
+        return match reply {
+            Some(resp) => Response::json(200, resp).header("Mcp-Session-Id", id),
+            None => Response::empty(202).header("Mcp-Session-Id", id),
+        };
+    } else {
+        let Some(id) = req.headers.get("mcp-session-id") else {
+            return Response::text(400, "bad request: Mcp-Session-Id header is required");
+        };
+        let found = shared
+            .sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(id)
+            .cloned();
+        match found {
+            Some(server) => server,
+            None => return Response::text(404, "session not found"),
+        }
+    };
+
+    let body = String::from_utf8_lossy(&req.body).to_string();
+    let reply = lock_server(&session).rpc_line(&body);
+    match reply {
+        Some(resp) => Response::json(200, resp),
+        // Notification or a response to a server→client request: accepted, no body.
+        None => Response::empty(202),
+    }
+}
+
+fn handle_delete<F, T>(req: &Request, shared: &Arc<Shared<F, T>>) -> Response {
+    let Some(id) = req.headers.get("mcp-session-id") else {
+        return Response::text(400, "bad request: Mcp-Session-Id header is required");
+    };
+    let removed = shared
+        .sessions
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(id);
+    match removed {
+        // Dropping the handler outside the map lock lets a session's cleanup
+        // (e.g. closing desktops over stdio) run without blocking other sessions.
+        Some(handler) => {
+            drop(handler);
+            Response::empty(204)
+        }
+        None => Response::text(404, "session not found"),
+    }
+}
+
+fn lock_server<T>(server: &Arc<Mutex<T>>) -> std::sync::MutexGuard<'_, T> {
+    server.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+// ---------------------------------------------------------------------------
+// Tests: real sockets on 127.0.0.1:0
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    const INIT: &str = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"http-test","version":"1.0"}}}"#;
+    const INITIALIZED: &str = r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#;
+
+    /// Canned JSON-RPC server: answers initialize / tools/list / tools/call
+    /// and keeps a per-session call counter so tests can tell sessions apart.
+    struct Stub {
+        calls: u32,
+    }
+
+    impl LineHandler for Stub {
+        fn rpc_line(&mut self, line: &str) -> Option<String> {
+            let v: Value = serde_json::from_str(line).ok()?;
+            let method = v.get("method")?.as_str()?;
+            let id = v.get("id")?;
+            let result = match method {
+                "initialize" => serde_json::json!({
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": { "tools": { "listChanged": false } },
+                    "serverInfo": { "name": "stub", "version": "1.0" },
+                }),
+                "tools/list" => serde_json::json!({
+                    "tools": [ { "name": "echo", "inputSchema": { "type": "object" } } ],
+                }),
+                "tools/call" => {
+                    self.calls += 1;
+                    serde_json::json!({
+                        "content": [ { "type": "text", "text": self.calls.to_string() } ],
+                        "isError": false,
+                    })
+                }
+                other => {
+                    return Some(
+                        serde_json::json!({
+                            "jsonrpc": "2.0", "id": id,
+                            "error": { "code": -32601, "message": format!("method not found: {other}") }
+                        })
+                        .to_string(),
+                    );
+                }
+            };
+            Some(serde_json::json!({ "jsonrpc": "2.0", "id": id, "result": result }).to_string())
+        }
+    }
+
+    fn start(token: Option<&str>) -> SocketAddr {
+        let server = HttpServer::bind("127.0.0.1:0", token.map(str::to_string), "vdmcp-test", || Stub { calls: 0 })
+            .expect("bind");
+        let addr = server.local_addr();
+        std::thread::spawn(move || server.run());
+        addr
+    }
+
+    struct Reply {
+        status: u16,
+        headers: HashMap<String, String>,
+        body: String,
+    }
+
+    fn request(addr: SocketAddr, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> Reply {
+        let mut stream = TcpStream::connect(addr).expect("connect");
+        stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let mut raw = format!("{method} {path} HTTP/1.1\r\nHost: {addr}\r\nContent-Length: {}\r\n", body.len());
+        for (k, v) in headers {
+            raw.push_str(&format!("{k}: {v}\r\n"));
+        }
+        raw.push_str("\r\n");
+        raw.push_str(body);
+        stream.write_all(raw.as_bytes()).expect("write request");
+        let mut buf = Vec::new();
+        stream.read_to_end(&mut buf).expect("read response");
+        let text = String::from_utf8_lossy(&buf).into_owned();
+        let (head, body) = text.split_once("\r\n\r\n").expect("http head/body separator");
+        let mut lines = head.split("\r\n");
+        let status: u16 = lines.next().unwrap().split_whitespace().nth(1).unwrap().parse().unwrap();
+        let mut parsed = HashMap::new();
+        for line in lines {
+            if let Some((k, v)) = line.split_once(':') {
+                parsed.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+            }
+        }
+        Reply { status, headers: parsed, body: body.to_string() }
+    }
+
+    fn json_body(reply: &Reply) -> Value {
+        serde_json::from_str(&reply.body).unwrap_or_else(|e| panic!("not JSON ({e}): {:?}", reply.body))
+    }
+
+    fn post(addr: SocketAddr, headers: &[(&str, &str)], body: &str) -> Reply {
+        request(addr, "POST", "/mcp", headers, body)
+    }
+
+    #[test]
+    fn initialize_session_tools_notification_and_delete() {
+        let addr = start(None);
+        let accept = "Accept: application/json, text/event-stream";
+
+        // initialize → 200 + JSON + Mcp-Session-Id
+        let r = post(addr, &[("Accept", "application/json, text/event-stream")], INIT);
+        assert_eq!(r.status, 200, "{}", r.body);
+        assert_eq!(r.headers.get("content-type").map(String::as_str), Some("application/json"));
+        let sid = r.headers.get("mcp-session-id").cloned().expect("Mcp-Session-Id header");
+        assert_eq!(sid.len(), 32, "session id should be 128-bit hex");
+        let v = json_body(&r);
+        assert_eq!(v["jsonrpc"], "2.0");
+        assert_eq!(v["id"], 1);
+        assert_eq!(v["result"]["serverInfo"]["name"], "stub");
+        assert_eq!(v["result"]["serverInfo"]["version"], "1.0");
+        assert_eq!(v["result"]["protocolVersion"], "2025-06-18");
+        let _ = accept;
+
+        // notifications/initialized → 202 with empty body
+        let n = post(addr, &[("Mcp-Session-Id", sid.as_str())], INITIALIZED);
+        assert_eq!(n.status, 202);
+        assert!(n.body.is_empty());
+
+        // tools/list → the stub's single tool
+        let list = post(
+            addr,
+            &[("Mcp-Session-Id", sid.as_str()), ("MCP-Protocol-Version", "2025-06-18")],
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#,
+        );
+        assert_eq!(list.status, 200, "{}", list.body);
+        let v = json_body(&list);
+        assert_eq!(v["id"], 2);
+        assert_eq!(v["result"]["tools"].as_array().unwrap().len(), 1);
+        assert_eq!(v["result"]["tools"][0]["name"], "echo");
+
+        // tools/call → per-session counter starts at 1
+        let call = post(
+            addr,
+            &[("Mcp-Session-Id", sid.as_str())],
+            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"echo","arguments":{}}}"#,
+        );
+        assert_eq!(call.status, 200, "{}", call.body);
+        let v = json_body(&call);
+        assert_eq!(v["result"]["isError"], false);
+        assert_eq!(v["result"]["content"][0]["text"], "1");
+
+        // unknown method → JSON-RPC error object (HTTP 200)
+        let bad = post(addr, &[("Mcp-Session-Id", sid.as_str())], r#"{"jsonrpc":"2.0","id":4,"method":"nope"}"#);
+        assert_eq!(bad.status, 200);
+        assert_eq!(json_body(&bad)["error"]["code"], -32601);
+
+        // non-initialize without session header → 400
+        let missing = post(addr, &[], r#"{"jsonrpc":"2.0","id":5,"method":"tools/list"}"#);
+        assert_eq!(missing.status, 400);
+
+        // unknown session → 404
+        let unknown = post(addr, &[("Mcp-Session-Id", "deadbeef")], r#"{"jsonrpc":"2.0","id":6,"method":"tools/list"}"#);
+        assert_eq!(unknown.status, 404);
+
+        // GET → 405 with Allow
+        let get = request(addr, "GET", "/mcp", &[("Mcp-Session-Id", sid.as_str())], "");
+        assert_eq!(get.status, 405);
+        assert_eq!(get.headers.get("allow").map(String::as_str), Some("POST, DELETE"));
+
+        // DELETE → 204, then the session is gone → 404
+        let del = request(addr, "DELETE", "/mcp", &[("Mcp-Session-Id", sid.as_str())], "");
+        assert_eq!(del.status, 204);
+        let after = post(addr, &[("Mcp-Session-Id", sid.as_str())], r#"{"jsonrpc":"2.0","id":7,"method":"tools/list"}"#);
+        assert_eq!(after.status, 404);
+    }
+
+    #[test]
+    fn rejects_bad_bodies_origins_paths_and_versions() {
+        let addr = start(None);
+
+        let init = post(addr, &[], INIT);
+        let sid = init.headers.get("mcp-session-id").cloned().unwrap();
+
+        // foreign Origin → 403 (even with a valid session)
+        let evil = post(
+            addr,
+            &[("Origin", "https://evil.example"), ("Mcp-Session-Id", sid.as_str())],
+            r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
+        );
+        assert_eq!(evil.status, 403);
+
+        // loopback Origin is allowed
+        let local = post(
+            addr,
+            &[("Origin", "http://127.0.0.1:7331"), ("Mcp-Session-Id", sid.as_str())],
+            r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
+        );
+        assert_eq!(local.status, 200);
+
+        // malformed JSON → 400 with -32700
+        let bad = post(addr, &[("Mcp-Session-Id", sid.as_str())], "{not json");
+        assert_eq!(bad.status, 400);
+        assert_eq!(json_body(&bad)["error"]["code"], -32700);
+
+        // empty body → 400 with -32700
+        let empty = post(addr, &[("Mcp-Session-Id", sid.as_str())], "");
+        assert_eq!(empty.status, 400);
+        assert_eq!(json_body(&empty)["error"]["code"], -32700);
+
+        // batch / non-object → 400 with -32600
+        let batch = post(addr, &[("Mcp-Session-Id", sid.as_str())], "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}]");
+        assert_eq!(batch.status, 400);
+        assert_eq!(json_body(&batch)["error"]["code"], -32600);
+
+        // JSON without method (e.g. a stray response) → 400
+        let stray = post(addr, &[("Mcp-Session-Id", sid.as_str())], r#"{"jsonrpc":"2.0","id":1,"result":{}}"#);
+        assert_eq!(stray.status, 400);
+
+        // wrong path → 404
+        let path = request(addr, "POST", "/other", &[], INIT);
+        assert_eq!(path.status, 404);
+
+        // unsupported MCP-Protocol-Version → 400
+        let ver = post(
+            addr,
+            &[("Mcp-Session-Id", sid.as_str()), ("MCP-Protocol-Version", "1999-01-01")],
+            r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
+        );
+        assert_eq!(ver.status, 400);
+
+        // older supported revisions pass
+        let old = post(
+            addr,
+            &[("Mcp-Session-Id", sid.as_str()), ("MCP-Protocol-Version", "2025-03-26")],
+            r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
+        );
+        assert_eq!(old.status, 200);
+
+        // query string is ignored for routing
+        let with_query = request(addr, "POST", "/mcp?x=1", &[], INIT);
+        assert_eq!(with_query.status, 200);
+    }
+
+    #[test]
+    fn bearer_token_is_enforced_when_configured() {
+        let addr = start(Some("s3cret"));
+
+        // no Authorization → 401 + WWW-Authenticate (realm = the configured name)
+        let none = post(addr, &[], INIT);
+        assert_eq!(none.status, 401);
+        assert_eq!(none.headers.get("www-authenticate").map(String::as_str), Some("Bearer realm=\"vdmcp-test\""));
+
+        // wrong token → 401
+        let wrong = post(addr, &[("Authorization", "Bearer nope")], INIT);
+        assert_eq!(wrong.status, 401);
+
+        // right token → 200 + session; later calls also need the token
+        let ok = post(addr, &[("Authorization", "Bearer s3cret")], INIT);
+        assert_eq!(ok.status, 200);
+        let sid = ok.headers.get("mcp-session-id").cloned().unwrap();
+        let no_auth = post(addr, &[("Mcp-Session-Id", sid.as_str())], r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
+        assert_eq!(no_auth.status, 401);
+        let with_auth = post(
+            addr,
+            &[("Authorization", "Bearer s3cret"), ("Mcp-Session-Id", sid.as_str())],
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+        );
+        assert_eq!(with_auth.status, 200);
+
+        // DELETE also requires the token
+        let del_no_auth = request(addr, "DELETE", "/mcp", &[("Mcp-Session-Id", sid.as_str())], "");
+        assert_eq!(del_no_auth.status, 401);
+        let del = request(addr, "DELETE", "/mcp", &[("Authorization", "Bearer s3cret"), ("Mcp-Session-Id", sid.as_str())], "");
+        assert_eq!(del.status, 204);
+    }
+
+    #[test]
+    fn sessions_are_isolated_and_ids_unique() {
+        let addr = start(None);
+        let a = post(addr, &[], INIT);
+        let b = post(addr, &[], INIT);
+        let sid_a = a.headers.get("mcp-session-id").cloned().unwrap();
+        let sid_b = b.headers.get("mcp-session-id").cloned().unwrap();
+        assert_ne!(sid_a, sid_b);
+
+        let call = |sid: &str, id: u32| {
+            post(
+                addr,
+                &[("Mcp-Session-Id", sid)],
+                &format!(r#"{{"jsonrpc":"2.0","id":{id},"method":"tools/call","params":{{"name":"echo","arguments":{{}}}}}}"#),
+            )
+        };
+        // Each session got its own handler instance → independent counters.
+        let first_a = call(&sid_a, 1);
+        assert_eq!(json_body(&first_a)["result"]["content"][0]["text"], "1");
+        let second_a = call(&sid_a, 2);
+        assert_eq!(json_body(&second_a)["result"]["content"][0]["text"], "2");
+        let first_b = call(&sid_b, 3);
+        assert_eq!(json_body(&first_b)["result"]["content"][0]["text"], "1");
+
+        // Deleting A leaves B usable.
+        let del = request(addr, "DELETE", "/mcp", &[("Mcp-Session-Id", sid_a.as_str())], "");
+        assert_eq!(del.status, 204);
+        let list_b = post(addr, &[("Mcp-Session-Id", sid_b.as_str())], r#"{"jsonrpc":"2.0","id":9,"method":"tools/list"}"#);
+        assert_eq!(list_b.status, 200);
+    }
+
+    #[test]
+    fn session_handler_is_dropped_on_delete() {
+        use std::sync::atomic::AtomicUsize;
+        static ALIVE: AtomicUsize = AtomicUsize::new(0);
+        struct Tracked;
+        impl LineHandler for Tracked {
+            fn rpc_line(&mut self, line: &str) -> Option<String> {
+                let v: Value = serde_json::from_str(line).ok()?;
+                let id = v.get("id")?.clone();
+                Some(serde_json::json!({ "jsonrpc": "2.0", "id": id, "result": {} }).to_string())
+            }
+        }
+        impl Drop for Tracked {
+            fn drop(&mut self) {
+                ALIVE.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        let server = HttpServer::bind("127.0.0.1:0", None, "vdmcp-test", || {
+            ALIVE.fetch_add(1, Ordering::SeqCst);
+            Tracked
+        })
+        .expect("bind");
+        let addr = server.local_addr();
+        std::thread::spawn(move || server.run());
+
+        let init = post(addr, &[], INIT);
+        let sid = init.headers.get("mcp-session-id").cloned().unwrap();
+        assert_eq!(ALIVE.load(Ordering::SeqCst), 1);
+        let del = request(addr, "DELETE", "/mcp", &[("Mcp-Session-Id", sid.as_str())], "");
+        assert_eq!(del.status, 204);
+        assert_eq!(ALIVE.load(Ordering::SeqCst), 0, "session delete must drop the handler");
+    }
+
+    #[test]
+    fn local_origin_classification() {
+        for ok in [
+            "http://localhost",
+            "http://localhost:5173",
+            "http://127.0.0.1:7331",
+            "https://127.0.0.1",
+            "http://[::1]:8080",
+            "https://localhost/",
+        ] {
+            assert!(is_local_origin(ok), "{ok} should be accepted");
+        }
+        for bad in [
+            "http://evil.example",
+            "null",
+            "file://",
+            "http://127.0.0.1.evil.example",
+            "http://evil@127.0.0.1",
+            "http://0.0.0.0:7331",
+            "ws://localhost:7331",
+        ] {
+            assert!(!is_local_origin(bad), "{bad} should be rejected");
+        }
+    }
+
+    #[test]
+    fn loopback_addr_classification() {
+        assert_eq!(is_loopback("127.0.0.1:7331"), Some(true));
+        assert_eq!(is_loopback("localhost:7332"), Some(true));
+        assert_eq!(is_loopback("[::1]:7331"), Some(true));
+        assert_eq!(is_loopback("0.0.0.0:7331"), Some(false));
+        assert_eq!(is_loopback("192.0.2.1:80"), Some(false));
+        assert_eq!(is_loopback("not a socket address"), None);
+    }
+}

@@ -1141,6 +1141,27 @@ impl Server {
     }
 }
 
+/// The harness as a line handler for the shared Streamable HTTP transport.
+impl vdmcp_http::LineHandler for Server {
+    fn rpc_line(&mut self, line: &str) -> Option<String> {
+        self.handle_line(line)
+    }
+}
+
+/// Default Streamable HTTP listen address (`--http` with no address).
+pub const DEFAULT_HTTP_ADDR: &str = "127.0.0.1:7332";
+
+/// Bind and serve the harness over Streamable HTTP forever; prints one
+/// startup line to stderr. Every HTTP session gets a fresh [`Harness`] (its
+/// own task table and its own lazily spawned `vdmcp-mcp` child), and its
+/// `Drop` closes any desktop the session left open when the session is
+/// deleted or the process exits.
+pub fn serve_http(addr: &str, token: Option<String>, server_path: Option<PathBuf>) -> std::io::Result<()> {
+    vdmcp_http::serve(SERVER_NAME, VERSION, addr, token, move || {
+        Server::new(Harness::new(server_path.clone()))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1258,5 +1279,90 @@ mod tests {
         // A second attempt must also fail cleanly (no poisoned client state).
         let v = call(&mut s, 2, "tools/call", json!({"name": "vd_task_start", "arguments": {}}));
         assert_eq!(v["result"]["isError"], true);
+    }
+
+    fn http_request(addr: std::net::SocketAddr, method: &str, headers: &[(&str, &str)], body: &str) -> (u16, std::collections::HashMap<String, String>, Value) {
+        use std::io::{Read, Write};
+        let mut stream = std::net::TcpStream::connect(addr).expect("connect");
+        stream.set_read_timeout(Some(Duration::from_secs(15))).unwrap();
+        let mut raw = format!("{method} /mcp HTTP/1.1\r\nHost: {addr}\r\nContent-Length: {}\r\n", body.len());
+        for (k, v) in headers {
+            raw.push_str(&format!("{k}: {v}\r\n"));
+        }
+        raw.push_str("\r\n");
+        raw.push_str(body);
+        stream.write_all(raw.as_bytes()).expect("write");
+        let mut buf = Vec::new();
+        stream.read_to_end(&mut buf).expect("read");
+        let text = String::from_utf8_lossy(&buf).into_owned();
+        let (head, body) = text.split_once("\r\n\r\n").expect("separator");
+        let mut lines = head.split("\r\n");
+        let status: u16 = lines.next().unwrap().split_whitespace().nth(1).unwrap().parse().unwrap();
+        let mut parsed = std::collections::HashMap::new();
+        for line in lines {
+            if let Some((k, v)) = line.split_once(':') {
+                parsed.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+            }
+        }
+        let json = if body.is_empty() { Value::Null } else { serde_json::from_str(body).expect("JSON body") };
+        (status, parsed, json)
+    }
+
+    #[test]
+    fn http_transport_serves_task_tools_and_ends_sessions() {
+        let server = vdmcp_http::HttpServer::bind("127.0.0.1:0", None, SERVER_NAME, || {
+            Server::new(Harness::new(None))
+        })
+        .expect("bind");
+        let addr = server.local_addr();
+        std::thread::spawn(move || server.run());
+
+        // initialize → 200 with our serverInfo and a session id
+        let init = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"harness-http-test","version":"1.0"}}}"#;
+        let (status, headers, v) = http_request(addr, "POST", &[], init);
+        assert_eq!(status, 200);
+        assert_eq!(v["result"]["serverInfo"]["name"], "vdmcp-harness");
+        assert_eq!(v["result"]["serverInfo"]["version"], VERSION);
+        assert_eq!(v["result"]["protocolVersion"], "2025-06-18");
+        let sid = headers.get("mcp-session-id").cloned().expect("Mcp-Session-Id");
+        let auth = [("Mcp-Session-Id", sid.as_str())];
+
+        // notifications/initialized → 202 empty
+        let (status, _, v) = http_request(addr, "POST", &auth, r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
+        assert_eq!(status, 202);
+        assert_eq!(v, Value::Null);
+
+        // tools/list → exactly the 6 vd_task_* tools
+        let (status, _, v) = http_request(addr, "POST", &auth, r#"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#);
+        assert_eq!(status, 200);
+        let names: Vec<&str> = v["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+        assert_eq!(names.len(), TASK_TOOLS.len());
+        for name in TASK_TOOLS {
+            assert!(names.contains(name), "missing tool {name}");
+        }
+
+        // vd_task_status with no task_id answers immediately and does not need the inner server
+        let (status, _, v) = http_request(
+            addr,
+            "POST",
+            &auth,
+            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"vd_task_status","arguments":{}}}"#,
+        );
+        assert_eq!(status, 200, "{v}");
+        assert_eq!(v["id"], 3);
+        assert_eq!(v["result"]["isError"], false, "{v}");
+        let payload: Value = serde_json::from_str(v["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(payload["ok"], true);
+        assert_eq!(payload["tasks"].as_array().unwrap().len(), 0);
+
+        // missing session header on a non-initialize request → 400
+        let (status, _, _) = http_request(addr, "POST", &[], r#"{"jsonrpc":"2.0","id":4,"method":"tools/list"}"#);
+        assert_eq!(status, 400);
+
+        // DELETE → 204, and the session is gone afterwards
+        let (status, _, _) = http_request(addr, "DELETE", &auth, "");
+        assert_eq!(status, 204);
+        let (status, _, _) = http_request(addr, "POST", &auth, r#"{"jsonrpc":"2.0","id":5,"method":"tools/list"}"#);
+        assert_eq!(status, 404);
     }
 }

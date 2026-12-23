@@ -1,0 +1,67 @@
+{
+  "platform": "linux (vm)",
+  "binaries": {
+    "mcp": {
+      "pid": 1904,
+      "startup": "vdmcp-mcp 26.0.0-alpha.11 — Streamable HTTP listening on http://127.0.0.1:7331/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)",
+      "init_status": 200,
+      "serverInfo": {
+        "name": "vdmcp-mcp",
+        "version": "26.0.0-alpha.11"
+      },
+      "protocolVersion": "2025-06-18",
+      "session_len": 32,
+      "tools_count": 13,
+      "tools": [
+        "vd_status",
+        "vd_open",
+        "vd_list",
+        "vd_attach",
+        "vd_windows",
+        "vd_launch",
+        "vd_screenshot",
+        "vd_scan",
+        "vd_find",
+        "vd_act",
+        "vd_input",
+        "vd_close",
+        "vd_close_desktop"
+      ],
+      "notification_status": 202,
+      "delete_status": 204,
+      "after_delete_status": 404
+    },
+    "harness": {
+      "pid": 1905,
+      "startup": "vdmcp-harness 26.0.0-alpha.11 — Streamable HTTP listening on http://127.0.0.1:7332/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)",
+      "init_status": 200,
+      "serverInfo": {
+        "name": "vdmcp-harness",
+        "version": "26.0.0-alpha.11"
+      },
+      "protocolVersion": "2025-06-18",
+      "session_len": 32,
+      "notification_status": 202,
+      "tools_count": 6,
+      "tools": [
+        "vd_task_start",
+        "vd_task_run",
+        "vd_task_step",
+        "vd_task_status",
+        "vd_task_screenshot",
+        "vd_task_close"
+      ],
+      "vd_task_status": {
+        "http": 200,
+        "isError": false,
+        "payload": {
+          "ok": true,
+          "tasks": []
+        }
+      },
+      "missing_session_status": 400,
+      "delete_status": 204,
+      "after_delete_status": 404
+    }
+  }
+}

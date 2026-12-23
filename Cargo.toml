@@ -5,12 +5,13 @@ members = [
     "crates/vdmcp-uia",
     "crates/vdmcp-mcp",
     "crates/vdmcp-harness",
+    "crates/vdmcp-http",
     "crates/vdmcpd",
     "crates/vdmcp-target",
 ]
 
 [workspace.package]
-version = "26.0.0-alpha.10"
+version = "26.0.0-alpha.11"
 edition = "2024"
 authors = ["StarsailsClover"]
 repository = "https://github.com/StarsailsClover/VirtualDesktopMCP"

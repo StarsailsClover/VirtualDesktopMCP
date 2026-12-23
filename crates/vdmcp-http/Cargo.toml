@@ -1,0 +1,16 @@
+[package]
+name = "vdmcp-http"
+description = "Shared Streamable HTTP transport (JSON-RPC 2.0) for the VirtualDesktopMCP servers."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license-file.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "vdmcp_http"
+path = "src/lib.rs"
+
+[dependencies]
+serde_json = "1"

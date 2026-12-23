@@ -131,3 +131,14 @@
 - [x] Windows 11 真机：MSVC debug / release 重编（`--version` 均 `26.0.0-alpha.10`）；`prelude-live-e2e.js` 浅色 ×3 + 深色 ×1 均 `ok: true`（`windows: 1`、`shot_seq` 7/8）；回归 `prelude-e2e.js` / `prelude-palette-e2e.js` / `prelude-task-e2e.js` / `prelude-attach-e2e.js` 均 `ok: true`；`live-dock-light` 证据（抽屉关闭时可见开启态「实时」开关）
 - [x] Windows 打包与安装验证：`npm run dist:win` → `VirtualDesktopMCP-26.0.0-alpha.10-win-x64-setup.exe`（122,411,205 B）+ `win-unpacked`（360.7 MB / 76 文件）；打包版环境探测 `packaged: true` / `appVersion: 26.0.0-alpha.10`；打包版 exe 实时 E2E 浅色 + 深色均 `ok: true`；静默安装 `/S /D=<隔离目录>` 退出 0、快捷方式创建；已安装副本实时 E2E 浅色 `ok: true`；静默卸载退出 0、目录与快捷方式移除、无残留进程
 - [x] 文档：README EN/ZH、CHANGELOG、ARCHITECTURE（含 Alpha 10 章节与实测 quirk）、`_devdocs/alpha10-live-refresh.md`、`docs/evidence/alpha10/README.md`、ToDo 勾选、提交推送 `v26.0`
+
+## v26.0 Alpha 11（Harness 的 Streamable HTTP 传输：共享传输 crate `vdmcp-http`）
+
+- [ ] 新 crate `crates/vdmcp-http`：泛型 Streamable HTTP 传输（`HttpServer<T>` + `LineHandler` trait，工厂 `Fn() -> T` 每会话一个实例），无新增外部依赖；`DEFAULT_HTTP_ADDR` / `MCP_PATH` / `SUPPORTED_PROTOCOL_VERSIONS` / `is_local_origin` / `is_loopback`；`serve(label, version, realm, addr, token, factory)`
+- [ ] `vdmcp-mcp` 改用 `vdmcp-http`（保留 `vdmcp_mcp::http` 重导出），行为不变；原 5 个真实 socket 测试迁到 `vdmcp-http`（canned stub server），`vdmcp-mcp` 保留真实 `Server` 的 HTTP 集成测试
+- [ ] `vdmcp-harness` 新增 `--http [ADDR]` / `--http=<addr>` / `--token <T>` / `--stdio`（默认 stdio 不变；默认地址 `127.0.0.1:7332`，env `VDMCP_HARNESS_HTTP_ADDR`；token 取 `VDMCP_HARNESS_HTTP_TOKEN` → `VDMCP_HTTP_TOKEN`；非回环无 token 拒绝启动 exit 2）；`--server <path>` 对两种传输都生效；每个 HTTP 会话一个独立 `Harness`（独立任务表、独立内嵌 `vdmcp-mcp` 子进程），`DELETE` 会话时 Drop 关闭仍开放的桌面并杀掉子进程
+- [ ] 测试：`vdmcp-http` 真实 socket 用例（initialize/session/tools/notification/delete、坏请求/Origin/路径/版本、Bearer token、会话隔离、Origin 分类、loopback 分类）；`vdmcp-harness` HTTP 集成测试（serverInfo `vdmcp-harness`、tools/list 6 个 `vd_task_*`、`vd_task_status {}`、DELETE 后 404）；`vdmcp-mcp` HTTP 集成测试（13 工具、`vd_status`、DELETE 后 404）
+- [ ] 版本升到 `26.0.0-alpha.11`（Cargo workspace + lock、monitor package.json + lock、mcp-client）；`cargo test --workspace`、`npm run build`、`npm test` 通过
+- [ ] Windows 真机：MSVC debug + release 编译；`vdmcp-harness.exe --http` 真机真实 socket 走查（initialize → vd_task_start → vd_task_run 启动 target → vd_task_status → vd_task_close → DELETE）；两种传输并存（mcp 7331 / harness 7332）；无残留进程
+- [ ] 打包与证据：Windows NSIS + Linux AppImage 重打（alpha.11），打包版环境探测；证据 `docs/evidence/alpha11/`
+- [ ] 文档：README EN/ZH、CHANGELOG、ARCHITECTURE、`_devdocs/alpha11-harness-http.md`、`docs/evidence/alpha11/README.md`、ToDo 勾选、提交推送 `v26.0`；经验库如适用
