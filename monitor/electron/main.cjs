@@ -60,7 +60,9 @@ const OPS = {
  */
 const TASK_OPS = {
   start: { tool: "vd_task_start", keys: ["goal", "desktop", "out_dir"], timeoutMs: 60000 },
-  run: { tool: "vd_task_run", keys: ["task_id", "plan", "continue_on_error"], timeoutMs: 240000 },
+  run: { tool: "vd_task_run", keys: ["task_id", "plan", "continue_on_error", "wait"], timeoutMs: 240000 },
+  // Alpha 12: `wait:false` background runs are awaited through `vd_task_wait`.
+  wait: { tool: "vd_task_wait", keys: ["task_id", "timeout_ms"], timeoutMs: 120000 },
   step: { tool: "vd_task_step", keys: ["task_id", "step"], timeoutMs: 90000 },
   status: { tool: "vd_task_status", keys: ["task_id"], timeoutMs: 30000 },
   screenshot: { tool: "vd_task_screenshot", keys: ["task_id"], timeoutMs: 60000 },

@@ -142,3 +142,17 @@
 - [x] Windows 真机：MSVC debug + release 编译；`vdmcp-harness.exe --http` 真机真实 socket 走查（initialize → vd_task_start → vd_task_run 启动 target → vd_task_status → vd_task_close → DELETE）；两种传输并存（mcp 7331 / harness 7332）；无残留进程
 - [x] 打包与证据：Windows NSIS + Linux AppImage 重打（alpha.11），打包版环境探测；证据 `docs/evidence/alpha11/`
 - [x] 文档：README EN/ZH、CHANGELOG、ARCHITECTURE、`_devdocs/alpha11-harness-http.md`、`docs/evidence/alpha11/README.md`、ToDo 勾选、提交推送 `v26.0`；经验库如适用
+
+## v26.0 Alpha 12（并行任务：一任务一子进程、`wait:false` 后台执行、`vd_task_wait`）
+
+- [ ] `vdmcp-harness`：每个任务在 `vd_task_start` 时懒启动并独占一个 `vdmcp-mcp` 子进程（`TaskCtx { client, task }`），任务间不再共享控制面管道；`vd_task_status {}` 仍不触发任何子进程启动
+- [ ] `vd_task_run` 新增 `wait`（默认 `true`，向后兼容）；`wait:false` 立即返回 `{accepted:true,running:true,state:"running",total}`，计划在后台线程执行，每步结束后刷新只读快照（`history`、计数、`current_op`、`executed/total`）
+- [ ] 新工具 `vd_task_wait {task_id, timeout_ms=30000}`：阻塞直到后台计划结束或超时（`{ok:false,timed_out:true,running:true,current_op,executed,total}`）；空闲时直接返回上次运行摘要（`ran:true/false`）；`TASK_TOOLS` 6 → 7
+- [ ] 并发保护：运行中的任务拒绝 `vd_task_step` / `vd_task_run` / `vd_task_screenshot`（工具错误，提示用 `vd_task_wait` 或 `vd_task_close`）；`vd_task_status` 永不阻塞
+- [ ] 取消与清理：`sleep` 分片（25 ms）检查取消标志；`vd_task_close` 对运行中任务先取消并等待在途步骤返回，再 `vd_close_desktop` 并移除任务；`Harness::drop`（stdio EOF / HTTP `DELETE`）取消并等待所有 worker，关闭仍开放的桌面，杀掉每个任务的内嵌子进程
+- [ ] 测试（Linux，python3 假内层 MCP server，`#[cfg(unix)]`）：两任务并行（sleep 重叠，墙钟明显小于串行）、运行中 `status` 显示 `running/current_op`、busy 拒绝、`wait` 超时后再次等待成功、`close` 取消长 sleep、每任务独立子进程 PID 且关闭后退出、同步 `vd_task_run` 与 `vd_task_wait` 兼容；`cargo test --workspace`、release 构建、`npm run build` / `npm test`
+- [ ] monitor：`TASK_OPS` 白名单补 `wait`（`vd_task_wait`，`task_id`/`timeout_ms`），`types.ts` 补 `TaskInfo` 可选字段；UI 结构不变
+- [ ] 版本升到 `26.0.0-alpha.12`（Cargo workspace + lock、monitor package.json + lock、mcp-client）
+- [ ] Windows 真机：拉取后 MSVC debug + release 编译；`cargo test -p vdmcp-harness -p vdmcp-core -p vdmcp-http`；真机 HTTP 并行 E2E（两任务各跑 launch/find/act/expect/screenshot + sleep，`wait:false` 同时 running，两独立子进程，`wait` 超时/完成，busy 拒绝，close 取消，DELETE 清理，无残留进程；截图证据）
+- [ ] 打包与验证：Linux AppImage + Windows NSIS 重打（alpha.12）；打包版与静默安装后的内置二进制各跑一遍并行 E2E（子集）
+- [ ] 文档：CHANGELOG、README EN/ZH、ARCHITECTURE（Alpha 12 章节 + Next layers）、`_devdocs/alpha12-parallel-tasks.md`、`docs/evidence/alpha12/README.md`、ToDo 勾选、提交推送 `v26.0` 并同步 Windows

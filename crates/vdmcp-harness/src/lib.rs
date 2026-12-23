@@ -4,10 +4,16 @@
 //! `vdmcp-harness` — the built-in task harness for VirtualDesktopMCP.
 //!
 //! The harness is an MCP server of its own (`vd_task_*` tools) and an MCP
-//! *client* of `vdmcp-mcp`: it spawns the control server as a child, performs
-//! the MCP handshake, and every task step is executed by calling `vdmcp-mcp`
-//! tools over stdio JSON-RPC. A task owns one private virtual desktop, tracks
-//! the current window / pid it launched, and keeps a history of executed steps.
+//! *client* of `vdmcp-mcp`: **every task spawns and owns its own `vdmcp-mcp`
+//! child** (handshake + `vd_open` at `vd_task_start`), and every task step is
+//! executed by calling that child's tools over stdio JSON-RPC. Because no
+//! control-plane pipe is shared between tasks, several tasks in one harness
+//! session can run concurrently: `vd_task_run {wait:false}` hands the plan to a
+//! background worker thread and returns at once, `vd_task_wait` blocks until
+//! it finishes (or times out), and `vd_task_status` reads a non-blocking
+//! snapshot that the worker refreshes after every step. A task owns one
+//! private virtual desktop, tracks the current window / pid it launched, and
+//! keeps a history of executed steps.
 //!
 //! Step language (`{"op": ...}` objects, executed by `vd_task_run` or
 //! `vd_task_step`):
@@ -22,7 +28,7 @@
 //! | `act` | `vd_act` | `invoke` / `set_value` |
 //! | `input` | `vd_input` | `click`, `move`, `text`, `key`, `release_key` |
 //! | `screenshot` | `vd_screenshot` | saves PNG into the task's `out_dir` when set |
-//! | `sleep` | — | local wait (`ms`) |
+//! | `sleep` | — | local wait (`ms`); cancellable in 25 ms slices |
 //! | `expect` | `vd_scan` or local | assertions: `text`, `toggle`, `value`, `log`, `last`, `file_exists` |
 //! | `close` | `vd_close` | kills the task's pid (or `pid`) |
 //! | `close_desktop` | `vd_close_desktop` | marks the task closed |
@@ -32,6 +38,8 @@ mod client;
 use client::McpClient;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 pub const SERVER_NAME: &str = "vdmcp-harness";
@@ -41,11 +49,18 @@ pub const DEFAULT_PROTOCOL_VERSION: &str = "2025-06-18";
 pub const TASK_TOOLS: &[&str] = &[
     "vd_task_start",
     "vd_task_run",
+    "vd_task_wait",
     "vd_task_step",
     "vd_task_status",
     "vd_task_screenshot",
     "vd_task_close",
 ];
+
+/// `vd_task_wait` default / maximum wait (ms).
+pub const DEFAULT_WAIT_TIMEOUT_MS: u64 = 30_000;
+pub const MAX_WAIT_TIMEOUT_MS: u64 = 86_400_000;
+/// Granularity at which a `sleep` step checks the task's cancel flag.
+const SLEEP_SLICE_MS: u64 = 25;
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -191,7 +206,7 @@ pub fn tool_defs() -> Value {
     json!([
         {
             "name": "vd_task_start",
-            "description": "Start a task: spawn vdmcp-mcp (if not running), open a private virtual desktop and return a task id. Follow with vd_task_run (declarative plan) or vd_task_step (one step at a time).",
+            "description": "Start a task: spawn its own vdmcp-mcp child process, open a private virtual desktop and return a task id. Follow with vd_task_run (declarative plan) or vd_task_step (one step at a time). Every task owns an independent control-plane child, so several tasks can run plans concurrently (vd_task_run {wait:false} + vd_task_wait).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -204,15 +219,29 @@ pub fn tool_defs() -> Value {
         },
         {
             "name": "vd_task_run",
-            "description": "Run a list of plan steps inside the task's private desktop. Each step is an object with an `op`: open | launch | windows | scan | find | act | input | screenshot | sleep | expect | close | close_desktop. Steps call vdmcp-mcp tools over MCP as a client. `expect` asserts: kind text (control name/value contains `text`), toggle (control `name` has toggle_state `state`, default on), value (control `automation_id` has `value` == `equals`), log (file contains `contains`), last (dotted `path` into the previous step's result, compared with `equals` or `contains`), file_exists. Stops at the first failed step unless continue_on_error=true.",
+            "description": "Run a list of plan steps inside the task's private desktop. Each step is an object with an `op`: open | launch | windows | scan | find | act | input | screenshot | sleep | expect | close | close_desktop. Steps call vdmcp-mcp tools over MCP as a client. `expect` asserts: kind text (control name/value contains `text`), toggle (control `name` has toggle_state `state`, default on), value (control `automation_id` has `value` == `equals`), log (file contains `contains`), last (dotted `path` into the previous step's result, compared with `equals` or `contains`), file_exists. Stops at the first failed step unless continue_on_error=true. With wait=false (default true) the plan runs on a background worker thread: the call returns at once with {accepted:true, running:true, state:\"running\"}, the task reports state \"running\" in vd_task_status, and vd_task_wait returns the run summary; while a plan runs the task rejects vd_task_step / vd_task_run / vd_task_screenshot. Other tasks are unaffected.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "task_id": task_id,
                     "plan": { "type": "array", "items": { "type": "object" }, "description": "Steps to execute in order." },
-                    "continue_on_error": { "type": "boolean", "default": false }
+                    "continue_on_error": { "type": "boolean", "default": false },
+                    "wait": { "type": "boolean", "default": true, "description": "false: return immediately and run the plan in the background (follow with vd_task_wait). true (default): block and return the per-step results." }
                 },
                 "required": ["task_id", "plan"],
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "vd_task_wait",
+            "description": "Wait for the task's background plan (started with vd_task_run {wait:false}) to finish, up to timeout_ms (default 30000, max 86400000). When the plan finished, returns {ok, timed_out:false, ran:true, cancelled, executed, total, steps, desktop, pid, window, state, ms} (isError when the plan failed or was cancelled). When timeout_ms elapses first, returns {ok:false, timed_out:true, running:true, current_op, executed, total} without error so you can wait again. When no plan is running it answers immediately with the last run summary (ran:true), or ran:false if the task never ran a plan.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "task_id": task_id,
+                    "timeout_ms": { "type": "integer", "description": "Maximum milliseconds to wait (default 30000; 0 checks once)." }
+                },
+                "required": ["task_id"],
                 "additionalProperties": false
             }
         },
@@ -231,7 +260,7 @@ pub fn tool_defs() -> Value {
         },
         {
             "name": "vd_task_status",
-            "description": "Report one task (goal, desktop, state, pid, window, step_count, ok_count, failed_count, recent history) or, without task_id, list all tasks.",
+            "description": "Report one task (goal, desktop, state, running, current_op, executed/total, pid, window, step_count, ok_count, failed_count, last_run, recent history) or, without task_id, list all tasks. Never blocks behind a running plan: it reads a snapshot the worker refreshes after every step.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "task_id": task_id },
@@ -240,7 +269,7 @@ pub fn tool_defs() -> Value {
         },
         {
             "name": "vd_task_screenshot",
-            "description": "Capture the task's current window (vd_screenshot via vdmcp-mcp). Returns an image/png content block plus a text metadata block; saves the PNG into the task's out_dir when set.",
+            "description": "Capture the task's current window (vd_screenshot via the task's vdmcp-mcp child). Returns an image/png content block plus a text metadata block; saves the PNG into the task's out_dir when set. Rejected while a background plan is running.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "task_id": task_id },
@@ -250,7 +279,7 @@ pub fn tool_defs() -> Value {
         },
         {
             "name": "vd_task_close",
-            "description": "Close the task: kill the processes launched on its desktop (vd_close_desktop) and forget the task.",
+            "description": "Close the task: if a background plan is running it is cancelled (the in-flight step finishes first, sleeps stop within ~25 ms), then the processes on its desktop are killed (vd_close_desktop), its vdmcp-mcp child is terminated and the task is forgotten.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "task_id": task_id },
@@ -348,11 +377,178 @@ impl ToolOutput {
     }
 }
 
+/// Summary of one plan execution (`vd_task_run` synchronous or background).
+/// Stored as the task's `last_run` so `vd_task_wait` can answer after the
+/// fact and `vd_task_status` can report it.
+#[derive(Debug, Clone, Default)]
+struct RunSummary {
+    ok: bool,
+    cancelled: bool,
+    executed: usize,
+    total: usize,
+    steps: Vec<Value>,
+    ms: u64,
+}
+
+/// Read-only snapshot of a task, refreshed by whichever thread currently owns
+/// the task context (the synchronous tool call or the background worker).
+/// Status / wait readers only lock this short-lived view, so they never block
+/// behind an in-flight step or a `sleep`.
+#[derive(Debug, Clone)]
+struct TaskView {
+    desktop: String,
+    state: String,
+    pid: Option<u32>,
+    window: Option<i64>,
+    shots: u32,
+    step_count: usize,
+    ok_count: usize,
+    failed_count: usize,
+    last_error: Option<String>,
+    history: Vec<StepRecord>,
+    /// `true` while a background plan is executing.
+    running: bool,
+    /// Step op currently executing in the background worker (cleared between steps).
+    current_op: Option<String>,
+    /// Progress of the background plan: finished steps / planned steps (both 0 when idle).
+    executed: usize,
+    total: usize,
+    last_run: Option<RunSummary>,
+}
+
+impl TaskView {
+    fn from_task(task: &Task) -> Self {
+        Self {
+            desktop: task.desktop.clone(),
+            state: task.state.clone(),
+            pid: task.pid,
+            window: task.window,
+            shots: task.shots,
+            step_count: task.history.len(),
+            ok_count: task.step_ok,
+            failed_count: task.step_failed,
+            last_error: task.history.iter().rev().find(|r| !r.ok).and_then(|r| r.error.clone()),
+            history: task.history.clone(),
+            running: false,
+            current_op: None,
+            executed: 0,
+            total: 0,
+            last_run: None,
+        }
+    }
+}
+
+/// The live half of a task: its own `vdmcp-mcp` child process plus the mutable
+/// task state. Owned by exactly one thread at a time — the harness while the
+/// task is idle, a background worker while a plan is running.
+struct TaskCtx {
+    client: McpClient,
+    task: Task,
+}
+
+struct Slot {
+    ctx: Option<TaskCtx>,
+    running: bool,
+}
+
+/// One task in a harness session, shared (`Arc`) between the harness and the
+/// background worker thread (if a plan is running).
+struct TaskCell {
+    id: String,
+    goal: String,
+    slot: Mutex<Slot>,
+    done: Condvar,
+    cancel: AtomicBool,
+    view: Mutex<TaskView>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+impl TaskCell {
+    fn new(ctx: TaskCtx, goal: String) -> Self {
+        let id = ctx.task.id.clone();
+        let view = TaskView::from_task(&ctx.task);
+        Self {
+            id,
+            goal,
+            slot: Mutex::new(Slot { ctx: Some(ctx), running: false }),
+            done: Condvar::new(),
+            cancel: AtomicBool::new(false),
+            view: Mutex::new(view),
+        }
+    }
+
+    /// Refresh the reader snapshot from `task`. While `running`, the state is
+    /// reported as `"running"` and `(executed, total)` is the plan progress.
+    fn publish(&self, task: &Task, running: bool, current_op: Option<&str>, executed: usize, total: usize) {
+        let mut view = lock(&self.view);
+        view.desktop = task.desktop.clone();
+        view.state = if running { "running".to_string() } else { task.state.clone() };
+        view.pid = task.pid;
+        view.window = task.window;
+        view.shots = task.shots;
+        view.step_count = task.history.len();
+        view.ok_count = task.step_ok;
+        view.failed_count = task.step_failed;
+        view.last_error = task.history.iter().rev().find(|r| !r.ok).and_then(|r| r.error.clone());
+        view.history = task.history.clone();
+        view.running = running;
+        view.current_op = if running { current_op.map(String::from) } else { None };
+        view.executed = if running { executed } else { 0 };
+        view.total = if running { total } else { 0 };
+    }
+
+    /// Take the live context for an exclusive operation. Fails while a
+    /// background plan owns it.
+    fn take_ctx(&self) -> Result<TaskCtx, String> {
+        let mut slot = lock(&self.slot);
+        if slot.running {
+            return Err(format!(
+                "task {} is running a plan in the background; wait for it with vd_task_wait or cancel it with vd_task_close",
+                self.id
+            ));
+        }
+        slot.ctx.take().ok_or_else(|| format!("task {} is busy", self.id))
+    }
+
+    /// Put the live context back and publish its final state.
+    fn put_ctx(&self, ctx: TaskCtx) {
+        self.publish(&ctx.task, false, None, 0, 0);
+        lock(&self.slot).ctx = Some(ctx);
+    }
+
+    /// Wait until the background plan (if any) has finished. `timeout = None`
+    /// waits indefinitely; `Some(t)` gives up after `t` (zero checks once).
+    /// Returns `true` when the task is idle, `false` on timeout.
+    fn wait_idle(&self, timeout: Option<Duration>) -> bool {
+        let deadline = timeout.and_then(|t| Instant::now().checked_add(t));
+        let mut slot = lock(&self.slot);
+        while slot.running {
+            match deadline {
+                None => slot = self.done.wait(slot).unwrap_or_else(|p| p.into_inner()),
+                Some(deadline) => {
+                    let now = Instant::now();
+                    if now >= deadline {
+                        return false;
+                    }
+                    let (guard, _) = self
+                        .done
+                        .wait_timeout(slot, deadline - now)
+                        .unwrap_or_else(|p| p.into_inner());
+                    slot = guard;
+                }
+            }
+        }
+        true
+    }
+}
+
 pub struct Harness {
-    client: Option<McpClient>,
-    /// Explicit path to `vdmcp-mcp`; `None` → `default_server_path()` at first use.
+    /// Explicit path to `vdmcp-mcp`; `None` → `default_server_path()` at task start.
     server_path: Option<PathBuf>,
-    tasks: Vec<Task>,
+    tasks: Vec<Arc<TaskCell>>,
     next_task: u64,
     server_info: Value,
 }
@@ -366,7 +562,6 @@ impl Default for Harness {
 impl Harness {
     pub fn new(server_path: Option<PathBuf>) -> Self {
         Self {
-            client: None,
             server_path,
             tasks: Vec::new(),
             next_task: 0,
@@ -374,26 +569,16 @@ impl Harness {
         }
     }
 
-    /// Spawn `vdmcp-mcp` and perform the MCP handshake, once per harness process.
-    fn ensure_client(&mut self) -> Result<(), String> {
-        if self.client.is_some() {
-            return Ok(());
-        }
+    /// Spawn a fresh `vdmcp-mcp` child for one task and perform the MCP
+    /// handshake. On any failure the child is dropped (killed) again.
+    fn spawn_inner(&self) -> Result<(McpClient, Value), String> {
         let path = self.server_path.clone().unwrap_or_else(default_server_path);
         let mut client = McpClient::spawn(&path)?;
         let info = client.initialize(SERVER_NAME, VERSION)?;
         if info.get("name").and_then(|v| v.as_str()) != Some("vdmcp-mcp") {
             return Err(format!("unexpected inner MCP server: {info}"));
         }
-        self.server_info = info;
-        self.client = Some(client);
-        Ok(())
-    }
-
-    fn call_inner(&mut self, name: &str, args: Value) -> Result<(bool, Value), String> {
-        let client = self.client.as_mut().ok_or("internal: MCP client not started")?;
-        let reply = client.call_tool(name, args)?;
-        Ok((reply.is_error, reply.parsed))
+        Ok((client, info))
     }
 
     fn task_index(&self, task_id: &str) -> Result<usize, String> {
@@ -414,6 +599,7 @@ impl Harness {
         match name {
             "vd_task_start" => self.tool_task_start(&args),
             "vd_task_run" => self.tool_task_run(&args),
+            "vd_task_wait" => self.tool_task_wait(&args),
             "vd_task_step" => self.tool_task_step(&args),
             "vd_task_status" => self.tool_task_status(&args),
             "vd_task_screenshot" => self.tool_task_screenshot(&args),
@@ -433,24 +619,28 @@ impl Harness {
             }
             None => None,
         };
-        self.ensure_client()?;
+        // Every task owns its own control-plane child: plans of different
+        // tasks can then execute concurrently, and a stuck task cannot stall
+        // the others. `vd_task_status {}` still spawns nothing.
+        let (mut client, info) = self.spawn_inner()?;
         let mut open_args = json!({});
         if let Some(d) = &desktop {
             open_args["name"] = json!(d);
         }
-        let (is_error, parsed) = self.call_inner("vd_open", open_args)?;
-        if is_error {
-            let msg = parsed.as_str().map(String::from).unwrap_or_else(|| parsed.to_string());
-            return Ok(ToolOutput::err(format!("vd_open failed: {msg}")));
+        let reply = client.call_tool("vd_open", open_args)?;
+        if reply.is_error {
+            return Ok(ToolOutput::err(format!("vd_open failed: {}", reply.error_text())));
         }
+        let parsed = reply.parsed;
         let desk = parsed.get("desktop").and_then(|v| v.as_str()).unwrap_or("").to_string();
         if desk.is_empty() {
             return Ok(ToolOutput::err(format!("vd_open returned no desktop name: {parsed}")));
         }
         let verified = parsed.get("verified").and_then(|v| v.as_str()) == Some(desk.as_str());
+        self.server_info = info;
         self.next_task += 1;
         let id = format!("task-{}", self.next_task);
-        self.tasks.push(Task {
+        let task = Task {
             id: id.clone(),
             goal: goal.clone(),
             desktop: desk.clone(),
@@ -463,7 +653,8 @@ impl Harness {
             last: Value::Null,
             step_ok: 0,
             step_failed: 0,
-        });
+        };
+        self.tasks.push(Arc::new(TaskCell::new(TaskCtx { client, task }, goal.clone())));
         Ok(ToolOutput::ok(json!({
             "ok": true,
             "task_id": id,
@@ -484,36 +675,31 @@ impl Harness {
             .cloned()
             .ok_or("argument `step` must be an object")?;
         let idx = self.task_index(&task_id)?;
-        if self.client.is_none() {
-            return Err("MCP client not started".into());
-        }
+        let cell = self.tasks[idx].clone();
+        let mut ctx = cell.take_ctx()?;
         let op = step.get("op").and_then(|v| v.as_str()).unwrap_or("").to_string();
         let started = Instant::now();
-        let outcome = {
-            let client = self.client.as_mut().ok_or("internal: MCP client not started")?;
-            let task = &mut self.tasks[idx];
-            match exec_step(client, task, &step) {
-                Ok(o) => o,
-                Err(e) => StepOutcome::fail(e, Value::Null),
-            }
+        let outcome = match exec_step(&mut ctx.client, &mut ctx.task, &step, None) {
+            Ok(o) => o,
+            Err(e) => StepOutcome::fail(e, Value::Null),
         };
         let ms = started.elapsed().as_millis() as u64;
-        let task = &mut self.tasks[idx];
-        task.record(op.clone(), &outcome, ms);
+        ctx.task.record(op.clone(), &outcome, ms);
         let payload = json!({
             "ok": outcome.ok,
-            "task_id": task.id,
-            "index": task.history.len().saturating_sub(1),
+            "task_id": ctx.task.id.clone(),
+            "index": ctx.task.history.len().saturating_sub(1),
             "op": op,
             "error": outcome.error,
             "result": trim_result(&outcome.result),
-            "desktop": task.desktop,
-            "pid": task.pid,
-            "window": task.window,
-            "state": task.state,
+            "desktop": ctx.task.desktop.clone(),
+            "pid": ctx.task.pid,
+            "window": ctx.task.window,
+            "state": ctx.task.state.clone(),
             "ms": ms,
-            "step_count": task.history.len(),
+            "step_count": ctx.task.history.len(),
         });
+        cell.put_ctx(ctx);
         Ok(ToolOutput::json(&payload, !outcome.ok))
     }
 
@@ -525,30 +711,65 @@ impl Harness {
             .cloned()
             .ok_or("argument `plan` must be an array of step objects")?;
         let continue_on_error = arg_bool_opt(args, "continue_on_error", false)?;
+        let wait = arg_bool_opt(args, "wait", true)?;
         if plan.is_empty() {
             return Err("argument `plan` is empty".into());
         }
         let idx = self.task_index(&task_id)?;
-        if self.client.is_none() {
-            return Err("MCP client not started".into());
+        let cell = self.tasks[idx].clone();
+        let mut ctx = cell.take_ctx()?;
+        let total = plan.len();
+
+        if !wait {
+            // Hand the plan to a background worker. `slot.running` is raised
+            // before returning so the next tool call sees the task as busy.
+            cell.cancel.store(false, Ordering::SeqCst);
+            let desktop = ctx.task.desktop.clone();
+            {
+                let mut view = lock(&cell.view);
+                view.running = true;
+                view.state = "running".into();
+                view.executed = 0;
+                view.total = total;
+                view.current_op = plan
+                    .first()
+                    .and_then(|s| s.get("op"))
+                    .and_then(|o| o.as_str())
+                    .map(String::from);
+            }
+            lock(&cell.slot).running = true;
+            let worker_cell = cell.clone();
+            std::thread::spawn(move || run_plan_in_background(worker_cell, ctx, plan, continue_on_error));
+            return Ok(ToolOutput::ok(json!({
+                "ok": true,
+                "task_id": task_id,
+                "accepted": true,
+                "running": true,
+                "state": "running",
+                "executed": 0,
+                "total": total,
+                "desktop": desktop,
+                "wait_tool": "vd_task_wait",
+            })));
         }
+
+        // Synchronous mode (default): same request/response shape as before.
+        let started = Instant::now();
         let mut results: Vec<Value> = Vec::new();
         let mut all_ok = true;
         for (i, step) in plan.iter().enumerate() {
             let op = step.get("op").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let started = Instant::now();
+            let step_started = Instant::now();
             let outcome = if step.is_object() {
-                let client = self.client.as_mut().ok_or("internal: MCP client not started")?;
-                let task = &mut self.tasks[idx];
-                match exec_step(client, task, step) {
+                match exec_step(&mut ctx.client, &mut ctx.task, step, None) {
                     Ok(o) => o,
                     Err(e) => StepOutcome::fail(e, Value::Null),
                 }
             } else {
                 StepOutcome::fail("step is not an object", Value::Null)
             };
-            let ms = started.elapsed().as_millis() as u64;
-            self.tasks[idx].record(op.clone(), &outcome, ms);
+            let ms = step_started.elapsed().as_millis() as u64;
+            ctx.task.record(op.clone(), &outcome, ms);
             results.push(json!({
                 "index": i,
                 "op": op,
@@ -564,27 +785,109 @@ impl Harness {
                 }
             }
         }
-        let task = &self.tasks[idx];
+        let summary = RunSummary {
+            ok: all_ok,
+            cancelled: false,
+            executed: results.len(),
+            total,
+            steps: results.clone(),
+            ms: started.elapsed().as_millis() as u64,
+        };
+        lock(&cell.view).last_run = Some(summary);
         let payload = json!({
             "ok": all_ok,
-            "task_id": task.id,
+            "task_id": ctx.task.id.clone(),
             "executed": results.len(),
-            "total": plan.len(),
+            "total": total,
             "steps": results,
-            "desktop": task.desktop,
-            "pid": task.pid,
-            "window": task.window,
-            "state": task.state,
+            "desktop": ctx.task.desktop.clone(),
+            "pid": ctx.task.pid,
+            "window": ctx.task.window,
+            "state": ctx.task.state.clone(),
         });
+        cell.put_ctx(ctx);
         Ok(ToolOutput::json(&payload, !all_ok))
+    }
+
+    fn tool_task_wait(&mut self, args: &Value) -> Result<ToolOutput, String> {
+        let task_id = arg_str(args, "task_id")?;
+        let timeout_ms = match args.get("timeout_ms") {
+            None | Some(Value::Null) => DEFAULT_WAIT_TIMEOUT_MS,
+            Some(Value::Number(n)) => n
+                .as_u64()
+                .ok_or("argument `timeout_ms` must be a non-negative integer")?,
+            Some(_) => return Err("argument `timeout_ms` must be a non-negative integer".into()),
+        };
+        let timeout_ms = timeout_ms.min(MAX_WAIT_TIMEOUT_MS);
+        let idx = self.task_index(&task_id)?;
+        let cell = self.tasks[idx].clone();
+        if !cell.wait_idle(Some(Duration::from_millis(timeout_ms))) {
+            let view = lock(&cell.view).clone();
+            return Ok(ToolOutput::json(
+                &json!({
+                    "ok": false,
+                    "task_id": cell.id,
+                    "timed_out": true,
+                    "running": true,
+                    "state": "running",
+                    "current_op": view.current_op,
+                    "executed": view.executed,
+                    "total": view.total,
+                    "desktop": view.desktop,
+                    "timeout_ms": timeout_ms,
+                }),
+                false,
+            ));
+        }
+        let view = lock(&cell.view).clone();
+        let live = {
+            let slot = lock(&cell.slot);
+            slot.ctx
+                .as_ref()
+                .map(|c| (c.task.desktop.clone(), c.task.state.clone(), c.task.pid, c.task.window))
+        };
+        let (desktop, state, pid, window) = live.unwrap_or((view.desktop.clone(), view.state.clone(), view.pid, view.window));
+        match view.last_run.clone() {
+            Some(run) => Ok(ToolOutput::json(
+                &json!({
+                    "ok": run.ok,
+                    "task_id": cell.id,
+                    "timed_out": false,
+                    "running": false,
+                    "ran": true,
+                    "cancelled": run.cancelled,
+                    "executed": run.executed,
+                    "total": run.total,
+                    "steps": run.steps,
+                    "desktop": desktop,
+                    "pid": pid,
+                    "window": window,
+                    "state": state,
+                    "ms": run.ms,
+                }),
+                !run.ok,
+            )),
+            None => Ok(ToolOutput::ok(json!({
+                "ok": true,
+                "task_id": cell.id,
+                "timed_out": false,
+                "running": false,
+                "ran": false,
+                "desktop": desktop,
+                "pid": pid,
+                "window": window,
+                "state": state,
+            }))),
+        }
     }
 
     fn tool_task_status(&mut self, args: &Value) -> Result<ToolOutput, String> {
         match arg_str_opt(args, "task_id")? {
             Some(id) => {
                 let idx = self.task_index(&id)?;
-                let t = &self.tasks[idx];
-                let history: Vec<Value> = t
+                let cell = &self.tasks[idx];
+                let view = lock(&cell.view).clone();
+                let history: Vec<Value> = view
                     .history
                     .iter()
                     .rev()
@@ -592,25 +895,33 @@ impl Harness {
                     .rev()
                     .map(|r| json!({ "index": r.index, "op": r.op, "ok": r.ok, "error": r.error, "ms": r.ms }))
                     .collect();
-                let last_error = t
-                    .history
-                    .iter()
-                    .rev()
-                    .find(|r| !r.ok)
-                    .and_then(|r| r.error.clone());
+                let last_run = view.last_run.as_ref().map(|r| {
+                    json!({
+                        "ok": r.ok,
+                        "cancelled": r.cancelled,
+                        "executed": r.executed,
+                        "total": r.total,
+                        "ms": r.ms,
+                    })
+                });
                 Ok(ToolOutput::ok(json!({
                     "ok": true,
-                    "task_id": t.id,
-                    "goal": t.goal,
-                    "desktop": t.desktop,
-                    "state": t.state,
-                    "pid": t.pid,
-                    "window": t.window,
-                    "shot_count": t.shots,
-                    "step_count": t.history.len(),
-                    "ok_count": t.step_ok,
-                    "failed_count": t.step_failed,
-                    "last_error": last_error,
+                    "task_id": cell.id,
+                    "goal": cell.goal,
+                    "desktop": view.desktop,
+                    "state": view.state,
+                    "running": view.running,
+                    "current_op": view.current_op,
+                    "executed": view.executed,
+                    "total": view.total,
+                    "pid": view.pid,
+                    "window": view.window,
+                    "shot_count": view.shots,
+                    "step_count": view.step_count,
+                    "ok_count": view.ok_count,
+                    "failed_count": view.failed_count,
+                    "last_error": view.last_error,
+                    "last_run": last_run,
                     "history": history,
                 })))
             }
@@ -618,16 +929,19 @@ impl Harness {
                 let tasks: Vec<Value> = self
                     .tasks
                     .iter()
-                    .map(|t| {
+                    .map(|cell| {
+                        let view = lock(&cell.view);
                         json!({
-                            "task_id": t.id,
-                            "goal": t.goal,
-                            "desktop": t.desktop,
-                            "state": t.state,
-                            "pid": t.pid,
-                            "window": t.window,
-                            "step_count": t.history.len(),
-                            "failed_count": t.step_failed,
+                            "task_id": cell.id,
+                            "goal": cell.goal,
+                            "desktop": view.desktop,
+                            "state": view.state,
+                            "running": view.running,
+                            "current_op": view.current_op,
+                            "pid": view.pid,
+                            "window": view.window,
+                            "step_count": view.step_count,
+                            "failed_count": view.failed_count,
                         })
                     })
                     .collect();
@@ -639,88 +953,189 @@ impl Harness {
     fn tool_task_screenshot(&mut self, args: &Value) -> Result<ToolOutput, String> {
         let task_id = arg_str(args, "task_id")?;
         let idx = self.task_index(&task_id)?;
-        let (window, out_dir, shot_no, id) = {
-            let t = &self.tasks[idx];
-            let window = t.window.ok_or("no window for this task yet: run a `launch` step first")?;
-            (window, t.out_dir.clone(), t.shots + 1, t.id.clone())
-        };
-        let reply = {
-            let client = self.client.as_mut().ok_or("MCP client not started")?;
-            client.call_tool("vd_screenshot", json!({ "window": window }))?
-        };
-        if reply.is_error {
-            return Ok(ToolOutput::err(reply.error_text()));
-        }
-        let image = reply
-            .content
-            .iter()
-            .find(|b| b.get("type").and_then(|t| t.as_str()) == Some("image"))
-            .cloned();
-        let Some(image) = image else {
-            return Ok(ToolOutput::err("vd_screenshot returned no image content block"));
-        };
-        let b64 = image.get("data").and_then(|d| d.as_str()).unwrap_or("");
-        let mut meta = reply.parsed.clone();
-        if let Some(bytes) = b64_decode(b64) {
-            if let Some(m) = meta.as_object_mut() {
-                m.insert("png_bytes".into(), json!(bytes.len()));
+        let cell = self.tasks[idx].clone();
+        let mut ctx = cell.take_ctx()?;
+        let out = (|| -> Result<ToolOutput, String> {
+            let window = ctx
+                .task
+                .window
+                .ok_or("no window for this task yet: run a `launch` step first")?;
+            let reply = ctx.client.call_tool("vd_screenshot", json!({ "window": window }))?;
+            if reply.is_error {
+                return Ok(ToolOutput::err(reply.error_text()));
             }
-            if let Some(dir) = &out_dir {
-                let path = dir.join(format!("{id}-{shot_no}.png"));
-                std::fs::write(&path, &bytes)
-                    .map_err(|e| format!("cannot write screenshot {}: {e}", path.display()))?;
+            let image = reply
+                .content
+                .iter()
+                .find(|b| b.get("type").and_then(|t| t.as_str()) == Some("image"))
+                .cloned();
+            let Some(image) = image else {
+                return Ok(ToolOutput::err("vd_screenshot returned no image content block"));
+            };
+            let b64 = image.get("data").and_then(|d| d.as_str()).unwrap_or("");
+            let mut meta = reply.parsed.clone();
+            if let Some(bytes) = b64_decode(b64) {
                 if let Some(m) = meta.as_object_mut() {
-                    m.insert("saved".into(), json!(path.to_string_lossy()));
+                    m.insert("png_bytes".into(), json!(bytes.len()));
                 }
+                if let Some(dir) = ctx.task.out_dir.clone() {
+                    let shot_no = ctx.task.shots + 1;
+                    let path = dir.join(format!("{}-{}.png", ctx.task.id, shot_no));
+                    std::fs::write(&path, &bytes)
+                        .map_err(|e| format!("cannot write screenshot {}: {e}", path.display()))?;
+                    if let Some(m) = meta.as_object_mut() {
+                        m.insert("saved".into(), json!(path.to_string_lossy()));
+                    }
+                }
+                ctx.task.shots += 1;
             }
-            self.tasks[idx].shots = shot_no;
-        }
-        Ok(ToolOutput {
-            content: vec![image, json_text(&meta)],
-            is_error: false,
-        })
+            Ok(ToolOutput {
+                content: vec![image, json_text(&meta)],
+                is_error: false,
+            })
+        })();
+        cell.put_ctx(ctx);
+        out
     }
 
     fn tool_task_close(&mut self, args: &Value) -> Result<ToolOutput, String> {
         let task_id = arg_str(args, "task_id")?;
         let idx = self.task_index(&task_id)?;
-        let desktop = self.tasks[idx].desktop.clone();
-        let (is_error, parsed) = self.call_inner(
+        let cell = self.tasks[idx].clone();
+        // Cancel a background plan (if any) and wait for the worker to finish
+        // the in-flight step and hand the context back, then close the desktop.
+        let cancelled_run = lock(&cell.slot).running;
+        cell.cancel.store(true, Ordering::SeqCst);
+        cell.wait_idle(None);
+        let ctx = cell.take_ctx()?;
+        let TaskCtx { mut client, task } = ctx;
+        let desktop = task.desktop.clone();
+        let reply = match client.call_tool(
             "vd_close_desktop",
             json!({ "desktop": desktop, "kill_processes": true }),
-        )?;
-        if is_error {
-            let msg = parsed.as_str().map(String::from).unwrap_or_else(|| parsed.to_string());
-            return Ok(ToolOutput::err(format!("vd_close_desktop failed: {msg}")));
-        }
-        let task = self.tasks.remove(idx);
-        Ok(ToolOutput::ok(json!({
+        ) {
+            Ok(r) if !r.is_error => r,
+            Ok(r) => {
+                cell.cancel.store(false, Ordering::SeqCst);
+                cell.put_ctx(TaskCtx { client, task });
+                return Ok(ToolOutput::err(format!("vd_close_desktop failed: {}", r.error_text())));
+            }
+            Err(e) => {
+                cell.cancel.store(false, Ordering::SeqCst);
+                cell.put_ctx(TaskCtx { client, task });
+                return Err(e);
+            }
+        };
+        let payload = json!({
             "ok": true,
             "task_id": task.id,
             "desktop": desktop,
-            "killed": parsed.get("killed").cloned().unwrap_or(Value::Null),
+            "killed": reply.parsed.get("killed").cloned().unwrap_or(Value::Null),
             "steps": task.history.len(),
             "ok_count": task.step_ok,
             "failed_count": task.step_failed,
-        })))
+            "cancelled_run": cancelled_run,
+        });
+        self.tasks.remove(idx);
+        // Dropping the client kills and reaps this task's vdmcp-mcp child.
+        drop(client);
+        Ok(ToolOutput::ok(payload))
     }
 }
 
 impl Drop for Harness {
     fn drop(&mut self) {
-        // Best effort: close desktops still open, then the client drops → child killed.
-        if let Some(client) = self.client.as_mut() {
-            let open: Vec<String> = self
-                .tasks
-                .iter()
-                .filter(|t| t.state == "open")
-                .map(|t| t.desktop.clone())
-                .collect();
-            for desktop in open {
-                let _ = client.call_tool("vd_close_desktop", json!({ "desktop": desktop, "kill_processes": true }));
+        // Best effort: cancel background plans and wait for the workers to
+        // hand their contexts back, close desktops still open, then drop every
+        // client (killing each task's vdmcp-mcp child).
+        for cell in self.tasks.drain(..) {
+            cell.cancel.store(true, Ordering::SeqCst);
+            if !cell.wait_idle(None) {
+                continue;
+            }
+            let ctx = lock(&cell.slot).ctx.take();
+            if let Some(mut ctx) = ctx {
+                if ctx.task.state == "open" {
+                    let _ = ctx.client.call_tool(
+                        "vd_close_desktop",
+                        json!({ "desktop": ctx.task.desktop, "kill_processes": true }),
+                    );
+                }
             }
         }
     }
+}
+
+/// Background worker for `vd_task_run {wait:false}`: owns the task context
+/// until the plan finishes (or is cancelled), refreshing the reader snapshot
+/// after every step. Hands the context back and wakes `vd_task_wait` last.
+fn run_plan_in_background(cell: Arc<TaskCell>, mut ctx: TaskCtx, plan: Vec<Value>, continue_on_error: bool) {
+    let started = Instant::now();
+    let total = plan.len();
+    let mut steps: Vec<Value> = Vec::new();
+    let mut all_ok = true;
+    let mut cancelled = false;
+    for (i, step) in plan.iter().enumerate() {
+        if cell.cancel.load(Ordering::SeqCst) {
+            cancelled = true;
+            break;
+        }
+        let op = step.get("op").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        {
+            let mut view = lock(&cell.view);
+            view.current_op = Some(op.clone());
+            view.executed = steps.len();
+            view.total = total;
+        }
+        let step_started = Instant::now();
+        let outcome = if step.is_object() {
+            match exec_step(&mut ctx.client, &mut ctx.task, step, Some(&cell.cancel)) {
+                Ok(o) => o,
+                Err(e) => StepOutcome::fail(e, Value::Null),
+            }
+        } else {
+            StepOutcome::fail("step is not an object", Value::Null)
+        };
+        let ms = step_started.elapsed().as_millis() as u64;
+        ctx.task.record(op.clone(), &outcome, ms);
+        steps.push(json!({
+            "index": i,
+            "op": op,
+            "ok": outcome.ok,
+            "error": outcome.error,
+            "result": trim_result(&outcome.result),
+            "ms": ms,
+        }));
+        cell.publish(&ctx.task, true, None, steps.len(), total);
+        if !outcome.ok {
+            all_ok = false;
+            if !continue_on_error {
+                break;
+            }
+        }
+    }
+    if cell.cancel.load(Ordering::SeqCst) {
+        cancelled = true;
+    }
+    if cancelled {
+        all_ok = false;
+    }
+    let summary = RunSummary {
+        ok: all_ok && !cancelled,
+        cancelled,
+        executed: steps.len(),
+        total,
+        steps,
+        ms: started.elapsed().as_millis() as u64,
+    };
+    lock(&cell.view).last_run = Some(summary);
+    cell.publish(&ctx.task, false, None, 0, 0);
+    {
+        let mut slot = lock(&cell.slot);
+        slot.ctx = Some(ctx);
+        slot.running = false;
+    }
+    cell.done.notify_all();
 }
 
 // ---------------------------------------------------------------------------
@@ -754,7 +1169,36 @@ fn from_reply(reply: client::ToolReply) -> StepOutcome {
     }
 }
 
-fn exec_step(client: &mut McpClient, task: &mut Task, step: &Value) -> Result<StepOutcome, String> {
+/// Sleep `ms` milliseconds in [`SLEEP_SLICE_MS`] slices, waking early when
+/// `cancel` is raised. Returns `(elapsed_ms, interrupted)`.
+fn sleep_cancellable(ms: u64, cancel: Option<&AtomicBool>) -> (u64, bool) {
+    let started = Instant::now();
+    let target = Duration::from_millis(ms);
+    loop {
+        let elapsed = started.elapsed();
+        if elapsed >= target {
+            return (elapsed.as_millis() as u64, false);
+        }
+        if let Some(flag) = cancel {
+            if flag.load(Ordering::SeqCst) {
+                return (elapsed.as_millis() as u64, true);
+            }
+        }
+        let slice = (target - elapsed).min(Duration::from_millis(SLEEP_SLICE_MS));
+        std::thread::sleep(slice);
+    }
+}
+
+/// `cancel` is `Some` for background workers: `sleep` then wakes within
+/// [`SLEEP_SLICE_MS`] when the flag is raised (the step still returns `ok` and
+/// reports `"cancelled": true`; the worker loop turns that into a cancelled
+/// run). Synchronous steps pass `None`.
+fn exec_step(
+    client: &mut McpClient,
+    task: &mut Task,
+    step: &Value,
+    cancel: Option<&AtomicBool>,
+) -> Result<StepOutcome, String> {
     let op = step
         .get("op")
         .and_then(|v| v.as_str())
@@ -867,8 +1311,8 @@ fn exec_step(client: &mut McpClient, task: &mut Task, step: &Value) -> Result<St
         }
         "sleep" => {
             let ms = arg_u64(step, "ms")?;
-            std::thread::sleep(Duration::from_millis(ms));
-            StepOutcome::ok(json!({ "slept_ms": ms }))
+            let (slept_ms, interrupted) = sleep_cancellable(ms, cancel);
+            StepOutcome::ok(json!({ "slept_ms": slept_ms, "cancelled": interrupted }))
         }
         "expect" => expect_step(client, task, step)?,
         "close" => {

@@ -157,6 +157,13 @@ export interface TaskInfo {
   goal?: string;
   desktop?: string;
   state?: string;
+  /** True while an Alpha 12 background plan (`vd_task_run {wait:false}`) is executing. */
+  running?: boolean;
+  /** Step op in flight in the background worker, or null between steps. */
+  current_op?: string | null;
+  /** Finished / planned steps of the running plan (0 when idle). */
+  executed?: number;
+  total?: number;
   pid?: number | null;
   window?: number | null;
   step_count?: number;
@@ -174,6 +181,11 @@ export interface TaskStatusResult {
   goal?: string;
   desktop?: string;
   state?: string;
+  running?: boolean;
+  current_op?: string | null;
+  executed?: number;
+  total?: number;
+  last_run?: { ok: boolean; cancelled: boolean; executed: number; total: number; ms: number } | null;
   pid?: number | null;
   window?: number | null;
   step_count?: number;
@@ -196,9 +208,12 @@ export interface TaskStepResult {
 export interface TaskRunResult {
   ok: boolean;
   task_id: string;
+  /** Present when the call was accepted for background execution (`wait:false`). */
+  accepted?: boolean;
+  running?: boolean;
   executed: number;
   total: number;
-  steps: TaskStepResult[];
+  steps?: TaskStepResult[];
   desktop?: string;
   pid?: number | null;
   window?: number | null;
