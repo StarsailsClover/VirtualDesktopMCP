@@ -1,0 +1,90 @@
+{
+  "platform": "linux (vm) packaged linux-unpacked",
+  "version": "26.0.0-alpha.12",
+  "binaries": {
+    "mcp": {
+      "init_status": 200,
+      "serverInfo": {
+        "name": "vdmcp-mcp",
+        "version": "26.0.0-alpha.12"
+      },
+      "protocolVersion": "2025-06-18",
+      "session_len": 32,
+      "notification_status": 202,
+      "tools_count": 13,
+      "tools": [
+        "vd_status",
+        "vd_open",
+        "vd_list",
+        "vd_attach",
+        "vd_windows",
+        "vd_launch",
+        "vd_screenshot",
+        "vd_scan",
+        "vd_find",
+        "vd_act",
+        "vd_input",
+        "vd_close",
+        "vd_close_desktop"
+      ],
+      "tools_ok": true,
+      "vd_status_isError": false,
+      "delete_status": 204,
+      "after_delete_status": 404,
+      "pid": 7065,
+      "startup": "vdmcp-mcp 26.0.0-alpha.12 \u2014 Streamable HTTP listening on http://127.0.0.1:7371/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)"
+    },
+    "harness": {
+      "init_status": 200,
+      "serverInfo": {
+        "name": "vdmcp-harness",
+        "version": "26.0.0-alpha.12"
+      },
+      "protocolVersion": "2025-06-18",
+      "session_len": 32,
+      "notification_status": 202,
+      "tools_count": 7,
+      "tools": [
+        "vd_task_start",
+        "vd_task_run",
+        "vd_task_wait",
+        "vd_task_step",
+        "vd_task_status",
+        "vd_task_screenshot",
+        "vd_task_close"
+      ],
+      "tools_ok": true,
+      "empty_status": {
+        "ok": true,
+        "tasks": []
+      },
+      "status_ok": true,
+      "wait_unknown": {
+        "isError": true,
+        "text": "unknown task \"task-404\" (start one with vd_task_start)"
+      },
+      "wait_unknown_ok": true,
+      "missing_session_status": 400,
+      "delete_status": 204,
+      "after_delete_status": 404,
+      "pid": 7066,
+      "startup": "vdmcp-harness 26.0.0-alpha.12 \u2014 Streamable HTTP listening on http://127.0.0.1:7372/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)"
+    }
+  },
+  "checks": {
+    "mcp_startup": true,
+    "harness_startup": true,
+    "mcp_init": true,
+    "mcp_13_tools": true,
+    "mcp_notification_202": true,
+    "mcp_delete_204": true,
+    "harness_init": true,
+    "harness_7_tools": true,
+    "harness_notification_202": true,
+    "harness_empty_status": true,
+    "harness_wait_unknown_error": true,
+    "harness_missing_session_400": true,
+    "harness_delete_204": true
+  },
+  "allPassed": true
+}

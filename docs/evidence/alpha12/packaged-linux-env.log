@@ -1,0 +1,10 @@
+[7095:1223/184801.841528:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[7095:1223/184801.881653:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[7095:1223/184802.554857:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[7095:1223/184802.554903:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[7095:1223/184802.728201:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[7095:1223/184802.776194:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[7095:1223/184802.776524:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[7095:1223/184802.793880:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[7125:1223/184802.959169:ERROR:net/socket/ssl_client_socket_impl.cc:949] handshake failed; returned -1, SSL error code 1, net_error -202
+smoke prelude: {"appVersion":"26.0.0-alpha.12","electron":"45.8.2","chrome":"156.0.8078.159","node":"24.24.0","platform":"linux","serverPath":"/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/monitor/release/linux-unpacked/resources/bin/vdmcp-mcp","harnessPath":"/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/monitor/release/linux-unpacked/resources/bin/vdmcp-harness","packaged":true,"resourcesDir":"/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/monitor/release/linux-unpacked/resources"}

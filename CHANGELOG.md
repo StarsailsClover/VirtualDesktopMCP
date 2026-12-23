@@ -2,6 +2,99 @@
 
 <!-- GitHub@StarsailsClover -->
 
+## v26.0 Alpha 12 — 2026-12-23
+
+Parallel harness tasks — one `vdmcp-mcp` child per task, background plan runs
+and `vd_task_wait`. The harness no longer funnels every task through a single
+shared control pipe: `vd_task_start` lazily spawns a dedicated `vdmcp-mcp`
+child for the task, and `vd_task_run {wait:false}` returns immediately while
+the plan runs on a worker, polled with `vd_task_wait` (or `vd_task_status`).
+`TASK_TOOLS` grows 6 → 7; `vdmcp-mcp` (13 tools) and the monitor UI are
+unchanged. Version `26.0.0-alpha.12`.
+
+- **One child per task** (`crates/vdmcp-harness/src/lib.rs`): `Harness` no
+  longer owns a shared `McpClient`; it holds `tasks: Vec<Arc<TaskCell>>`, and
+  `TaskCell` keeps `TaskCtx { client: McpClient, task: Task }` in a slot plus
+  a `done` condvar, a `cancel: AtomicBool` and a read snapshot `TaskView`
+  (`desktop`, `state`, `pid`, `window`, `shots`, `step/ok/failed_count`,
+  `last_error`, `history`, `running`, `current_op`, `executed`, `total`,
+  `last_run`). `vd_task_start` → `spawn_inner()` spawns and initializes the
+  child (checks `serverInfo.name == "vdmcp-mcp"`) and runs `vd_open` on it;
+  `vd_task_status {}` still starts nothing.
+- **`vd_task_run` gains `wait`** (default `true`, backward compatible):
+  `wait:false` returns `{ok:true, accepted:true, running:true, state:"running",
+  executed:0, total, desktop, wait_tool:"vd_task_wait"}` and runs the plan on
+  a background thread (`run_plan_in_background`), refreshing the snapshot
+  after every step (`state:"running"`, non-empty `current_op` while a step is
+  in flight) and storing `last_run` (`RunSummary {ok, cancelled, executed,
+  total, steps, ms}`) when done — sync runs record `last_run` too.
+- **New tool `vd_task_wait {task_id, timeout_ms?}`**: default timeout 30 s
+  (`MAX_WAIT_TIMEOUT_MS = 86_400_000`, `0` = poll once). On timeout returns
+  `isError:false, {ok:false, timed_out:true, running:true, state:"running",
+  current_op, executed, total, desktop, timeout_ms}`; on completion
+  `{ok: run.ok, task_id, timed_out:false, running:false, ran:true, cancelled,
+  executed, total, steps, desktop, pid, window, state, ms}` (`isError =
+  !run.ok`). Idle task that never ran a plan: `{ok:true, ran:false,
+  timed_out:false, running:false, desktop, pid, window, state}`; idle task
+  with a previous run returns that summary (including a sync `vd_task_run`).
+  Unknown task / bad `timeout_ms` are tool errors.
+- **Concurrency guard**: while a plan runs in the background, `vd_task_step`,
+  `vd_task_run` and `vd_task_screenshot` return a tool error (`task <id> is
+  running a plan in the background; wait for it with vd_task_wait or cancel
+  it with vd_task_close`); `vd_task_status` is a non-blocking snapshot.
+- **Cancel and cleanup**: `exec_step` takes `cancel: Option<&AtomicBool>`;
+  `sleep` is sliced at 25 ms (`sleep_cancellable`, returns `(slept_ms,
+  interrupted)`; the step stays ok with `{slept_ms, cancelled}`). The worker
+  checks the flag before/after each step and at the end (`cancelled:true`,
+  `all_ok:false`). `vd_task_close` cancels a running plan → `wait_idle(None)`
+  → `vd_close_desktop {kill_processes:true}` on that task's own child →
+  removes the task → drops the client (kill + wait child); its result gains
+  `cancelled_run: bool`, and a failed close restores the ctx. `Harness::drop`
+  (stdio EOF / HTTP `DELETE`) cancels and waits for all tasks, closes every
+  still-open desktop, then drops each child.
+- **Status**: a single task now reports `running`, `current_op`, `executed`,
+  `total`, `last_run` and `history`; the task list item (`tasks[]`) adds
+  `running`, `current_op`, `executed`, `total` (so progress is visible while
+  a plan is in flight). After a run ends, `executed/total/current_op` reset —
+  read the final numbers from `last_run`.
+- **Monitor**: `TASK_OPS` whitelist adds `run.wait` and `wait` → `vd_task_wait`
+  (`task_id`, `timeout_ms`, 240 s → 120 s client timeout); `types.ts`
+  `TaskInfo`/`TaskStatusResult` gain the optional progress fields and
+  `TaskRunResult` gains `accepted?`/`running?`. No UI changes.
+- **Verification.**
+  - VM (Linux): `cargo test --workspace` green — core 7, harness 8 unit + 7
+    integration (new `crates/vdmcp-harness/tests/parallel_tasks.rs`,
+    `#![cfg(unix)]`, python3 fake inner MCP server, per-task desktop names
+    embedding its PID; a global `FORK_LOCK` serializes script writes and
+    `vd_task_start` to avoid `ETXTBSY`), `vdmcp-http` 7, `vdmcp-mcp` 10,
+    `vdmcp-uia` stub 6; `npm run build` + `npm test` 17/17; release binaries
+    `26.0.0-alpha.12`; live HTTP smoke (`docs/evidence/alpha12/
+    linux-http-smoke.json`, 13 checks: 13 mcp tools, 7 harness tools incl.
+    `vd_task_wait`, `DELETE` 204/404, no residual processes); Linux AppImage
+    rebuilt (127,315,066 B, `linux-unpacked` 291,088,177 B / 74 files),
+    packaged-binary HTTP smoke (`packaged-linux-http.json`, 13/13) and
+    packaged monitor env probe (`packaged-linux-env.*`, `packaged: true`,
+    `appVersion 26.0.0-alpha.12`).
+  - Windows 11 real device: MSVC debug (1 min 19 s) + release (2 min 46 s);
+    `cargo test -p vdmcp-harness -p vdmcp-core -p vdmcp-http` all pass
+    (unix-only integration skipped); real-device HTTP parallel E2E
+    (`docs/evidence/alpha12/win-http-live/report.json`, **34/34 checks**):
+    two tasks each spawn their own child (PIDs 24072 / 28800, desktops
+    `vdmcp-24072-0` / `vdmcp-28800-0`), `wait:false` returns in 17 ms / 46 ms,
+    both report `running` + `current_op:"launch"` simultaneously, busy
+    rejections, `wait` timeout with progress, each 6-step plan 6/6 ok
+    (2375 ms / 2244 ms, overlapping), two 4321 B screenshots, sync
+    `vd_task_step`/`vd_task_run` compatibility, `vd_task_close` cancels a
+    30 s sleep task (`cancelled_run:true`, 36 ms) and kills only its child,
+    `DELETE` with a running task returns 204 (84 ms) and kills its child, no
+    residual processes. Packaged `win-unpacked` binaries (`packaged-http/`)
+    and silently installed copy (`installed-http/`, NSIS `/S`, uninstalled
+    afterwards) both pass 34/34; `VirtualDesktopMCP-26.0.0-alpha.12-win-x64-
+    setup.exe` 122,461,292 B, `win-unpacked` 378,440,173 B / 76 files;
+    packaged monitor env probe `appVersion 26.0.0-alpha.12`, `packaged:true`.
+  - Design record: `_devdocs/alpha12-parallel-tasks.md`; evidence README:
+    `docs/evidence/alpha12/README.md`.
+
 ## v26.0 Alpha 11 — 2026-12-23
 
 Streamable HTTP for the built-in harness — `vdmcp-harness` can now be reached

@@ -30,12 +30,14 @@ fn usage() -> String {
          \x20 VDMCP_HARNESS_HTTP_TOKEN  bearer token when --token is not given\n\
          \x20 VDMCP_HTTP_TOKEN          fallback bearer token\n\
          \x20 VDMCP_MCP_SERVER          default inner vdmcp-mcp path\n\n\
-         Exposes the vd_task_* tools and spawns vdmcp-mcp as a child (default:\n\
-         sibling vdmcp-mcp binary next to this executable) to execute every task\n\
-         step through that server as an MCP client. In HTTP mode each session\n\
-         gets its own task table and its own vdmcp-mcp child; DELETE /mcp ends\n\
-         the session (closing desktops it left open). Loopback only unless a\n\
-         token is set (a non-loopback address without --token is refused).\n",
+         Exposes the vd_task_* tools. Each task lazily spawns its own vdmcp-mcp\n\
+         child (default: sibling vdmcp-mcp binary next to this executable) and\n\
+         drives it as an MCP client, so tasks run in parallel on separate\n\
+         pipes; vd_task_run {{wait:false}} runs a plan in the background and\n\
+         vd_task_wait collects it. In HTTP mode each session gets its own task\n\
+         table; DELETE /mcp ends the session (running plans are cancelled,\n\
+         desktops it left open are closed, children exit). Loopback only unless\n\
+         a token is set (a non-loopback address without --token is refused).\n",
         vdmcp_harness::VERSION,
         vdmcp_harness::DEFAULT_HTTP_ADDR
     )

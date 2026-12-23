@@ -31,7 +31,7 @@
       "vd_status_isError": false,
       "delete_status": 204,
       "after_delete_status": 404,
-      "pid": 5118,
+      "pid": 7047,
       "startup": "vdmcp-mcp 26.0.0-alpha.12 \u2014 Streamable HTTP listening on http://127.0.0.1:7361/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)"
     },
     "harness": {
@@ -67,7 +67,7 @@
       "missing_session_status": 400,
       "delete_status": 204,
       "after_delete_status": 404,
-      "pid": 5119,
+      "pid": 7048,
       "startup": "vdmcp-harness 26.0.0-alpha.12 \u2014 Streamable HTTP listening on http://127.0.0.1:7362/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)"
     }
   },
