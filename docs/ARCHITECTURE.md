@@ -104,12 +104,15 @@ outer MCP client ──stdio──► vdmcp-harness ──stdio (MCP client)─�
 - A task owns one desktop (`vd_open`), tracks the `pid` and current `window`
   from its `launch` step, an optional `out_dir` for PNG screenshots, and a
   history of step records (`op`, `ok`, `error`, `result`, `ms`).
-- Tools (7 since Alpha 12): `vd_task_start`, `vd_task_run` (declarative plan;
+- Tools (8 since Alpha 14): `vd_task_start`, `vd_task_run` (declarative plan;
   stops at the first failure unless `continue_on_error`; `wait:false` runs it
-  in the background), `vd_task_wait` (block until a background plan ends or
-  `timeout_ms` elapses, default 30 s), `vd_task_step` (one step),
+  in the background; rejected with `concurrency limit reached…` when
+  `max_running` plans already run), `vd_task_wait` (block until a background
+  plan ends or `timeout_ms` elapses, default 30 s), `vd_task_step` (one step),
   `vd_task_status` (non-blocking snapshot: counters, `running`, `current_op`,
-  `executed/total`, `last_run`, recent history, or all tasks),
+  `executed/total`, `last_run` with `failed_step`, recent history, or all
+  tasks + `max_running` / `running_count`), `vd_task_rename` (Alpha 14: set a
+  task's goal / label, 1–200 chars, allowed while running),
   `vd_task_screenshot` (PNG image block + metadata, saved when `out_dir` is
   set), `vd_task_close` (cancel a running plan, `vd_close_desktop` + drop the
   task's child + forget the task; returns `cancelled_run`).
@@ -122,10 +125,11 @@ outer MCP client ──stdio──► vdmcp-harness ──stdio (MCP client)─�
 - Bulky inner results are trimmed before returning: `controls` →
   `controls_count`, `candidates` → top 3 + `candidates_count`.
 - `Harness::drop` best-effort closes open desktops and kills the inner server.
-- Not yet done: running the harness process itself with
-  `lpDesktop = WinSta0\<name>` and reconnecting to the control plane (its
-  children would then inherit the private desktop); an LLM planner inside the
-  harness — today the outer agent supplies the plan or individual steps.
+- Alpha 14 hosts the harness process itself on a private desktop
+  `WinSta0\vdmcp-harness-<pid>` and keeps the control-plane connection alive
+  through inherited stdio handles (see the Alpha 14 section). Not yet done: an
+  LLM planner inside the harness — today the outer agent supplies the plan or
+  individual steps.
 
 Verification: `vdmcp desktop harness-smoke --harness vdmcp-harness.exe
 --target vdmcp-target.exe --out smoke-out` (12 checks, 17-step plan, evidence
@@ -664,12 +668,175 @@ bump the version to `26.0.0-alpha.13` (no behaviour change, tool counts stay
   - Design record: `_devdocs/alpha13-parallel-task-console.md`; evidence
     README: `docs/evidence/alpha13/README.md`.
 
+## Alpha 14 — harness private-desktop self-hosting + task console polish
+
+### Harness on `lpDesktop`, reconnected to the control plane
+
+`crates/vdmcp-harness/src/host.rs` (Windows) turns `vdmcp-harness` into a
+two-process pair whenever it starts serving (stdio or Streamable HTTP):
+
+```text
+supervisor (original pid, stays on its desktop, silent)
+  ├─ vdmcp_core::Desktop::create("vdmcp-harness-<supervisor pid>")   WinSta0\vdmcp-harness-<pid>
+  ├─ SetHandleInformation(STD_IN/OUT/ERR, HANDLE_FLAG_INHERIT)
+  ├─ env VDMCP_HARNESS_HOSTED=<desktop>
+  ├─ CreateProcessW(same exe, same args, lpDesktop="WinSta0\vdmcp-harness-<pid>",
+  │     STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW / SW_HIDE, bInheritHandles=true,
+  │     CREATE_NO_WINDOW)
+  ├─ CreateJobObjectW + JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE + AssignProcessToJobObject(child)
+  └─ WaitForSingleObject(child) → exit with child's code; CloseHandle(job/proc) + CloseDesktop
+hosted child (on the private desktop)
+  ├─ inherits stdin/stdout/stderr pipes → the same stdio MCP client / monitor / HTTP caller
+  ├─ GetThreadDesktop + GetUserObjectInformationW(UOI_NAME) → stderr line
+  │     "vdmcp-harness <ver> — running on private desktop WinSta0\vdmcp-harness-<pid>"
+  └─ serves MCP as before (stdio loop or vdmcp_http::serve)
+```
+
+- **Why inherited stdio = "reconnecting"**: the hosted child cannot rely on
+  being launched by the client directly; it keeps the supervisor's stdio
+  handles, so the control plane never notices the hop. The supervisor only
+  waits (it never reads stdin, so it cannot steal MCP bytes).
+- **Children inherit the desktop**: the per-task `vdmcp-mcp` children spawned
+  by `Harness::spawn_inner` (and any console window the OS creates for them)
+  inherit `vdmcp-harness-<pid>`; `vdmcp-mcp`'s `vd_open` still creates task
+  desktops (`vdmcp-<childpid>-<n>`) in `WinSta0`, so task semantics and
+  `vd_attach` are unchanged.
+- **Lifecycle**: the supervisor holds the desktop handle and a kill-on-close
+  job object; killing the supervisor (even `TerminateProcess`) closes the job
+  and tears down the child (and its descendants), and the desktop disappears
+  once the child is gone (verified on Windows 11: two harness processes
+  32444 → 13252, `EnumDesktopsW` lists `vdmcp-harness-32444`; after
+  `Stop-Process -Force 32444` no harness processes and no such desktop remain).
+- **Opt-out / fallback**: `--no-private-desktop` or
+  `VDMCP_HARNESS_NO_DESKTOP=1` skips hosting (single process, no hosted line);
+  if `CreateDesktopW` / `CreateProcessW` fails the harness logs one warning to
+  stderr and serves on the current desktop. `--help` / `--version` never
+  host; non-Windows `host.rs` is a no-op.
+- **Underlying dependencies**: `vdmcp-harness` now depends on `vdmcp-core`
+  (windows only) and enables `windows` crate features `Win32_Foundation`,
+  `Win32_Security`, `Win32_System_Console`, `Win32_System_JobObjects`,
+  `Win32_System_StationsAndDesktops`, `Win32_System_Threading`,
+  `Win32_UI_HiDpi`, `Win32_UI_WindowsAndMessaging`.
+
+### Harness tool surface changes
+
+- **`vd_task_rename {task_id, goal}`** (7 → 8 tools): trims `goal`, requires
+  1–200 characters, returns `{ok, task_id, goal}`; changes only
+  `TaskCell.goal` (now `Mutex<String>`) so it works while a plan is running;
+  unknown task / empty / too long are tool errors and leave the old label.
+- **`last_run.failed_step`**: `RunSummary` gains
+  `failed_step: Option<FailedStep { index (0-based in the plan), op }>`,
+  recorded by the first failed step in both the sync loop and the background
+  worker. `vd_task_status` single-task and list rows serialize
+  `{ok, cancelled, executed, total, ms, failed_step}` (success → `null`), and
+  every list row now includes `last_run` so the monitor can show a failed
+  step without a detail call.
+- **Concurrency cap**: `DEFAULT_MAX_RUNNING = 4`, `MAX_RUNNING_LIMIT = 16`;
+  `--max-running <N>` / `VDMCP_HARNESS_MAX_RUNNING` / `Harness::with_max_running`.
+  `tool_task_run` counts `running_plans()` (cells whose slot is `running`)
+  before taking the context and returns `concurrency limit reached: N plan(s)
+  already running (max_running M); wait with vd_task_wait or cancel one with
+  vd_task_close before starting another` (a tool error, `isError:true`) for
+  both background and sync runs. Rejected runs leave the task idle with no
+  `last_run`. `vd_task_status {}` adds `max_running` and `running_count`.
+
+### Monitor task console polish
+
+- `TaskPanel.tsx`: filter row (`#vdmcp-task-filter` matches goal / task_id /
+  desktop case-insensitively; 「只看运行中」 toggle `data-action="task-filter-running"`,
+  `aria-pressed`, accent-soft when on; `.task-filter-empty` 「没有匹配的任务」);
+  row wrapper `.task-item-wrap` (flex, owns the bottom hairline and the active
+  left 2px accent) around the existing `.task-item[data-action="task-select"]`
+  button plus a row-level lucide `Pencil` trigger (`data-action="task-rename"`,
+  `opacity:0` until hover / active / focus-visible). Editing replaces the row
+  with `data-action="task-rename-input"` + save (`task-rename-save`) / cancel
+  (`task-rename-cancel`), Enter commits, Esc cancels; empty draft is rejected
+  locally (「任务名不能为空」). `commitRename` calls `rename` → `vd_task_rename`,
+  updates `tasks[].goal`, logs 「任务 <id> 已重命名为「…」」.
+- Row state (`taskRowState`): running → `运行中 executed/total · current_op`
+  (`is-running`); idle with `last_run` → `完成 x/y` / `已取消 x/y` /
+  `失败 · 第 N 步 op` (`is-failed` → `--danger`) / `失败 x/y`; else raw
+  `state`. Selected rows show the same text as before for running tasks
+  (compatible with the Alpha 13 prelude assertions).
+- Cap UI: `maxRunning` comes from `status {}.max_running`; the status line
+  appends `· 运行中 x/y` and `· 已达并发上限` (`.task-status-count.is-cap`,
+  `--danger`), `运行计划` is disabled at the cap with a title explaining it,
+  and `handleRun` guards locally as well (the harness remains authoritative).
+- Snapshot: `TaskSnapshot` adds `max_running`, `filter`, `only_running`,
+  `renaming`; each `tasks[]` item adds `last_run` (`TaskLastRun` in
+  `types.ts` with `failed_step?: {index, op} | null`). `TASK_OPS` gains
+  `rename: { tool: "vd_task_rename", keys: ["task_id", "goal"], timeoutMs: 15000 }`.
+- `main.cjs`: `webPreferences.backgroundThrottling: false` (occluded Chromium
+  windows clamp timers to ~1 s, which froze the 300 ms task poll and 1.2 s
+  live refresh and stretched the E2E's `sleep(120)` to ~1 s); smoke
+  `capturePage()` retries up to 5 × 350 ms on transient `UnknownVizError`
+  after the prelude already succeeded.
+
+### Tests and verification
+
+- VM Linux: `cargo test --workspace` green (core 7, harness 8 + 10,
+  vdmcp-http 7, vdmcp-mcp 10, uia stub 6). New integration tests in
+  `crates/vdmcp-harness/tests/parallel_tasks.rs`:
+  `concurrency_cap_rejects_runs_beyond_max_running_and_recovers`,
+  `rename_updates_the_label_even_while_a_plan_is_running`,
+  `status_list_exposes_last_run_and_failed_step`. `npm run build`,
+  `npm test` 17/17. Release binaries report `26.0.0-alpha.14`; AppImage
+  `VirtualDesktopMCP-26.0.0-alpha.14-linux-x86_64.AppImage` (127,327,328 B;
+  `linux-unpacked` 74 files, `du -sb` 291,118,823 B, file-size sum
+  291,102,439 B, bundled `vdmcp-harness` 819,400 B / `vdmcp-mcp`
+  2,187,800 B). `docs/evidence/alpha14/linux-http-smoke.json` and
+  `packaged-linux-http.json` 17/17 each (no hosted line on Linux, 8 tools,
+  `max_running:4 / running_count:0`, unknown-task wait & rename errors,
+  missing session 400, DELETE 204 → 404, `--version`/`--help` flags, no
+  residual processes); `packaged-linux-env.*` `packaged:true`,
+  `appVersion 26.0.0-alpha.14`.
+- Windows 11 real device (MSVC): debug build 27–38 s, release 2 min 11 s.
+  `docs/evidence/alpha14/win-http-live/report.json` **35/35** on release
+  binaries, `packaged-http/report.json` 35/35 on `win-unpacked` binaries and
+  `installed-http/report.json` 35/35 on the silently installed copy
+  (supervisor→child 32444→13252 / 34732→11156 / 41856→36120; desktops
+  `vdmcp-harness-<supervisor>` enumerated; 8 tools; rename incl. while
+  running; cap rejection for background + sync at 2/2; list
+  `last_run.failed_step = {index:1, op:"expect"}` from a real
+  `launch → expect missing text` failure; DELETE 204 → 404; killing the
+  supervisor removes child + desktop; `--no-private-desktop --max-running 3`
+  probe is a single process with `max_running:3`; no residual `vdmcp-*`).
+- New real-DOM prelude `monitor/scripts/prelude-tasks-polish-e2e.js`
+  (needs `VDMCP_HARNESS_MAX_RUNNING=2`): dev build light / dark / scroll
+  `ok:true` (`tasks-polish-light/dark/light-bottom.*`), packaged exe
+  (`packaged-tasks-polish-light.*`) and installed exe
+  (`installed-tasks-polish-light.*`) `ok:true`; final snapshot 4 tasks,
+  `running_count 2`, `max_running 2`, `selected D 1/2 · sleep`, status line
+  「运行中 2/2 · 已达并发上限」. Covers: A/B running 2/2 → C idle run button
+  disabled + cap hint; A/B finish 「完成 6/6」; C failing plan row
+  「失败 · 第 2 步 expect」 with `.is-failed` + `.task-error` step 2; rename A
+  ok, B empty rejected then renamed and closed (2 rows); text filter hits C /
+  empty state / clears; 「只看运行中」 empty then 2 rows (D/E) then back to 4.
+  Older preludes regress 7/7 (`regression/`: e2e, live, attach, palette,
+  task, task-branches, tasks-parallel); `prelude-task-branches-e2e` hit the
+  transient `capturePage` `UnknownVizError` once after its prelude returned
+  `ok:true`, which motivated the retry loop, and passed on rerun.
+- Packaging: setup exe 122,477,102 B; `win-unpacked` 76 files /
+  378,497,753 B (bundled `vdmcp-harness.exe` 797,696 B, `vdmcp-mcp.exe`
+  2,260,480 B); `packaged-win-env.*` `appVersion 26.0.0-alpha.14`.
+- Design record: `_devdocs/alpha14-private-desktop-and-task-console-polish.md`;
+  evidence README: `docs/evidence/alpha14/README.md`.
+
 ## Next layers (not yet implemented)
-- Alpha 14+: harness running on `lpDesktop` with callback, SSE streaming /
-  server-initiated messages, code signing and macOS verification; task-console
-  follow-ups (task rename/filter, inline failed-step markers, concurrency cap).
+- Alpha 15+: SSE streaming / server-initiated messages, code signing and
+  macOS verification; task-console extras (state filters, configurable cap UI,
+  persisted task history); optional custom name / reuse for the harness host
+  desktop.
 
 ## Measured quirks (Windows 11 10.0.28020, 125% scaling)
+
+- Chromium clamps timers of an **occluded** Electron window to ~1 s
+  (`setTimeout(120)` measured ~1.0 s), which breaks the 300 ms task poll and
+  the 1.2 s live refresh; the monitor sets `backgroundThrottling: false`.
+- `webContents.capturePage()` can reject once with `UnknownVizError` right
+  after the window was occluded / switched; retrying after ~350 ms succeeds.
+- `EnumDesktopsW` in a PowerShell helper must use a Unicode-delegated
+  callback (otherwise names come back truncated to their first character).
 
 - `EnumDesktopWindows` on a freshly created desktop with **no windows yet**
   returns FALSE / ERROR_INVALID_HANDLE (6). After a GUI process is launched on

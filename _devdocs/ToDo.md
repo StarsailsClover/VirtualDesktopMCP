@@ -172,3 +172,21 @@
 - [x] 文档：CHANGELOG、README EN/ZH、ARCHITECTURE（Alpha 13 章节 + Next layers）、`_devdocs/alpha13-parallel-task-console.md`、`docs/evidence/alpha13/README.md`、ToDo 勾选、提交推送 `v26.0`
 
 完成记录：`00e94b7`（监视台并行任务台）、`ebcfa45`（E2E prelude + 失败路径烟测清理）、`1f76fcc`（Windows 证据：tasks-light/dark、packaged/installed、packaged-win-env、6 个回归）；Linux 证据与文档见后续提交。
+
+## v26.0 Alpha 14（Harness 私有桌面自托管 + 任务台打磨）
+
+- [x] 版本升到 `26.0.0-alpha.14`（Cargo workspace + lock、monitor package.json + lock、mcp-client）
+- [x] `vdmcp-harness`：新 `src/host.rs`（Windows）——服务启动前 `CreateDesktopW("vdmcp-harness-<pid>")` + `CreateProcessW(lpDesktop, STARTF_USESTDHANDLES, CREATE_NO_WINDOW)` 自托管子进程并继承 stdin/stdout/stderr；supervisor 等子进程透传退出码，Job Object `KILL_ON_JOB_CLOSE` 防残留；`VDMCP_HARNESS_HOSTED`；hosted 子进程 stderr 打印 `running on private desktop WinSta0\vdmcp-harness-<pid>`；`--no-private-desktop` / `VDMCP_HARNESS_NO_DESKTOP=1`；失败回退并警告；`--help`/`--version` 不自托管；非 Windows no-op
+- [x] `vd_task_rename {task_id, goal}`（`TASK_TOOLS` 7 → 8；trim 后 1–200 字符；`TaskCell.goal: Mutex<String>` 运行中可改名）
+- [x] `RunSummary.failed_step = {index, op}`（同步与后台都记录）；`vd_task_status` 单任务与列表项 `last_run` 同构输出；`status {}` 加 `max_running` / `running_count`
+- [x] 并发上限：`DEFAULT_MAX_RUNNING=4`、`MAX_RUNNING_LIMIT=16`、`--max-running <N>` / `VDMCP_HARNESS_MAX_RUNNING`、`Harness::with_max_running`；`vd_task_run` 后台/同步超限时工具错误 `concurrency limit reached…` 且不触碰被拒任务
+- [x] 集成测试（`tests/parallel_tasks.rs`，`#[cfg(unix)]` 假内层 MCP）：`concurrency_cap_rejects_runs_beyond_max_running_and_recovers`、`rename_updates_the_label_even_while_a_plan_is_running`、`status_list_exposes_last_run_and_failed_step`
+- [x] 监视台 TaskPanel：过滤行（`#vdmcp-task-filter` + 「只看运行中」 `task-filter-running` + `.task-filter-empty`）、行内重命名（`task-rename` 铅笔按钮 → `task-rename-input` + save/cancel，Enter/Esc，空名「任务名不能为空」）、行状态 `完成 x/y` / `已取消 x/y` / `失败 · 第 N 步 op`（`is-failed`）、并发上限提示 `运行中 x/y · 已达并发上限` 与到上限禁用「运行计划」；`TASK_OPS.rename`；`types.ts` `TaskFailedStep` / `TaskLastRun` / `max_running` / `running_count`；快照新字段
+- [x] `main.cjs`：`backgroundThrottling: false`（遮挡时 Chromium 定时器钳到 1 s）；烟测 `capturePage()` 对 `UnknownVizError` 重试 5×350 ms
+- [x] 新真实 DOM E2E `monitor/scripts/prelude-tasks-polish-e2e.js`（需 `VDMCP_HARNESS_MAX_RUNNING=2`）：A/B 并跑到 2/2 上限 → C 运行禁用与上限提示 → A/B 完成 6/6 → C 失败行进「失败 · 第 2 步 expect」→ A 重命名、B 空名校验后改名并关闭 → 过滤 / 只看运行中 → D/E 并行 `1/2 · sleep` 50% 进度条（scroll 模式截底部）
+- [x] VM：`cargo test --workspace`（core 7、harness 8+10、http 7、mcp 10、uia 6）、`npm run build`、`npm test` 17/17；release + `dist:linux` 产出 `VirtualDesktopMCP-26.0.0-alpha.14-linux-x86_64.AppImage`（127,327,328 B；`linux-unpacked` 74 文件 / `du -sb` 291,118,823 B；内置 harness 819,400 B / mcp 2,187,800 B 均 alpha.14）；HTTP 冒烟 `linux-http-smoke.json` 与 `packaged-linux-http.json` 各 17/17；`packaged-linux-env.*` `appVersion 26.0.0-alpha.14`
+- [x] Windows 11 真机：debug/release 编译；真机 HTTP E2E 35/35 × 3（`win-http-live` / `packaged-http` / `installed-http`）；`EnumDesktopsW` 验证 hosted 桌面存在、supervisor→child、杀 supervisor 连带清理；`--no-private-desktop --max-running 3` 探针；任务台打磨 E2E：开发版浅色/深色/底部滚动、打包版、静默安装版均 `ok:true`；7 个旧 prelude 回归通过；`packaged-win-env.*` `appVersion 26.0.0-alpha.14`；静默卸载干净无残留
+- [x] 打包：Windows setup `122,477,102 B`、`win-unpacked` 76 文件 / `378,497,753 B`（内置 harness 797,696 B / mcp 2,260,480 B）
+- [x] 文档：CHANGELOG、README EN/ZH、ARCHITECTURE（Alpha 14 章节 + Next layers + quirks）、`_devdocs/alpha14-private-desktop-and-task-console-polish.md`、`docs/evidence/alpha14/README.md`、ToDo 勾选、提交推送 `v26.0`
+
+完成记录：`4e0d5ae`（核心 + 监视台 + 版本）、`bca42e3`（backgroundThrottling + prelude/host.rs 修复）、`8cdcc9b`（capturePage 重试）、`51757b9`（Windows 证据）。
