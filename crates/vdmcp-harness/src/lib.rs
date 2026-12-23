@@ -34,6 +34,7 @@
 //! | `close_desktop` | `vd_close_desktop` | marks the task closed |
 
 mod client;
+pub mod host;
 
 use client::McpClient;
 use serde_json::{Value, json};
@@ -52,9 +53,15 @@ pub const TASK_TOOLS: &[&str] = &[
     "vd_task_wait",
     "vd_task_step",
     "vd_task_status",
+    "vd_task_rename",
     "vd_task_screenshot",
     "vd_task_close",
 ];
+
+/// Default cap on plans running at the same time in one harness session.
+pub const DEFAULT_MAX_RUNNING: usize = 4;
+/// Upper bound accepted for `max_running` (env `VDMCP_HARNESS_MAX_RUNNING` / `--max-running`).
+pub const MAX_RUNNING_LIMIT: usize = 16;
 
 /// `vd_task_wait` default / maximum wait (ms).
 pub const DEFAULT_WAIT_TIMEOUT_MS: u64 = 30_000;
@@ -219,7 +226,7 @@ pub fn tool_defs() -> Value {
         },
         {
             "name": "vd_task_run",
-            "description": "Run a list of plan steps inside the task's private desktop. Each step is an object with an `op`: open | launch | windows | scan | find | act | input | screenshot | sleep | expect | close | close_desktop. Steps call vdmcp-mcp tools over MCP as a client. `expect` asserts: kind text (control name/value contains `text`), toggle (control `name` has toggle_state `state`, default on), value (control `automation_id` has `value` == `equals`), log (file contains `contains`), last (dotted `path` into the previous step's result, compared with `equals` or `contains`), file_exists. Stops at the first failed step unless continue_on_error=true. With wait=false (default true) the plan runs on a background worker thread: the call returns at once with {accepted:true, running:true, state:\"running\"}, the task reports state \"running\" in vd_task_status, and vd_task_wait returns the run summary; while a plan runs the task rejects vd_task_step / vd_task_run / vd_task_screenshot. Other tasks are unaffected.",
+            "description": "Run a list of plan steps inside the task's private desktop. Each step is an object with an `op`: open | launch | windows | scan | find | act | input | screenshot | sleep | expect | close | close_desktop. Steps call vdmcp-mcp tools over MCP as a client. `expect` asserts: kind text (control name/value contains `text`), toggle (control `name` has toggle_state `state`, default on), value (control `automation_id` has `value` == `equals`), log (file contains `contains`), last (dotted `path` into the previous step's result, compared with `equals` or `contains`), file_exists. Stops at the first failed step unless continue_on_error=true. With wait=false (default true) the plan runs on a background worker thread: the call returns at once with {accepted:true, running:true, state:\"running\"}, the task reports state \"running\" in vd_task_status, and vd_task_wait returns the run summary; while a plan runs the task rejects vd_task_step / vd_task_run / vd_task_screenshot. Other tasks are unaffected. At most max_running plans may run at once in a session; beyond that this returns a tool error.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -260,10 +267,23 @@ pub fn tool_defs() -> Value {
         },
         {
             "name": "vd_task_status",
-            "description": "Report one task (goal, desktop, state, running, current_op, executed/total, pid, window, step_count, ok_count, failed_count, last_run, recent history) or, without task_id, list all tasks. Never blocks behind a running plan: it reads a snapshot the worker refreshes after every step.",
+            "description": "Report one task (goal, desktop, state, running, current_op, executed/total, pid, window, step_count, ok_count, failed_count, last_run with failed_step, recent history) or, without task_id, list all tasks (each with last_run) plus max_running / running_count. Never blocks behind a running plan: it reads a snapshot the worker refreshes after every step.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "task_id": task_id },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "vd_task_rename",
+            "description": "Rename a task: set its goal/label to a new non-empty string (max 200 characters after trimming). Works while a plan is running; returns {ok, task_id, goal}.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "task_id": task_id,
+                    "goal": { "type": "string", "description": "New task goal / label (1–200 characters)." }
+                },
+                "required": ["task_id", "goal"],
                 "additionalProperties": false
             }
         },
@@ -380,6 +400,19 @@ impl ToolOutput {
 /// Summary of one plan execution (`vd_task_run` synchronous or background).
 /// Stored as the task's `last_run` so `vd_task_wait` can answer after the
 /// fact and `vd_task_status` can report it.
+#[derive(Debug, Clone)]
+struct FailedStep {
+    /// Zero-based index of the step inside the plan.
+    index: usize,
+    op: String,
+}
+
+impl FailedStep {
+    fn to_json(&self) -> Value {
+        json!({ "index": self.index, "op": self.op })
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 struct RunSummary {
     ok: bool,
@@ -388,6 +421,23 @@ struct RunSummary {
     total: usize,
     steps: Vec<Value>,
     ms: u64,
+    /// First step that failed in this run (None when everything passed, when
+    /// the run was cancelled before any failure, or for legacy runs).
+    failed_step: Option<FailedStep>,
+}
+
+impl RunSummary {
+    /// Compact summary used by `vd_task_status` (single task and list rows).
+    fn summary_json(&self) -> Value {
+        json!({
+            "ok": self.ok,
+            "cancelled": self.cancelled,
+            "executed": self.executed,
+            "total": self.total,
+            "ms": self.ms,
+            "failed_step": self.failed_step.as_ref().map(FailedStep::to_json),
+        })
+    }
 }
 
 /// Read-only snapshot of a task, refreshed by whichever thread currently owns
@@ -455,7 +505,7 @@ struct Slot {
 /// background worker thread (if a plan is running).
 struct TaskCell {
     id: String,
-    goal: String,
+    goal: Mutex<String>,
     slot: Mutex<Slot>,
     done: Condvar,
     cancel: AtomicBool,
@@ -472,7 +522,7 @@ impl TaskCell {
         let view = TaskView::from_task(&ctx.task);
         Self {
             id,
-            goal,
+            goal: Mutex::new(goal),
             slot: Mutex::new(Slot { ctx: Some(ctx), running: false }),
             done: Condvar::new(),
             cancel: AtomicBool::new(false),
@@ -551,6 +601,8 @@ pub struct Harness {
     tasks: Vec<Arc<TaskCell>>,
     next_task: u64,
     server_info: Value,
+    /// Cap on plans running at the same time in this harness session (Alpha 14).
+    max_running: usize,
 }
 
 impl Default for Harness {
@@ -561,12 +613,28 @@ impl Default for Harness {
 
 impl Harness {
     pub fn new(server_path: Option<PathBuf>) -> Self {
+        Self::with_max_running(server_path, DEFAULT_MAX_RUNNING)
+    }
+
+    /// Harness with an explicit concurrency cap (clamped to at least 1).
+    pub fn with_max_running(server_path: Option<PathBuf>, max_running: usize) -> Self {
         Self {
             server_path,
             tasks: Vec::new(),
             next_task: 0,
             server_info: Value::Null,
+            max_running: max_running.max(1),
         }
+    }
+
+    /// Configured concurrency cap (plans running at the same time).
+    pub fn max_running(&self) -> usize {
+        self.max_running
+    }
+
+    /// Number of background plans currently running in this session.
+    fn running_plans(&self) -> usize {
+        self.tasks.iter().filter(|cell| lock(&cell.slot).running).count()
     }
 
     /// Spawn a fresh `vdmcp-mcp` child for one task and perform the MCP
@@ -602,6 +670,7 @@ impl Harness {
             "vd_task_wait" => self.tool_task_wait(&args),
             "vd_task_step" => self.tool_task_step(&args),
             "vd_task_status" => self.tool_task_status(&args),
+            "vd_task_rename" => self.tool_task_rename(&args),
             "vd_task_screenshot" => self.tool_task_screenshot(&args),
             "vd_task_close" => self.tool_task_close(&args),
             other => Err(format!("unknown tool {other:?}")),
@@ -716,6 +785,13 @@ impl Harness {
             return Err("argument `plan` is empty".into());
         }
         let idx = self.task_index(&task_id)?;
+        let active = self.running_plans();
+        if active >= self.max_running {
+            return Err(format!(
+                "concurrency limit reached: {active} plan(s) already running (max_running {}); wait with vd_task_wait or cancel one with vd_task_close before starting another",
+                self.max_running
+            ));
+        }
         let cell = self.tasks[idx].clone();
         let mut ctx = cell.take_ctx()?;
         let total = plan.len();
@@ -757,6 +833,7 @@ impl Harness {
         let started = Instant::now();
         let mut results: Vec<Value> = Vec::new();
         let mut all_ok = true;
+        let mut failed_step: Option<FailedStep> = None;
         for (i, step) in plan.iter().enumerate() {
             let op = step.get("op").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let step_started = Instant::now();
@@ -780,6 +857,9 @@ impl Harness {
             }));
             if !outcome.ok {
                 all_ok = false;
+                if failed_step.is_none() {
+                    failed_step = Some(FailedStep { index: i, op: op.clone() });
+                }
                 if !continue_on_error {
                     break;
                 }
@@ -792,6 +872,7 @@ impl Harness {
             total,
             steps: results.clone(),
             ms: started.elapsed().as_millis() as u64,
+            failed_step,
         };
         lock(&cell.view).last_run = Some(summary);
         let payload = json!({
@@ -895,19 +976,11 @@ impl Harness {
                     .rev()
                     .map(|r| json!({ "index": r.index, "op": r.op, "ok": r.ok, "error": r.error, "ms": r.ms }))
                     .collect();
-                let last_run = view.last_run.as_ref().map(|r| {
-                    json!({
-                        "ok": r.ok,
-                        "cancelled": r.cancelled,
-                        "executed": r.executed,
-                        "total": r.total,
-                        "ms": r.ms,
-                    })
-                });
+                let last_run = view.last_run.as_ref().map(RunSummary::summary_json);
                 Ok(ToolOutput::ok(json!({
                     "ok": true,
                     "task_id": cell.id,
-                    "goal": cell.goal,
+                    "goal": lock(&cell.goal).clone(),
                     "desktop": view.desktop,
                     "state": view.state,
                     "running": view.running,
@@ -933,7 +1006,7 @@ impl Harness {
                         let view = lock(&cell.view);
                         json!({
                             "task_id": cell.id,
-                            "goal": cell.goal,
+                            "goal": lock(&cell.goal).clone(),
                             "desktop": view.desktop,
                             "state": view.state,
                             "running": view.running,
@@ -943,13 +1016,37 @@ impl Harness {
                             "pid": view.pid,
                             "window": view.window,
                             "step_count": view.step_count,
+                            "ok_count": view.ok_count,
                             "failed_count": view.failed_count,
+                            "last_run": view.last_run.as_ref().map(RunSummary::summary_json),
                         })
                     })
                     .collect();
-                Ok(ToolOutput::ok(json!({ "ok": true, "tasks": tasks })))
+                Ok(ToolOutput::ok(json!({
+                    "ok": true,
+                    "tasks": tasks,
+                    "max_running": self.max_running,
+                    "running_count": self.running_plans(),
+                })))
             }
         }
+    }
+
+    /// Rename a task (its goal / label). Allowed while a plan is running:
+    /// only the label in `TaskCell` changes, the task context is untouched.
+    fn tool_task_rename(&mut self, args: &Value) -> Result<ToolOutput, String> {
+        let task_id = arg_str(args, "task_id")?;
+        let raw = arg_str(args, "goal")?;
+        let goal = raw.trim();
+        if goal.is_empty() {
+            return Ok(ToolOutput::err("argument `goal` must not be empty"));
+        }
+        if goal.chars().count() > 200 {
+            return Ok(ToolOutput::err("argument `goal` is too long (max 200 characters)"));
+        }
+        let idx = self.task_index(&task_id)?;
+        *lock(&self.tasks[idx].goal) = goal.to_string();
+        Ok(ToolOutput::ok(json!({ "ok": true, "task_id": task_id, "goal": goal })))
     }
 
     fn tool_task_screenshot(&mut self, args: &Value) -> Result<ToolOutput, String> {
@@ -1077,6 +1174,7 @@ fn run_plan_in_background(cell: Arc<TaskCell>, mut ctx: TaskCtx, plan: Vec<Value
     let mut steps: Vec<Value> = Vec::new();
     let mut all_ok = true;
     let mut cancelled = false;
+    let mut failed_step: Option<FailedStep> = None;
     for (i, step) in plan.iter().enumerate() {
         if cell.cancel.load(Ordering::SeqCst) {
             cancelled = true;
@@ -1111,6 +1209,9 @@ fn run_plan_in_background(cell: Arc<TaskCell>, mut ctx: TaskCtx, plan: Vec<Value
         cell.publish(&ctx.task, true, None, steps.len(), total);
         if !outcome.ok {
             all_ok = false;
+            if failed_step.is_none() {
+                failed_step = Some(FailedStep { index: i, op: op.clone() });
+            }
             if !continue_on_error {
                 break;
             }
@@ -1129,6 +1230,7 @@ fn run_plan_in_background(cell: Arc<TaskCell>, mut ctx: TaskCtx, plan: Vec<Value
         total,
         steps,
         ms: started.elapsed().as_millis() as u64,
+        failed_step,
     };
     lock(&cell.view).last_run = Some(summary);
     cell.publish(&ctx.task, false, None, 0, 0);
@@ -1602,9 +1704,14 @@ pub const DEFAULT_HTTP_ADDR: &str = "127.0.0.1:7332";
 /// own task table and its own lazily spawned `vdmcp-mcp` child), and its
 /// `Drop` closes any desktop the session left open when the session is
 /// deleted or the process exits.
-pub fn serve_http(addr: &str, token: Option<String>, server_path: Option<PathBuf>) -> std::io::Result<()> {
+pub fn serve_http(
+    addr: &str,
+    token: Option<String>,
+    server_path: Option<PathBuf>,
+    max_running: usize,
+) -> std::io::Result<()> {
     vdmcp_http::serve(SERVER_NAME, VERSION, addr, token, move || {
-        Server::new(Harness::new(server_path.clone()))
+        Server::new(Harness::with_max_running(server_path.clone(), max_running))
     })
 }
 

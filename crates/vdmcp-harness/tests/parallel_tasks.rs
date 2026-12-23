@@ -102,6 +102,13 @@ impl Client {
         }
     }
 
+    fn with_max(max_running: usize) -> Self {
+        Self {
+            server: Server::new(Harness::with_max_running(Some(fake_server_path()), max_running)),
+            next_id: 0,
+        }
+    }
+
     fn call(&mut self, name: &str, args: Value) -> Reply {
         self.next_id += 1;
         let line = json!({
@@ -455,4 +462,159 @@ fn dropping_the_harness_mid_plan_cancels_the_worker_and_kills_the_child() {
         "drop waited too long for the background plan: {:?}",
         started.elapsed()
     );
+}
+
+// ---------------------------------------------------------------------------
+// Alpha 14: concurrency cap, rename, list last_run / failed_step
+// ---------------------------------------------------------------------------
+
+#[cfg(target_os = "linux")]
+#[test]
+fn concurrency_cap_rejects_runs_beyond_max_running_and_recovers() {
+    let mut c = Client::with_max(2);
+    let t0 = c.start("cap-0");
+    let t1 = c.start("cap-1");
+    let t2 = c.start("cap-2");
+
+    let st = c.call("vd_task_status", json!({}));
+    assert_eq!(st.payload["max_running"], 2, "{:?}", st.payload);
+    assert_eq!(st.payload["running_count"], 0, "{:?}", st.payload);
+
+    let run_long = json!([{"op": "sleep", "ms": 350}]);
+    let r0 = c.call("vd_task_run", json!({"task_id": t0, "plan": run_long, "wait": false}));
+    assert_eq!(r0.payload["accepted"], true, "{:?}", r0.payload);
+    let r1 = c.call("vd_task_run", json!({"task_id": t1, "plan": run_long, "wait": false}));
+    assert_eq!(r1.payload["accepted"], true, "{:?}", r1.payload);
+
+    let st = c.call("vd_task_status", json!({}));
+    assert_eq!(st.payload["max_running"], 2);
+    assert_eq!(st.payload["running_count"], 2, "{:?}", st.payload);
+
+    // Third plan (background or sync) is rejected while two are running.
+    let r2 = c.call("vd_task_run", json!({"task_id": t2, "plan": [{"op": "sleep", "ms": 10}], "wait": false}));
+    assert!(r2.is_error, "{:?}", r2.payload);
+    let text = r2.text();
+    assert!(text.contains("concurrency limit reached"), "{text}");
+    assert!(text.contains("max_running 2"), "{text}");
+    assert!(text.contains("2 plan(s) already running"), "{text}");
+    // The rejected task did not start: still idle with no last_run.
+    let s2 = c.call("vd_task_status", json!({"task_id": t2}));
+    assert_eq!(s2.payload["running"], false);
+    assert_eq!(s2.payload["last_run"], Value::Null);
+    let sync = c.call("vd_task_run", json!({"task_id": t2, "plan": [{"op": "sleep", "ms": 10}]}));
+    assert!(sync.is_error, "{:?}", sync.payload);
+    assert!(sync.text().contains("concurrency limit reached"), "{}", sync.text());
+
+    // One finishes → a slot frees up.
+    let w0 = c.call("vd_task_wait", json!({"task_id": t0, "timeout_ms": 5000}));
+    assert!(!w0.is_error, "{:?}", w0.payload);
+    assert_eq!(w0.payload["ok"], true);
+    let st = c.call("vd_task_status", json!({}));
+    assert_eq!(st.payload["running_count"], 1, "{:?}", st.payload);
+    let r2 = c.call("vd_task_run", json!({"task_id": t2, "plan": [{"op": "sleep", "ms": 10}], "wait": false}));
+    assert!(!r2.is_error, "{:?}", r2.payload);
+    assert_eq!(r2.payload["accepted"], true);
+    let w2 = c.call("vd_task_wait", json!({"task_id": t2, "timeout_ms": 5000}));
+    assert!(!w2.is_error, "{:?}", w2.payload);
+    let w1 = c.call("vd_task_wait", json!({"task_id": t1, "timeout_ms": 5000}));
+    assert!(!w1.is_error, "{:?}", w1.payload);
+    let st = c.call("vd_task_status", json!({}));
+    assert_eq!(st.payload["running_count"], 0);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn rename_updates_the_label_even_while_a_plan_is_running() {
+    let mut c = Client::new();
+    let id = c.start("old name");
+    let r = c.call("vd_task_run", json!({"task_id": id, "plan": [{"op": "sleep", "ms": 250}], "wait": false}));
+    assert_eq!(r.payload["running"], true);
+
+    let ren = c.call("vd_task_rename", json!({"task_id": id, "goal": "  新名字 — 阶段二  "}));
+    assert!(!ren.is_error, "{:?}", ren.payload);
+    assert_eq!(ren.payload["ok"], true);
+    assert_eq!(ren.payload["task_id"], id.as_str());
+    assert_eq!(ren.payload["goal"], "新名字 — 阶段二");
+
+    let detail = c.call("vd_task_status", json!({"task_id": id}));
+    assert_eq!(detail.payload["goal"], "新名字 — 阶段二");
+    assert_eq!(detail.payload["running"], true);
+    let list = c.call("vd_task_status", json!({}));
+    assert_eq!(list.payload["tasks"][0]["goal"], "新名字 — 阶段二");
+
+    // Validation.
+    let empty = c.call("vd_task_rename", json!({"task_id": id, "goal": "   "}));
+    assert!(empty.is_error);
+    assert!(empty.text().contains("must not be empty"), "{}", empty.text());
+    let long = "字".repeat(201);
+    let too_long = c.call("vd_task_rename", json!({"task_id": id, "goal": long}));
+    assert!(too_long.is_error);
+    assert!(too_long.text().contains("too long"), "{}", too_long.text());
+    let unknown = c.call("vd_task_rename", json!({"task_id": "task-404", "goal": "x"}));
+    assert!(unknown.is_error);
+    assert!(unknown.text().contains("unknown task"), "{}", unknown.text());
+    // The rejected renames left the label alone.
+    assert_eq!(c.call("vd_task_status", json!({"task_id": id})).payload["goal"], "新名字 — 阶段二");
+
+    let w = c.call("vd_task_wait", json!({"task_id": id, "timeout_ms": 5000}));
+    assert!(!w.is_error, "{:?}", w.payload);
+    assert_eq!(w.payload["ok"], true);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn status_list_exposes_last_run_and_failed_step() {
+    let mut c = Client::new();
+    let a = c.start("fails in background");
+    let b = c.start("fails synchronously");
+    let bad_plan = json!([{"op": "sleep", "ms": 5}, {"op": "bogus"}]);
+
+    // Background failure.
+    let r = c.call("vd_task_run", json!({"task_id": a, "plan": bad_plan, "wait": false}));
+    assert_eq!(r.payload["accepted"], true, "{:?}", r.payload);
+    let w = c.call("vd_task_wait", json!({"task_id": a, "timeout_ms": 5000}));
+    assert!(w.is_error, "{:?}", w.payload);
+    assert_eq!(w.payload["ok"], false);
+    assert_eq!(w.payload["cancelled"], false);
+    assert_eq!(w.payload["executed"], 2);
+    assert_eq!(w.payload["total"], 2);
+
+    // List row carries last_run + failed_step without a detail call.
+    let list = c.call("vd_task_status", json!({}));
+    let rows = list.payload["tasks"].as_array().unwrap();
+    let row_a = rows.iter().find(|t| t["task_id"] == a.as_str()).unwrap();
+    assert_eq!(row_a["running"], false);
+    assert_eq!(row_a["last_run"]["ok"], false, "{row_a}");
+    assert_eq!(row_a["last_run"]["cancelled"], false);
+    assert_eq!(row_a["last_run"]["executed"], 2);
+    assert_eq!(row_a["last_run"]["total"], 2);
+    assert_eq!(row_a["last_run"]["failed_step"]["index"], 1, "{row_a}");
+    assert_eq!(row_a["last_run"]["failed_step"]["op"], "bogus");
+    let row_b = rows.iter().find(|t| t["task_id"] == b.as_str()).unwrap();
+    assert_eq!(row_b["last_run"], Value::Null, "{row_b}");
+
+    // Single-task status carries the same failed_step in last_run.
+    let detail = c.call("vd_task_status", json!({"task_id": a}));
+    assert_eq!(detail.payload["last_run"]["failed_step"]["index"], 1);
+    assert_eq!(detail.payload["last_run"]["failed_step"]["op"], "bogus");
+
+    // Synchronous failure is recorded the same way.
+    let sync = c.call("vd_task_run", json!({"task_id": b, "plan": bad_plan}));
+    assert!(sync.is_error, "{:?}", sync.payload);
+    let list = c.call("vd_task_status", json!({}));
+    let rows = list.payload["tasks"].as_array().unwrap();
+    let row_b = rows.iter().find(|t| t["task_id"] == b.as_str()).unwrap();
+    assert_eq!(row_b["last_run"]["ok"], false, "{row_b}");
+    assert_eq!(row_b["last_run"]["failed_step"], json!({"index": 1, "op": "bogus"}), "{row_b}");
+
+    // A later successful run clears failed_step / ok becomes true.
+    let ok = c.call("vd_task_run", json!({"task_id": a, "plan": [{"op": "sleep", "ms": 5}]}));
+    assert!(!ok.is_error, "{:?}", ok.payload);
+    let list = c.call("vd_task_status", json!({}));
+    let rows = list.payload["tasks"].as_array().unwrap();
+    let row_a = rows.iter().find(|t| t["task_id"] == a.as_str()).unwrap();
+    assert_eq!(row_a["last_run"]["ok"], true, "{row_a}");
+    assert_eq!(row_a["last_run"]["failed_step"], Value::Null, "{row_a}");
+    assert_eq!(row_a["last_run"]["executed"], 1);
+    assert_eq!(row_a["last_run"]["total"], 1);
 }

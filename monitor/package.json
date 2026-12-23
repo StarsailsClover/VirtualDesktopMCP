@@ -1,7 +1,7 @@
 {
   "name": "vdmcp-monitor",
   "private": true,
-  "version": "26.0.0-alpha.13",
+  "version": "26.0.0-alpha.14",
   "description": "VirtualDesktopMCP monitor: PrimaFrame-Quantum-on-Electron studio shell (Electron + React 19 + Vite + Sails design tokens + Lucide) for private virtual desktops.",
   "license": "SEE LICENSE IN ../LICENSE",
   "author": "StarsailsClover",

@@ -152,6 +152,21 @@ export interface TaskHistoryItem {
   ms: number;
 }
 
+export interface TaskFailedStep {
+  /** Zero-based index of the failed step inside its plan. */
+  index: number;
+  op: string;
+}
+
+export interface TaskLastRun {
+  ok: boolean;
+  cancelled?: boolean;
+  executed: number;
+  total: number;
+  ms?: number;
+  failed_step?: TaskFailedStep | null;
+}
+
 export interface TaskInfo {
   task_id: string;
   goal?: string;
@@ -171,6 +186,8 @@ export interface TaskInfo {
   failed_count?: number;
   shot_count?: number;
   last_error?: string | null;
+  /** Alpha 14: summary of the most recent run (list rows include it too). */
+  last_run?: TaskLastRun | null;
   history?: TaskHistoryItem[];
 }
 
@@ -185,7 +202,10 @@ export interface TaskStatusResult {
   current_op?: string | null;
   executed?: number;
   total?: number;
-  last_run?: { ok: boolean; cancelled: boolean; executed: number; total: number; ms: number } | null;
+  last_run?: TaskLastRun | null;
+  /** Alpha 14: concurrency cap and the number of plans running right now. */
+  max_running?: number;
+  running_count?: number;
   pid?: number | null;
   window?: number | null;
   step_count?: number;

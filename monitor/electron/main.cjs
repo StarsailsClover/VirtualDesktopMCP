@@ -65,6 +65,8 @@ const TASK_OPS = {
   wait: { tool: "vd_task_wait", keys: ["task_id", "timeout_ms"], timeoutMs: 120000 },
   step: { tool: "vd_task_step", keys: ["task_id", "step"], timeoutMs: 90000 },
   status: { tool: "vd_task_status", keys: ["task_id"], timeoutMs: 30000 },
+  // Alpha 14: rename a task's goal/label (allowed while its plan runs).
+  rename: { tool: "vd_task_rename", keys: ["task_id", "goal"], timeoutMs: 15000 },
   screenshot: { tool: "vd_task_screenshot", keys: ["task_id"], timeoutMs: 60000 },
   close: { tool: "vd_task_close", keys: ["task_id"], timeoutMs: 60000 },
 };

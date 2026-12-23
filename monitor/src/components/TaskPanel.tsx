@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-AGPLNC-3.0
 // Copyright (c) 2026 StarsailsClover
-// Task console (Alpha 13): drives vdmcp-harness (`vd_task_*`) through
+// Task console (Alpha 14): drives vdmcp-harness (`vd_task_*`) through
 // window.vdmcp.task. Several tasks can exist at once — each one owns its own
 // private desktop and its own inner `vdmcp-mcp` child. A plan is submitted with
 // `vd_task_run {wait:false}` and runs in the background; while any task is
 // running this panel polls `vd_task_status` for progress (`executed/total` +
 // `current_op`) and settles the run from `last_run` + `history`. Closing a task
 // cancels its running plan first (`vd_task_close` → `cancelled_run`).
+// Alpha 14 additions: goal filter + 「只看运行中」, inline rename
+// (`vd_task_rename`), a failed step shown right on the list row
+// (`last_run.failed_step`), and the harness concurrency cap
+// (`max_running` / `running_count`).
 
 import { useEffect, useRef, useState } from "react";
 import {
@@ -16,13 +20,22 @@ import {
   Info,
   ListChecks,
   LoaderCircle,
+  Pencil,
   Play,
   RefreshCw,
   SkipForward,
   X,
 } from "lucide-react";
 import { callTask, errText, hwndHex } from "../api";
-import type { ActivityKind, ShotMeta, TaskInfo, TaskRunResult, TaskStatusResult, TaskStepResult } from "../types";
+import type {
+  ActivityKind,
+  ShotMeta,
+  TaskInfo,
+  TaskLastRun,
+  TaskRunResult,
+  TaskStatusResult,
+  TaskStepResult,
+} from "../types";
 
 /** Alpha 13: how often the task console polls `vd_task_status {}` while a plan runs. */
 const POLL_INTERVAL_MS = 300;
@@ -40,6 +53,7 @@ export interface TaskSnapshotItem {
   failed_count: number;
   pid?: number | null;
   window?: number | null;
+  last_run?: TaskLastRun | null;
 }
 
 export interface TaskSnapshot {
@@ -57,6 +71,10 @@ export interface TaskSnapshot {
   executed: number;
   total: number;
   running_count: number;
+  max_running: number | null;
+  filter: string;
+  only_running: boolean;
+  renaming: string | null;
   tasks: TaskSnapshotItem[];
 }
 
@@ -75,6 +93,10 @@ const EMPTY_SNAPSHOT: TaskSnapshot = {
   executed: 0,
   total: 0,
   running_count: 0,
+  max_running: null,
+  filter: "",
+  only_running: false,
+  renaming: null,
   tasks: [],
 };
 
@@ -123,6 +145,25 @@ function parseToolPayload(message: string): Record<string, unknown> | null {
   }
 }
 
+/** What a task row shows on its right: live progress, last run result, or raw state. */
+function taskRowState(t: TaskInfo): { text: string; tone: "running" | "failed" | "ok" | "muted" } {
+  if (t.running) {
+    return {
+      text: `运行中 ${t.executed ?? 0}/${t.total ?? 0}${t.current_op ? ` · ${t.current_op}` : ""}`,
+      tone: "running",
+    };
+  }
+  const lr = t.last_run;
+  if (lr) {
+    if (lr.ok) return { text: `完成 ${lr.executed}/${lr.total}`, tone: "ok" };
+    if (lr.cancelled) return { text: `已取消 ${lr.executed}/${lr.total}`, tone: "muted" };
+    const fs = lr.failed_step;
+    if (fs) return { text: `失败 · 第 ${fs.index + 1} 步 ${fs.op}`, tone: "failed" };
+    return { text: `失败 ${lr.executed}/${lr.total}`, tone: "failed" };
+  }
+  return { text: t.state ?? "open", tone: "muted" };
+}
+
 /** Single-task status → the same run summary that a sync `vd_task_run` returned. */
 function runResultFromTask(t: TaskInfo): TaskRunResult | null {
   const lr = (t as TaskStatusResult).last_run;
@@ -164,6 +205,12 @@ export function TaskPanel({
   const [cursor, setCursor] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Alpha 14: list filter, inline rename and the harness concurrency cap.
+  const [filter, setFilter] = useState("");
+  const [onlyRunning, setOnlyRunning] = useState(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [maxRunning, setMaxRunning] = useState<number | null>(null);
   const shotSeq = useRef(0);
   // Latest selection for async callbacks (poll / finish / detail fetch).
   const selectedRef = useRef<string | null>(null);
@@ -172,6 +219,14 @@ export function TaskPanel({
 
   const task = tasks.find((t) => t.task_id === selectedId) ?? null;
   const anyRunning = tasks.some((t) => !!t.running);
+  const runningCount = tasks.filter((t) => t.running).length;
+  const atCap = maxRunning != null && runningCount >= maxRunning;
+  const needle = filter.trim().toLowerCase();
+  const visibleTasks = tasks.filter((t) => {
+    if (onlyRunning && !t.running) return false;
+    if (!needle) return true;
+    return `${t.goal ?? ""} ${t.task_id} ${t.desktop ?? ""}`.toLowerCase().includes(needle);
+  });
   const taskRef = useRef<TaskInfo | null>(task);
   taskRef.current = task;
 
@@ -198,6 +253,10 @@ export function TaskPanel({
       executed: task?.executed ?? 0,
       total: task?.total ?? 0,
       running_count: tasks.filter((t) => t.running).length,
+      max_running: maxRunning,
+      filter,
+      only_running: onlyRunning,
+      renaming: renamingId,
       tasks: tasks.map((t) => ({
         task_id: t.task_id,
         goal: t.goal,
@@ -211,9 +270,10 @@ export function TaskPanel({
         failed_count: t.failed_count ?? 0,
         pid: t.pid,
         window: t.window,
+        last_run: t.last_run ?? null,
       })),
     };
-  }, [task, tasks, cursor, lastRun, shot]);
+  }, [task, tasks, cursor, lastRun, shot, maxRunning, filter, onlyRunning, renamingId]);
 
   function parsePlan(): { steps: Record<string, unknown>[] } | { error: string } {
     let parsed: unknown;
@@ -283,6 +343,7 @@ export function TaskPanel({
       }
       return null;
     }
+    if (typeof r.data.max_running === "number") setMaxRunning(r.data.max_running);
     const list = r.data.tasks;
     let id = taskId ?? selectedRef.current;
     if (!id || !list.some((t) => t.task_id === id)) id = list[0]?.task_id ?? null;
@@ -376,6 +437,7 @@ export function TaskPanel({
       try {
         const r = await callTask<TaskStatusResult>("status", {});
         if (cancelled || !r.ok || !r.data || !Array.isArray(r.data.tasks)) return;
+        if (typeof r.data.max_running === "number") setMaxRunning(r.data.max_running);
         const list = r.data.tasks;
         setTasks((prev) =>
           list.map((t) => {
@@ -409,6 +471,12 @@ export function TaskPanel({
   async function handleRun() {
     const cur = taskRef.current;
     if (!cur || busy || cur.running) return;
+    if (atCap) {
+      const msg = `已达并发上限（${runningCount}/${maxRunning} 个任务正在运行），请先等待完成或取消一个任务`;
+      setError(msg);
+      onLog("err", msg);
+      return;
+    }
     const parsed = parsePlan();
     if ("error" in parsed) {
       setError(parsed.error);
@@ -558,6 +626,38 @@ export function TaskPanel({
     }
   }
 
+  function startRename(t: TaskInfo) {
+    setRenamingId(t.task_id);
+    setRenameDraft(t.goal ?? "");
+    setError(null);
+  }
+
+  async function commitRename(t: TaskInfo) {
+    const next = renameDraft.trim();
+    if (!next) {
+      setError("任务名不能为空");
+      onLog("err", "重命名失败：任务名不能为空");
+      return;
+    }
+    if (next === (t.goal ?? "").trim()) {
+      setRenamingId(null);
+      return;
+    }
+    setBusy("rename");
+    const r = await callTask<{ ok: boolean; task_id: string; goal: string }>("rename", { task_id: t.task_id, goal: next });
+    setBusy(null);
+    if (!r.ok || !r.data?.ok) {
+      const msg = errText(r);
+      setError(`重命名失败：${msg}`);
+      onLog("err", `重命名任务 ${t.task_id} 失败：${msg}`);
+      return;
+    }
+    const saved = r.data.goal ?? next;
+    setTasks((prev) => prev.map((x) => (x.task_id === t.task_id ? { ...x, goal: saved } : x)));
+    setRenamingId(null);
+    onLog("ok", `任务 ${t.task_id} 已重命名为「${saved}」`);
+  }
+
   const lastFailed = lastRun?.steps?.find((s) => !s.ok);
   const history = task?.history ?? [];
   const running = !!task?.running;
@@ -569,35 +669,122 @@ export function TaskPanel({
   return (
     <div className="task-pane">
       {tasks.length > 0 && (
-        <div className="task-list" role="group" aria-label="任务列表">
-          {tasks.map((t) => {
-            const active = t.task_id === selectedId;
-            const tTotal = t.total ?? 0;
-            const tExecuted = t.executed ?? 0;
-            const stateText = t.running
-              ? `运行中 ${tExecuted}/${tTotal}${t.current_op ? ` · ${t.current_op}` : ""}`
-              : (t.state ?? "open");
-            return (
-              <button
-                key={t.task_id}
-                type="button"
-                className={`task-item${active ? " is-active" : ""}`}
-                data-action="task-select"
-                data-task-id={t.task_id}
-                aria-pressed={active}
-                title={t.goal ? `${t.goal} · ${t.task_id}` : t.task_id}
-                onClick={() => selectTask(t)}
-              >
-                <span className="task-item-goal">{t.goal?.trim() || "未命名任务"}</span>
-                <span className="task-item-meta num">
-                  {t.task_id}
-                  {t.desktop ? ` · ${t.desktop}` : ""} · {t.step_count ?? 0} 步
-                </span>
-                <span className={`task-item-state${t.running ? " is-running" : ""}`}>{stateText}</span>
-              </button>
-            );
-          })}
-        </div>
+        <>
+          <div className="task-filter-row">
+            <input
+              id="vdmcp-task-filter"
+              className="input task-filter-input"
+              type="search"
+              placeholder="过滤任务（目标 / ID / 桌面）"
+              aria-label="过滤任务"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              autoComplete="off"
+            />
+            <button
+              type="button"
+              className={`task-filter-toggle${onlyRunning ? " is-on" : ""}`}
+              data-action="task-filter-running"
+              aria-pressed={onlyRunning}
+              title="只显示正在后台运行的任务"
+              onClick={() => setOnlyRunning((v) => !v)}
+            >
+              只看运行中
+            </button>
+          </div>
+          <div className="task-list" role="group" aria-label="任务列表">
+            {visibleTasks.length === 0 && <div className="task-filter-empty">没有匹配的任务</div>}
+            {visibleTasks.map((t) => {
+              const active = t.task_id === selectedId;
+              const info = taskRowState(t);
+              if (renamingId === t.task_id) {
+                return (
+                  <div key={t.task_id} className="task-item-wrap is-active">
+                    <div className="task-item is-active task-item-edit">
+                      <input
+                        className="task-rename-input"
+                        data-action="task-rename-input"
+                        value={renameDraft}
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void commitRename(t);
+                          } else if (e.key === "Escape") {
+                            e.preventDefault();
+                            setRenamingId(null);
+                          }
+                        }}
+                        aria-label={`重命名任务 ${t.task_id}`}
+                        autoFocus
+                        spellCheck={false}
+                        autoComplete="off"
+                      />
+                      <button
+                        type="button"
+                        className="task-rename-btn"
+                        data-action="task-rename-save"
+                        title="保存任务名（Enter）"
+                        aria-label="保存任务名"
+                        onClick={() => void commitRename(t)}
+                        disabled={!!busy}
+                      >
+                        <Check size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="task-rename-btn"
+                        data-action="task-rename-cancel"
+                        title="取消（Esc）"
+                        aria-label="取消重命名"
+                        onClick={() => setRenamingId(null)}
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+              return (
+                <div key={t.task_id} className={`task-item-wrap${active ? " is-active" : ""}`}>
+                  <button
+                    type="button"
+                    className={`task-item${active ? " is-active" : ""}`}
+                    data-action="task-select"
+                    data-task-id={t.task_id}
+                    aria-pressed={active}
+                    title={t.goal ? `${t.goal} · ${t.task_id}` : t.task_id}
+                    onClick={() => selectTask(t)}
+                  >
+                    <span className="task-item-goal">{t.goal?.trim() || "未命名任务"}</span>
+                    <span className="task-item-meta num">
+                      {t.task_id}
+                      {t.desktop ? ` · ${t.desktop}` : ""} · {t.step_count ?? 0} 步
+                    </span>
+                    <span
+                      className={`task-item-state${info.tone === "running" ? " is-running" : ""}${
+                        info.tone === "failed" ? " is-failed" : ""
+                      }`}
+                    >
+                      {info.text}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="task-rename-btn task-rename-trigger"
+                    data-action="task-rename"
+                    data-task-id={t.task_id}
+                    title="重命名任务"
+                    aria-label={`重命名任务 ${t.task_id}`}
+                    onClick={() => startRename(t)}
+                  >
+                    <Pencil size={13} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </>
       )}
 
       <div className="task-row">
@@ -640,8 +827,14 @@ export function TaskPanel({
           className="btn btn-sm"
           data-action="task-run"
           onClick={() => void handleRun()}
-          disabled={!task || locked}
-          title={running ? "计划正在后台运行，等待完成或取消关闭" : "在后台运行计划（wait:false），任务台自动刷新进度"}
+          disabled={!task || locked || atCap}
+          title={
+            running
+              ? "计划正在后台运行，等待完成或取消关闭"
+              : atCap
+                ? `已达并发上限（${maxRunning} 个任务同时运行），等待完成或取消一个后再运行`
+                : "在后台运行计划（wait:false），任务台自动刷新进度"
+          }
         >
           {busy === "run" ? <LoaderCircle size={13} className="spin" /> : <Play size={13} />}
           运行计划
@@ -704,6 +897,12 @@ export function TaskPanel({
             <span className="mono">{task.task_id}</span>
             <span>· {task.state ?? "open"}</span>
             {tasks.length > 1 && <span className="task-status-count">· 共 {tasks.length} 个任务</span>}
+            {maxRunning != null && (
+              <span className={`task-status-count${atCap ? " is-cap" : ""}`}>
+                · 运行中 {runningCount}/{maxRunning}
+                {atCap ? " · 已达并发上限" : ""}
+              </span>
+            )}
           </div>
           <div className="task-status-meta">
             桌面 <span className="mono">{task.desktop ?? "—"}</span> · 步骤 <span className="num">{task.step_count ?? 0}</span> · 成功{" "}
