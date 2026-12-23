@@ -4,7 +4,7 @@
 
 **一个本地 MCP Server：给 Agent 一个独立于主桌面的私有 Windows 桌面（用户屏幕上看不见、不抢用户鼠标键盘），并内置一个在这个桌面里干活的 Harness。**
 
-> 状态：**v26.0 Alpha 10**（桌面后端 + Rust 原生 UIA + 支持 stdio **与 Streamable HTTP**、支持跨会话 `vd_attach` 附着 `vdmcp-<name>` 桌面的 MCP Server + 内置任务 Harness + 已打包分发、带实时刷帧的 Electron 监视台 + 自检 CLI）。许可：**AGPLNC-3.0**。
+> 状态：**v26.0 Alpha 11**（桌面后端 + Rust 原生 UIA + 支持 stdio **与 Streamable HTTP**、支持跨会话 `vd_attach` 附着 `vdmcp-<name>` 桌面的 MCP Server + 内置任务 Harness（同样支持 stdio **与 Streamable HTTP**） + 已打包分发、带实时刷帧的 Electron 监视台 + 自检 CLI）。许可：**AGPLNC-3.0**。
 
 ## Alpha 1 有什么
 
@@ -13,7 +13,7 @@
 | `vdmcp-core` | Windows 桌面后端：建私有桌面对象（`CreateDesktopW`）、在它上面启动程序（`lpDesktop = WinSta0\<name>`）、枚举窗口、离屏截图（`PrintWindow(PW_RENDERFULLCONTENT)`）、向窗口投递输入（`PostMessageW`）、结束进程。非 Windows 目标返回 `Unsupported`。 |
 | `vdmcp-uia` | UI Automation 层：Rust 原生 `IUIAutomation` 扫描（客户区裁剪）、移植自 PrimaPoint 的文本匹配（100 / 82+n / 68+n，最高分 ≥ 82 且领先 ≥ 6 才命中）、稳定性探针、语义动作（Invoke → Toggle → SelectionItem → LegacyIAccessible → PostMessage 点击回退）、ValuePattern 读写、窗口签名。不使用 `FromPoint` / `WindowFromPoint`。 |
 | `vdmcp-mcp` → 二进制 `vdmcp-mcp` | MCP Server，支持 stdio（换行分隔的 JSON-RPC 2.0）或加 `--http` 后的 Streamable HTTP（默认 `127.0.0.1:7331/mcp`、`Mcp-Session-Id`、仅本机 `Origin`、可选 Bearer token），共 13 个工具：`vd_status`、`vd_open`、`vd_list`、`vd_attach`、`vd_windows`、`vd_launch`、`vd_screenshot`（PNG 图像块）、`vd_scan`、`vd_find`、`vd_act`、`vd_input`、`vd_close`、`vd_close_desktop`。`vd_attach` 可加入同一窗口站里由其他会话创建的 `vdmcp-<name>` 桌面（`vdmcp-` 前缀 + 1–48 个 `[A-Za-z0-9._-]`，包括自动生成的 `vdmcp-<pid>-<n>`；`vd_open {name}` 用同一校验规则；附着桌面不归本会话所有，`vd_close_desktop` 只解除附着）。`vd_windows` / `vd_status` 只列出可见且非空的窗口，并跳过 Windows 输入法 / 输入指示器辅助窗口（`IME`、`MSCTFIME UI`、`UAC_InputIndicatorOverlayWnd`、`UAC Input Indicator`、`Touch Tooltip Window`）。只接受属于受管（自建或附着）桌面的窗口句柄；进程声明 PMv2 DPI 感知。 |
-| `vdmcp-harness` → 二进制 `vdmcp-harness` | 内置任务 Harness：自己是一个 MCP Server（`vd_task_start`、`vd_task_run`、`vd_task_step`、`vd_task_status`、`vd_task_screenshot`、`vd_task_close`），同时是 `vdmcp-mcp` 的 stdio MCP 客户端。一个任务拥有一个私有桌面；`launch`、`find`、`act`、`input`、`expect` 等步骤都是通过调用 `vdmcp-mcp` 工具执行的。 |
+| `vdmcp-harness` → 二进制 `vdmcp-harness` | 内置任务 Harness：自己是一个 MCP Server（`vd_task_start`、`vd_task_run`、`vd_task_step`、`vd_task_status`、`vd_task_screenshot`、`vd_task_close`），自身支持 stdio（默认）或 `--http` Streamable HTTP（默认 `127.0.0.1:7332/mcp`，Alpha 11），同时是 `vdmcp-mcp` 的 stdio MCP 客户端。一个任务拥有一个私有桌面；HTTP 模式下每个会话有自己的任务表和自己的懒启动 `vdmcp-mcp` 子进程，`DELETE /mcp` 会关闭未关的桌面并结束该子进程；`launch`、`find`、`act`、`input`、`expect` 等步骤都是通过调用 `vdmcp-mcp` 工具执行的。 |
 | `vdmcpd` → 二进制 `vdmcp` | CLI：`vdmcp doctor`、`vdmcp desktop list`、`vdmcp desktop smoke`、`vdmcp desktop uia-smoke`、`vdmcp desktop mcp-smoke`、`vdmcp desktop harness-smoke`。 |
 | `vdmcp-target` | 冒烟测试用的探针窗口（自绘色块 + 文字、记录点击/字符/按键、把输入同步进标题栏；另有 Button "Increment"、CheckBox "Enable me"、Static "Count: N"、Edit(id 101)）。 |
 | `monitor/` → Electron 应用 `VirtualDesktopMCP · 监视台` | **Alpha 10 监视台（已打包）**：PrimaFrame Quantum on Electron 风格壳（main → preload → renderer），React 19 + TypeScript + Vite + Lucide 图标，Sails 设计令牌；窄侧栏合并桌面与任务桌面列表，主舞台全幅展示窗口预览，底部单一停靠区承载控件/活动/任务，操作收进按需拉出的抽屉，`Ctrl K` 打开命令面板。它把 `vdmcp-mcp` 作为 stdio 子进程拉起，让人看着私有桌面干活：新建/关闭桌面、启动程序、看 `PrintWindow` 截图、扫描 UIA 控件、查找 / 调用 / 设值、投递原始输入、查看操作日志；「任务」标签懒加载 `vdmcp-harness` 驱动 `vd_task_*`；侧栏列出 Harness 任务桌面，可一键附着（`vd_attach`，由监视台自己的会话发起）并在主舞台人工接管。舞台在「实时」开关打开时每 1.2 秒自动重列窗口并重截当前窗口（默认开、可关、重启后保留）。 |
@@ -54,11 +54,13 @@ cargo run -p vdmcpd -- desktop harness-smoke --harness target\debug\vdmcp-harnes
 `vd_open` → `vd_launch` → `vd_windows` / `vd_screenshot` / `vd_scan` → `vd_find` → `vd_act` → `vd_close` → `vd_close_desktop`。
 想观看或接管其他会话拥有的桌面（例如 Harness 的任务桌面 `vdmcp-<pid>-<n>`），调用 `vd_attach {desktop}` 后复用同一套 `vd_*` 工具；对它调用 `vd_close_desktop` 只会解除附着。
 
-**Streamable HTTP（Alpha 9）**：用 `vdmcp-mcp --http` 启动（默认 `127.0.0.1:7331`，也支持 `--http 127.0.0.1:7331` / `--http=<addr>` / `VDMCP_HTTP_ADDR`），客户端连接 `http://127.0.0.1:7331/mcp`。`POST initialize` 返回 32 位十六进制 `Mcp-Session-Id`，之后每次 `POST` 都要带上；通知与客户端响应返回 `202` 空体；带会话头的 `DELETE` 终止会话（`204`）；`GET` 返回 `405`。`Origin` 只接受 `localhost` / `127.0.0.1` / `[::1]`（其他来源 `403`）。用 `--token <T>` 或 `VDMCP_HTTP_TOKEN` 要求 `Authorization: Bearer <T>`；监听非回环地址却没配 token 会拒绝启动。请求头上限 16 KB、请求体上限 4 MB；`vdmcp-harness` 仍只支持 stdio。
+**Streamable HTTP（Alpha 9）**：用 `vdmcp-mcp --http` 启动（默认 `127.0.0.1:7331`，也支持 `--http 127.0.0.1:7331` / `--http=<addr>` / `VDMCP_HTTP_ADDR`），客户端连接 `http://127.0.0.1:7331/mcp`。`POST initialize` 返回 32 位十六进制 `Mcp-Session-Id`，之后每次 `POST` 都要带上；通知与客户端响应返回 `202` 空体；带会话头的 `DELETE` 终止会话（`204`）；`GET` 返回 `405`。`Origin` 只接受 `localhost` / `127.0.0.1` / `[::1]`（其他来源 `403`）。用 `--token <T>` 或 `VDMCP_HTTP_TOKEN` 要求 `Authorization: Bearer <T>`；监听非回环地址却没配 token 会拒绝启动。请求头上限 16 KB、请求体上限 4 MB。
+
+**Alpha 11：Harness 也支持同一传输。** `vdmcp-harness --http`（默认 `127.0.0.1:7332`，也支持 `--http <addr>` / `--http=<addr>` / `VDMCP_HARNESS_HTTP_ADDR`，`--token <T>` / `VDMCP_HARNESS_HTTP_TOKEN`，回退 `VDMCP_HTTP_TOKEN`，`--stdio` 回到默认；`--server <path>` 两种传输都生效）在 `http://127.0.0.1:7332/mcp` 暴露 6 个 `vd_task_*` 工具，沿用同样的会话 / `Origin` / Bearer 规则，`WWW-Authenticate: Bearer realm="vdmcp-harness"`。每次 `initialize` 新建一个 `Harness`（独立任务表与独立、懒启动的 `vdmcp-mcp` 子进程）；`DELETE /mcp` 丢弃会话（关闭仍打开的桌面并结束子进程）。监听非回环地址却没有 token 会拒绝启动（退出码 2）。传输实现位于共享 workspace crate `vdmcp-http`，两个二进制共用。
 
 ### 或交给内置 Harness：`vd_task_*`
 
-改为注册 `vdmcp-harness`（命令 `vdmcp-harness`，无参数；默认找同目录的 `vdmcp-mcp`，也可用 `$VDMCP_MCP_SERVER` 或 `--server <path>`）。它会拉起 `vdmcp-mcp` 并以 MCP 客户端身份与其通信。
+改为注册 `vdmcp-harness`（命令 `vdmcp-harness`，stdio 下无参数，Streamable HTTP 用 `--http [ADDR]`；默认找同目录的 `vdmcp-mcp`，也可用 `$VDMCP_MCP_SERVER` 或 `--server <path>`）。它会拉起 `vdmcp-mcp` 并以 MCP 客户端身份与其通信。
 
 ```text
 vd_task_start {goal, out_dir?}            → task_id、desktop（私有）
@@ -112,7 +114,7 @@ npm run dist:linux     # electron-builder --linux -> AppImage
 
 服务端查找顺序：`vdmcp-mcp` 走 `$VDMCP_MCP_SERVER` →（打包版）`resources/bin/` → `resources/` → 仓库 `../target/release/` → `../target/debug/`；`vdmcp-harness` 走 `$VDMCP_HARNESS_SERVER`，之后同样的“打包资源优先”回退链。
 
-**打包分发（Alpha 10）**：`electron-builder`（锁定 26.18.0）产出 Windows NSIS 安装包（`VirtualDesktopMCP-26.0.0-alpha.10-win-x64-setup.exe`，122,411,205 B，可选安装目录、创建桌面快捷方式）、Linux AppImage（`VirtualDesktopMCP-26.0.0-alpha.10-linux-x86_64.AppImage`，127,237,142 B），并备好 macOS dmg 配置。`files` 只打 `dist/`、`electron/` 与 `package.json`；`extraResources` 把 release 版 `vdmcp-mcp` 与 `vdmcp-harness` 放进 `resources/bin/`，装完即用。图标是白色圆角底 + Lucide `monitor` 字形（`monitor/build/icon.{svg,png,ico}`，运行时用 `monitor/electron/icon.png`）。打包后 `window.vdmcp.env()` 会报告 `packaged: true`、`resourcesDir` 以及解析出的 `serverPath` / `harnessPath`。Windows 安装包未做代码签名。
+**打包分发（Alpha 11）**：`electron-builder`（锁定 26.18.0）产出 Windows NSIS 安装包（`VirtualDesktopMCP-26.0.0-alpha.11-win-x64-setup.exe`，{{WIN_SETUP_BYTES}} B，可选安装目录、创建桌面快捷方式）、Linux AppImage（`VirtualDesktopMCP-26.0.0-alpha.11-linux-x86_64.AppImage`，{{LINUX_APPIMAGE_BYTES}} B），并备好 macOS dmg 配置。`files` 只打 `dist/`、`electron/` 与 `package.json`；`extraResources` 把 release 版 `vdmcp-mcp` 与 `vdmcp-harness` 放进 `resources/bin/`，装完即用。图标是白色圆角底 + Lucide `monitor` 字形（`monitor/build/icon.{svg,png,ico}`，运行时用 `monitor/electron/icon.png`）。打包后 `window.vdmcp.env()` 会报告 `packaged: true`、`resourcesDir` 以及解析出的 `serverPath` / `harnessPath`。Windows 安装包未做代码签名。
 
 归属边界（Alpha 7）：每个 `vdmcp-mcp` 进程各自维护自己的受管桌面列表，任务桌面由 Harness 内嵌的 `vdmcp-mcp` 创建并持有。监视台从不夺取所有权：它用 `vd_attach` 打开第二个句柄（`OpenDesktopW`，同用户同会话同窗口站，名称必须匹配 `vdmcp-<name>`——前缀加 1–48 个 `[A-Za-z0-9._-]`），对附着桌面调用 `vd_close_desktop` 只释放该句柄（不结束非本会话启动的进程，也不销毁桌面）。关闭任务仍然走 `vd_task_close`（结束 Harness 启动的进程并关闭 Harness 的句柄）；若监视台正附着该桌面，随后自动解除附着。
 
@@ -131,8 +133,9 @@ npm run dist:linux     # electron-builder --linux -> AppImage
 | Alpha 7 | 跨会话 `vd_attach`：监视台从左栏附着 Harness 任务桌面，在主舞台预览并人工接管 |
 | Alpha 8 | 监视台 UI 重做：窄侧栏、全幅主舞台、底部停靠区、按需操作抽屉、`Ctrl K` 命令面板；去掉点阵底、徽章、胶囊与彩色状态点 |
 | Alpha 9 | 分发与传输：electron-builder 打包（NSIS / AppImage / dmg 配置）、内置 Rust 二进制、白底 Lucide `monitor` 图标；`vdmcp-mcp --http` Streamable HTTP（会话、仅本机 `Origin`、可选 Bearer token） |
-| Alpha 10 | 监视台实时刷帧（默认开、持久化、1.2 秒间隔）、自定义命名 `vdmcp-<name>` 桌面可经 `vd_attach` 跨会话附着、过滤 Windows 输入法 / 输入指示器辅助窗口（本次） |
-| Alpha 11+ | 多桌面并行、加固、Harness 以 `lpDesktop` 运行并回连、Harness 的 HTTP 传输、代码签名 |
+| Alpha 10 | 监视台实时刷帧（默认开、持久化、1.2 秒间隔）、自定义命名 `vdmcp-<name>` 桌面可经 `vd_attach` 跨会话附着、过滤 Windows 输入法 / 输入指示器辅助窗口 |
+| Alpha 11 | 内置 Harness 支持 Streamable HTTP（`vdmcp-harness --http`，默认 `127.0.0.1:7332/mcp`，每会话独立任务表与独立 `vdmcp-mcp` 子进程），传输与 `vdmcp-mcp` 共享新 crate `vdmcp-http`（本次） |
+| Alpha 11+ | 多桌面并行、加固、Harness 以 `lpDesktop` 运行并回连、代码签名 |
 
 ## 许可
 

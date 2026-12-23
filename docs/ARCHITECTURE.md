@@ -410,9 +410,75 @@ desktop without taking ownership:
   removed). Evidence: `docs/evidence/alpha10/`; design record:
   `_devdocs/alpha10-live-refresh.md`.
 
+## Alpha 11 — shared Streamable HTTP transport, harness `--http`
+
+- **One transport, two servers** (`crates/vdmcp-http`): the Streamable HTTP
+  implementation that lived in `vdmcp-mcp/src/http.rs` is now a workspace
+  crate (only `serde_json`, no new dependencies). `LineHandler` is one
+  newline-delimited JSON-RPC instance (`fn rpc_line(&mut self, line: &str) ->
+  Option<String>`); `HttpServer<F, T>` (`bind(addr, token, realm, factory)`,
+  `local_addr`, `run`) calls `factory` once per `initialize` and keeps one
+  `Arc<Mutex<T>>` per session; `serve(name, version, addr, token, factory)`
+  binds and prints `"{name} {version} — Streamable HTTP listening on
+  http://{addr}/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)"` to stderr. Routing
+  and guards are unchanged: `/mcp` only (query ignored), 32-hex
+  `Mcp-Session-Id` (two salted `RandomState` hashes → 128 bits), `202` for
+  notifications/client responses, `DELETE` → `204` (missing header `400`,
+  unknown session `404`), `GET` → `405` + `Allow: POST, DELETE`, loopback
+  `Origin` only (`localhost`, `127.0.0.1`, `[::1]` → else `403`), optional
+  Bearer token (`401` + `WWW-Authenticate: Bearer realm="<name>"`),
+  `MCP-Protocol-Version` in `2025-06-18` / `2025-03-26` / `2024-11-05`,
+  16 KB headers / 4 MB body / 20 s IO timeout, `-32700` / `-32600` on bad
+  bodies. `DELETE` drops the handler after removing it from the map (outside
+  the map lock), so cleanup never blocks other sessions.
+- **`vdmcp-mcp`** (`src/http.rs`): a thin adapter — `impl LineHandler for
+  Server` delegating to `handle_line`, `DEFAULT_HTTP_ADDR = "127.0.0.1:7331"`,
+  `serve(addr, token)` → shared `serve(SERVER_NAME, VERSION, …)`, and
+  re-exports (`HttpServer`, `LineHandler`, `MCP_PATH`,
+  `SUPPORTED_PROTOCOL_VERSIONS`, `is_local_origin`, `is_loopback`) so
+  `vdmcp_mcp::http::*` and `main.rs` stay unchanged. The 5 socket tests moved
+  to `vdmcp-http` against a canned `Stub` handler; new
+  `session_handler_is_dropped_on_delete` and `loopback_addr_classification`.
+  `vdmcp-mcp` keeps one real-socket integration test against the real
+  `Server` (13 tools, `vd_status`, `DELETE` → `404`).
+- **`vdmcp-harness`** (`src/main.rs`, `src/lib.rs`): `--http [ADDR]` (optional
+  value: next arg only if it does not start with `-`), `--http=<addr>`,
+  `--token <T>` / `--token=<T>`, `--stdio` (resets to stdio; last flag wins),
+  `--server <path>` for both transports. Default address `127.0.0.1:7332`
+  (`VDMCP_HARNESS_HTTP_ADDR` overrides); token `--token` →
+  `VDMCP_HARNESS_HTTP_TOKEN` → `VDMCP_HTTP_TOKEN`. Non-loopback address
+  without a token → message + exit 2. `impl LineHandler for Server` and
+  `serve_http(addr, token, server_path)` → shared `serve` with
+  `SERVER_NAME = "vdmcp-harness"` (also the auth realm). The factory builds
+  `Server::new(Harness::new(server_path.clone()))` per session: an independent
+  task table and an independent, lazily spawned `vdmcp-mcp` child (spawned on
+  the first tool that needs it, e.g. `vd_task_start`; `vd_task_status {}`
+  answers without one). `DELETE /mcp` drops the handler → `Harness::drop`
+  calls `vd_close_desktop` on tasks still open → `McpClient::drop` kills and
+  waits the child. New real-socket test
+  `http_transport_serves_task_tools_and_ends_sessions`: `initialize`
+  (`serverInfo.name = vdmcp-harness`, version) → `202` notification → 6
+  `vd_task_*` → `vd_task_status {}` = `{ok:true,tasks:[]}` → missing session
+  `400` → `DELETE` `204` → reuse `404`.
+- **Verification.** VM: `cargo test --workspace` — core 7, harness 8,
+  `vdmcp-http` 7, `vdmcp-mcp` 10, `vdmcp-uia` stub 6; `npm run build`,
+  `npm test` 17/17; release binaries 10.8 s; two live processes on 7331/7332
+  (`docs/evidence/alpha11/linux-http-smoke.json`), non-loopback refusal exit
+  2. Windows 11: MSVC debug (12.0 s) + release workspace (1 min 53 s);
+  `cargo test -p vdmcp-http -p vdmcp-harness -p vdmcp-core` (7 / 8 / 7);
+  real-device HTTP E2E (`docs/evidence/alpha11/win-http-live/`): harness +
+  mcp HTTP servers side by side on 7332/7331; initialize, 6 `vd_task_*`,
+  `vd_task_start`, `vd_task_run` 6-step plan on the real target window
+  (`Count: 1`, screenshot saved), status, close, `DELETE` (inner
+  `vdmcp-mcp.exe` exits), Bearer token (`realm="vdmcp-harness"`), foreign
+  `Origin` 403, no residual processes — 18/18 checks. Packaging:
+  `VirtualDesktopMCP-26.0.0-alpha.11-win-x64-setup.exe` ({{WIN_SETUP_BYTES}}
+  B) and `VirtualDesktopMCP-26.0.0-alpha.11-linux-x86_64.AppImage`
+  ({{LINUX_APPIMAGE_BYTES}} B). Design record: `_devdocs/alpha11-harness-http.md`.
+
 ## Next layers (not yet implemented)
-- Alpha 11+: multi-desktop, harness running on `lpDesktop` with callback,
-  HTTP for `vdmcp-harness` / SSE streaming, code signing and macOS
+- Alpha 12+: multi-desktop, harness running on `lpDesktop` with callback,
+  SSE streaming / server-initiated messages, code signing and macOS
   verification.
 
 ## Measured quirks (Windows 11 10.0.28020, 125% scaling)

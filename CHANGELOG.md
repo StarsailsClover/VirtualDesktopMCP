@@ -2,6 +2,80 @@
 
 <!-- GitHub@StarsailsClover -->
 
+## v26.0 Alpha 11 — 2026-12-23
+
+Streamable HTTP for the built-in harness — `vdmcp-harness` can now be reached
+over the same JSON-RPC 2.0 Streamable HTTP transport as `vdmcp-mcp`, on its
+own port (`7332/mcp`). The transport moved into a shared workspace crate
+`vdmcp-http`, so both binaries use one implementation. Tool set, protocol
+semantics and the stdio defaults are unchanged; version
+`26.0.0-alpha.11`.
+
+- **Shared transport crate `vdmcp-http`** (`crates/vdmcp-http`): `LineHandler`
+  trait (`rpc_line`) + generic `HttpServer<F, T>` (`bind(addr, token, realm,
+  factory)`, `local_addr`, `run`) + `serve(name, version, addr, token,
+  factory)`; one handler per `initialize` session, created by the factory;
+  default addresses stay per-binary (`vdmcp-mcp` 7331, `vdmcp-harness` 7332).
+  Same rules as before: `/mcp` only (query ignored), `Mcp-Session-Id` (32 hex,
+  128-bit via salted `RandomState`), `202` for notifications, `DELETE` → `204`,
+  `405` for `GET`, loopback-only `Origin` (`403` otherwise), optional
+  `Authorization: Bearer` (`401` + `WWW-Authenticate: Bearer realm="<name>"`),
+  16 KB headers / 4 MB body, `MCP-Protocol-Version` checked against
+  `2025-06-18` / `2025-03-26` / `2024-11-05`. No new external dependencies
+  (only `serde_json`).
+- **`vdmcp-mcp`** (`crates/vdmcp-mcp/src/http.rs`): now a thin adapter —
+  `impl LineHandler for Server`, `serve(addr, token)` forwarding to the shared
+  crate with realm `vdmcp-mcp`, and re-exports keeping the
+  `vdmcp_mcp::http::*` API. Behaviour unchanged; the 5 transport tests moved
+  to `vdmcp-http` (stub handler) plus new `session_handler_is_dropped_on_delete`
+  and `loopback_addr_classification`; `vdmcp-mcp` keeps one real-socket
+  integration test (`initialize` → `tools/list` 13 → `vd_status` → `DELETE` →
+  `404`).
+- **`vdmcp-harness --http`** (`crates/vdmcp-harness/src/{main,lib}.rs`):
+  `--http [ADDR]` / `--http=<addr>` (default `127.0.0.1:7332`, env
+  `VDMCP_HARNESS_HTTP_ADDR`), `--token <T>` / `--token=<T>` (fallback
+  `VDMCP_HARNESS_HTTP_TOKEN` → `VDMCP_HTTP_TOKEN`), `--stdio` (back to the
+  default), `--server <path>` honored by both transports. Non-loopback bind
+  without a token refuses to start (exit 2). Every HTTP session gets its own
+  `Harness` (`Server::new(Harness::new(server_path))`) — its own task table
+  and its own lazily spawned `vdmcp-mcp` child; `vd_task_status {}` still
+  answers without spawning. `DELETE /mcp` drops the session: `Harness::drop`
+  calls `vd_close_desktop` for still-open tasks, then `McpClient::drop` kills
+  the child. Startup line: `vdmcp-harness <version> — Streamable HTTP
+  listening on http://ADDR/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)`. New
+  real-socket test `http_transport_serves_task_tools_and_ends_sessions`.
+- **Verification.**
+  - VM (Linux): `cargo test --workspace` all green — core 7, harness 8 (7 +
+    HTTP 1), `vdmcp-http` 7, `vdmcp-mcp` 10 (9 + HTTP 1), `vdmcp-uia` stub 6;
+    `npm run build` + `npm test` 17/17; release `vdmcp-mcp` / `vdmcp-harness`
+    (10.8 s) both `--version` `26.0.0-alpha.11`; two live processes on
+    7331/7332 (`docs/evidence/alpha11/linux-http-smoke.json`): mcp session →
+    13 tools, notification 202, `DELETE` 204, reuse 404; harness session →
+    `serverInfo.name=vdmcp-harness`, 6 `vd_task_*`, `vd_task_status {}` →
+    `{ok:true,tasks:[]}`, missing session header 400, `DELETE` 204, reuse 404;
+    `vdmcp-harness --http 0.0.0.0:7399` without a token refuses (exit 2).
+  - Windows 11 (10.0.28020, 125% scaling): MSVC debug (12.0 s) and release
+    workspace (1 min 53 s) builds; `cargo test -p vdmcp-http -p vdmcp-harness
+    -p vdmcp-core` — 7 / 8 / 7 pass; real-device HTTP E2E
+    (`docs/evidence/alpha11/win-http-live/e2e-report.json`, 18/18 checks):
+    `vdmcp-harness.exe --http 127.0.0.1:7332 --server target\debug\vdmcp-mcp.exe`
+    next to `vdmcp-mcp.exe --http 127.0.0.1:7331`; harness handshake, 6
+    `vd_task_*`, empty status list, `vd_task_start` (lazy inner `vdmcp-mcp`
+    child, private desktop `vdmcp-<pid>-0`), `vd_task_run` 6-step plan
+    (`launch` target → `windows` → `find Increment` → `act invoke` →
+    `expect text "Count: 1"` → `screenshot`) 6/6 ok, status `open` /
+    `step_count 6` / `failed_count 0`, `vd_task_close` ok, missing session 400,
+    unknown session 404, `DELETE` 204 then reuse 404 with the inner
+    `vdmcp-mcp.exe` child gone, second instance with `--token` enforcing
+    Bearer (`401` + `realm="vdmcp-harness"` without / wrong token, `200` with
+    token, `400` with token but no session header, `204` on `DELETE`), foreign
+    `Origin` 403, no residual `vdmcp-*` processes; task screenshot
+    `task-1-1.png` (4321 B, 480×320) shows `Count: 1`.
+  - Packaging: `VirtualDesktopMCP-26.0.0-alpha.11-win-x64-setup.exe`
+    ({{WIN_SETUP_BYTES}} B; `win-unpacked` {{WIN_UNPACKED_MB}} MB / {{WIN_UNPACKED_FILES}} files);
+    Linux AppImage `VirtualDesktopMCP-26.0.0-alpha.11-linux-x86_64.AppImage`
+    ({{LINUX_APPIMAGE_BYTES}} B). {{PACKAGING_VERIFICATION_SENTENCE}}
+
 ## v26.0 Alpha 10 — 2026-12-21
 
 Live refresh, custom-named desktops and cleaner window lists — the monitor now
