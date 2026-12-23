@@ -158,3 +158,17 @@
 - [x] 文档：CHANGELOG、README EN/ZH、ARCHITECTURE（Alpha 12 章节 + Next layers）、`_devdocs/alpha12-parallel-tasks.md`、`docs/evidence/alpha12/README.md`、ToDo 勾选、提交推送 `v26.0` 并同步 Windows
 
 完成记录：VM `6bde918`（核心 + Linux 冒烟）、Windows `476ed15`（列表 `executed/total` 补丁 + Windows 真机/打包/安装证据）；Linux alpha.12 AppImage 重打（127,315,066 B）+ `packaged-linux-http.json` 13/13 + `packaged-linux-env.*`；文档 `_devdocs/alpha12-parallel-tasks.md`、`docs/evidence/alpha12/README.md`、CHANGELOG、README EN/ZH、ARCHITECTURE 更新；`vdmcp-harness --help` 文案同步并行语义。
+
+## v26.0 Alpha 13（监视台并行任务台：多任务列表、后台运行、实时进度、按任务取消关闭）
+
+- [x] 版本升到 `26.0.0-alpha.13`（Cargo workspace + lock、monitor package.json + lock、mcp-client）；Rust 逻辑不变（`vdmcp-mcp` 13 工具、`vdmcp-harness` 7 工具）
+- [x] 重写 `monitor/src/components/TaskPanel.tsx`：多任务列表 `.task-list`（`data-action="task-select"`，goal/meta/state，选中左侧 2px accent）、`开始任务` 不再因已有任务禁用、`运行计划` 改 `vd_task_run {wait:false}` 后台提交、`anyRunning` 时 300 ms 轮询 `vd_task_status {}`、结束时取单任务 `status` 水合 `last_run + history`、错误计划提示 `计划在第 N 步（op）失败…`、进度条（`role=progressbar`，`executed/total · current_op`）、运行中禁用下一步/截屏、`取消并关闭`（`vd_task_close`，日志区分「已取消运行并关闭」/「已关闭」）、切换/重挂恢复
+- [x] `monitor/src/App.tsx` smoke `tasks` 映射补 `running/current_op/executed/total`；`monitor/src/styles/app.css` 新增任务列表与线性进度条样式（Sails 令牌，无徽章/胶囊/彩点）
+- [x] `monitor/electron/main.cjs`：烟测清理抽成 `smokeCleanup()`，成功与失败路径都执行（避免 prelude 报错后留下任务桌面里的 `vdmcp-target.exe`）
+- [x] 新增真实 DOM E2E `monitor/scripts/prelude-tasks-parallel-e2e.js`：A/B 两任务并行（`running_count 2`，`0/6@launch`）→ 各自 6/6 全部通过 → A/B 任务截屏 480×320 → 任务 D（`sleep 8000`）`取消并关闭` → 活动日志确认 → 最终 C 在后台 `1/2 · sleep`（50% 进度条）供截图
+- [x] VM：`cargo test --workspace` 全绿、`cargo build --release`（二进制报 alpha.13）、`npm run build`、`npm test` 17/17；重打 AppImage `VirtualDesktopMCP-26.0.0-alpha.13-linux-x86_64.AppImage`（127,315,100 B；`linux-unpacked` 74 文件 / `du -sb` 291,095,030 B；内置二进制均 alpha.13）；HTTP 冒烟 `linux-http-smoke.json` 与 `packaged-linux-http.json` 各 13/13；`xvfb-run` 环境探测 `packaged-linux-env.*`（`packaged:true`、`appVersion 26.0.0-alpha.13`）
+- [x] Windows 11 真机：MSVC debug + release 编译；开发版并行任务台 E2E 浅色 `ok:true`（取消 D 93 ms、A/B 桌面 `vdmcp-38244-0`/`vdmcp-7716-0`、PIDs 5552/8388）与深色 `ok:true`（取消 98 ms）；6 个旧 prelude 回归通过（`prelude-e2e` 首跑偶发超时后重跑通过）
+- [x] Windows 打包与安装验证：`VirtualDesktopMCP-26.0.0-alpha.13-win-x64-setup.exe` 122,462,958 B、`win-unpacked` 76 文件 / 378,447,014 B（内置 `vdmcp-mcp.exe` 2,260,480 B、`vdmcp-harness.exe` 754,176 B）；打包版并行 E2E `ok:true`（取消 85 ms）；`packaged-win-env.*` `appVersion 26.0.0-alpha.13`；静默安装后已安装副本并行 E2E `ok:true`，静默卸载退出 0、目录移除、无残留 `vdmcp-*` 进程
+- [x] 文档：CHANGELOG、README EN/ZH、ARCHITECTURE（Alpha 13 章节 + Next layers）、`_devdocs/alpha13-parallel-task-console.md`、`docs/evidence/alpha13/README.md`、ToDo 勾选、提交推送 `v26.0`
+
+完成记录：`00e94b7`（监视台并行任务台）、`ebcfa45`（E2E prelude + 失败路径烟测清理）、`1f76fcc`（Windows 证据：tasks-light/dark、packaged/installed、packaged-win-env、6 个回归）；Linux 证据与文档见后续提交。

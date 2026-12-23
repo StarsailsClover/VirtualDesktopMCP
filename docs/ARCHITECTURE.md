@@ -571,9 +571,103 @@ spawns anything.
   - Design record: `_devdocs/alpha12-parallel-tasks.md`; evidence README:
     `docs/evidence/alpha12/README.md`.
 
+## Alpha 13 — monitor parallel task console
+
+The harness gained parallel tasks in Alpha 12, but the monitor still behaved as
+if there were one task: starting a second task was disabled, `运行计划` blocked
+on a synchronous `vd_task_run`, and there was no progress or cancel control.
+Alpha 13 wires the existing backend into the 「任务」 tab; the Rust crates only
+bump the version to `26.0.0-alpha.13` (no behaviour change, tool counts stay
+13 for `vdmcp-mcp` and 7 for `vdmcp-harness`).
+
+- **Multi-task list** (`monitor/src/components/TaskPanel.tsx`): `tasks[]`
+  replaces the single `task`; one `.task-item[data-action="task-select"]` row
+  per task shows goal, `task_id · desktop · step_count 步` and state (running
+  rows: 「运行中 executed/total · current_op」). `开始任务` is always available
+  when the harness is reachable; it creates and selects the new task. `task =
+  tasks.find(t => t.task_id === selectedId)`; `selectedRef` / `taskRef` hold
+  the latest values for async callbacks. Visual language: 2px accent left edge
+  + tint for selection, accent only for progress/selection; no badges, pills or
+  dots.
+- **Background run**: `运行计划` → `vd_task_run {wait:false}`; on
+  `accepted:true` it clears `lastRun/lastStep/shot/cursor` and optimistically
+  sets `running:true, state:"running", executed:0, total`, logs
+  「已提交后台运行」 and calls `onTasksChanged()`.
+- **Polling**: when `anyRunning` is true an effect polls `vd_task_status {}`
+  every `POLL_INTERVAL_MS = 300`, merges list fields into local tasks (keeping
+  locally hydrated `lastRun/history`), and for each task whose `prevRunning`
+  flipped true → false (`settleFinished`) fetches `vd_task_status {task_id}`
+  for the full `last_run` + `history`, hydrating `lastRun/cursor` when that
+  task is selected, raising `计划在第 N 步（op）失败…` for failed runs, and
+  logging completion / cancellation / failure. Polling only reads snapshots —
+  it never spawns a child.
+- **Progress**: while the selected task runs, a `role="progressbar"` with
+  `aria-valuemin/max/now`, 4px `.task-progress-track` + `.task-progress-fill`
+  (width = executed/total) and `.task-progress-text` reading
+  `executed/total · current_op` sits under the status line. `下一步`,
+  `任务截屏` and `运行计划` are disabled while `running`; `取消并关闭` stays
+  enabled.
+- **Cancel-close**: `handleClose` calls `vd_task_close` (which cancels a
+  running plan and returns `cancelled_run`), removes the task, selects the
+  first remaining task and hydrates it; the activity log distinguishes
+  「已取消运行并关闭」 from 「已关闭」.
+- **Switch / recover**: `selectTask` clears `lastRun/lastStep/shot/cursor/
+  error` and hydrates from that task's `status` detail (`last_run` + history
+  tail); remounting the tab re-reads list + detail. `handleStep` resumes at
+  `cursor` from the hydrated history, same as before.
+- **Smoke snapshot / DOM hooks**: `TaskSnapshot` keeps its old fields and adds
+  `running/current_op/executed/total/running_count/tasks[]` (per item:
+  `task_id/goal/desktop/state/running/current_op/executed/total/step_count/
+  failed_count/pid/window`); `App.tsx` smoke `tasks` mapping adds the same
+  four list fields. Old hooks (`#vdmcp-task-goal`, `#vdmcp-task-plan`,
+  `data-action=task-*`, `.task-runline/.is-ok/.is-err`, `.task-error`,
+  `.task-shot`, `.task-history/.task-hist-row`) are unchanged, so all six older
+  preludes still pass.
+- **Smoke cleanup on failure** (`monitor/electron/main.cjs`): teardown is now
+  `smokeCleanup()` (close harness tasks → close this session's desktops →
+  stop clients) called on both the success and the catch path; previously an
+  aborted prelude exited without cleanup and left a `vdmcp-target.exe` inside
+  a task desktop (observed once on Windows; killed by PID).
+- **Tests and verification.**
+  - VM Linux: `cargo test --workspace` green (core 7, harness 8 + 7,
+    vdmcp-http 7, vdmcp-mcp 10, uia stub 6), `npm run build`, `npm test`
+    17/17; release binaries report `26.0.0-alpha.13`; AppImage
+    `VirtualDesktopMCP-26.0.0-alpha.13-linux-x86_64.AppImage` (127,315,100 B;
+    `linux-unpacked` 74 files, `du -sb` 291,095,030 B, bundled binaries
+    `vdmcp-mcp` 2,187,800 B / `vdmcp-harness` 802,808 B, both report
+    alpha.13); `docs/evidence/alpha13/linux-http-smoke.json` 13/13 and
+    `packaged-linux-http.json` 13/13 (ports 7361/7362 and 7371/7372);
+    `packaged-linux-env.*` (`packaged:true`, `appVersion 26.0.0-alpha.13`).
+    Note: `electron-builder` bundles the prebuilt `target/release` binaries;
+    Rust release must be built for the new version before `npm run dist:*`
+    (a stale alpha.12 bundle during this round was caught by the version
+    assertions and rebuilt).
+  - Windows 11 real device: MSVC debug 46 s, release 3 min 59 s. New real-DOM
+    E2E `monitor/scripts/prelude-tasks-parallel-e2e.js` on the dev build:
+    light `ok:true` — tasks A/B in own desktops `vdmcp-38244-0` /
+    `vdmcp-7716-0` (PIDs 5552 / 8388), submitted with `wait:false`, both
+    running (`running_count 2`, rows 「运行中 0/6 · launch」, progressbar
+    present, 下一步/任务截屏 disabled, 取消并关闭 enabled), both finish 6/6,
+    task screenshots 480×320 for A and B, task D (`sleep 8000`) cancelled via
+    取消并关闭 in 93 ms (list back to 2 rows, activity log 「已取消运行并关闭」),
+    final visual task C at `1/2 · sleep` (50 % bar, 3 tasks / 1 running);
+    dark `ok:true` (cancel 98 ms). Six older preludes regress 6/6
+    (`regression/`; `prelude-e2e` timed out once at 「窗口出现且已截屏」 and
+    passed on rerun).
+  - Packaging: setup exe 122,462,958 B, `win-unpacked` 76 files /
+    378,447,014 B (bundled `vdmcp-mcp.exe` 2,260,480 B, `vdmcp-harness.exe`
+    754,176 B). Packaged exe passes the parallel console E2E (`ok:true`,
+    cancel 85 ms, final `1/2 · sleep`, `version 26.0.0-alpha.13`);
+    `packaged-win-env.*` `appVersion 26.0.0-alpha.13`. Silent NSIS install,
+    the installed exe passes the same E2E (`ok:true`, 3 tasks / 1 running),
+    silent uninstall removes the directory, no residual `vdmcp-*` processes.
+  - Design record: `_devdocs/alpha13-parallel-task-console.md`; evidence
+    README: `docs/evidence/alpha13/README.md`.
+
 ## Next layers (not yet implemented)
-- Alpha 13+: harness running on `lpDesktop` with callback, SSE streaming /
-  server-initiated messages, code signing and macOS verification.
+- Alpha 14+: harness running on `lpDesktop` with callback, SSE streaming /
+  server-initiated messages, code signing and macOS verification; task-console
+  follow-ups (task rename/filter, inline failed-step markers, concurrency cap).
 
 ## Measured quirks (Windows 11 10.0.28020, 125% scaling)
 
