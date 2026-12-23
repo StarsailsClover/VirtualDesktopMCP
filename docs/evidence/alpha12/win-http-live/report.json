@@ -1,0 +1,434 @@
+{
+  "platform": "windows (real device) — win32 x64, node v22.23.2",
+  "label": "win-http-live",
+  "version": "26.0.0-alpha.12",
+  "binaries": {
+    "harness": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\target\\debug\\vdmcp-harness.exe",
+    "mcp": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\target\\debug\\vdmcp-mcp.exe",
+    "target": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\target\\debug\\vdmcp-target.exe"
+  },
+  "port": 7352,
+  "checks": {
+    "servers_single_instance": true,
+    "harness_startup_line": true,
+    "no_child_before_start": true,
+    "harness_initialize": true,
+    "harness_notification_202": true,
+    "tools_list_7": true,
+    "empty_task_status": true,
+    "status_did_not_spawn_child": true,
+    "two_tasks_started": true,
+    "two_inner_children_alive": true,
+    "desktop_names_are_vdmcp_pid_n": true,
+    "idle_wait_before_run": true,
+    "async_accepts_both": true,
+    "async_returns_immediately": true,
+    "both_running_in_status": true,
+    "running_task_status_non_blocking": true,
+    "busy_rejections": true,
+    "wait_timeout_reports_progress": true,
+    "both_plans_ok": true,
+    "both_plans_overlapped": true,
+    "two_target_windows_distinct": true,
+    "both_screenshots_saved": true,
+    "status_after_background_run": true,
+    "sync_step_still_works": true,
+    "sync_run_default_wait": true,
+    "idle_wait_returns_last_run": true,
+    "wait_times_out_then_completes": true,
+    "close_cancels_running_plan": true,
+    "cancelled_child_exits": true,
+    "closed_task_forgotten": true,
+    "close_b_only_drops_b": true,
+    "delete_session_204_and_gone": true,
+    "delete_cleaned_up_all_children": true,
+    "no_residual_processes": true
+  },
+  "details": {
+    "startup": {
+      "harness": "vdmcp-harness 26.0.0-alpha.12 — Streamable HTTP listening on http://127.0.0.1:7352/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)",
+      "harnessPid": 38144
+    },
+    "harness": {
+      "initStatus": 200,
+      "serverInfo": {
+        "name": "vdmcp-harness",
+        "version": "26.0.0-alpha.12"
+      },
+      "sessionLen": 32,
+      "tools": [
+        "vd_task_start",
+        "vd_task_run",
+        "vd_task_wait",
+        "vd_task_step",
+        "vd_task_status",
+        "vd_task_screenshot",
+        "vd_task_close"
+      ]
+    },
+    "emptyStatus": {
+      "ok": true,
+      "tasks": []
+    },
+    "taskStart": {
+      "a": {
+        "desktop": "vdmcp-31900-0",
+        "goal": "alpha12 parallel A: launch target, click Increment, expect Count: 1",
+        "ok": true,
+        "server": {
+          "name": "vdmcp-mcp",
+          "version": "26.0.0-alpha.12"
+        },
+        "state": "open",
+        "task_id": "task-1",
+        "tools": [
+          "vd_task_start",
+          "vd_task_run",
+          "vd_task_wait",
+          "vd_task_step",
+          "vd_task_status",
+          "vd_task_screenshot",
+          "vd_task_close"
+        ],
+        "verified": true
+      },
+      "b": {
+        "desktop": "vdmcp-34984-0",
+        "goal": "alpha12 parallel B: launch target, click Increment, expect Count: 1",
+        "ok": true,
+        "server": {
+          "name": "vdmcp-mcp",
+          "version": "26.0.0-alpha.12"
+        },
+        "state": "open",
+        "task_id": "task-2",
+        "tools": [
+          "vd_task_start",
+          "vd_task_run",
+          "vd_task_wait",
+          "vd_task_step",
+          "vd_task_status",
+          "vd_task_screenshot",
+          "vd_task_close"
+        ],
+        "verified": true
+      }
+    },
+    "children": {
+      "afterStart": [
+        31900,
+        34984
+      ],
+      "desktopPidA": 31900,
+      "desktopPidB": 34984,
+      "desktopA": "vdmcp-31900-0",
+      "desktopB": "vdmcp-34984-0"
+    },
+    "submit": {
+      "a": {
+        "accepted": true,
+        "desktop": "vdmcp-31900-0",
+        "executed": 0,
+        "ok": true,
+        "running": true,
+        "state": "running",
+        "task_id": "task-1",
+        "total": 6,
+        "wait_tool": "vd_task_wait"
+      },
+      "b": {
+        "accepted": true,
+        "desktop": "vdmcp-34984-0",
+        "executed": 0,
+        "ok": true,
+        "running": true,
+        "state": "running",
+        "task_id": "task-2",
+        "total": 6,
+        "wait_tool": "vd_task_wait"
+      },
+      "submitAms": 15,
+      "submitBms": 28
+    },
+    "statusMidRun": {
+      "ok": true,
+      "tasks": [
+        {
+          "current_op": "launch",
+          "desktop": "vdmcp-31900-0",
+          "executed": 0,
+          "failed_count": 0,
+          "goal": "alpha12 parallel A: launch target, click Increment, expect Count: 1",
+          "pid": null,
+          "running": true,
+          "state": "running",
+          "step_count": 0,
+          "task_id": "task-1",
+          "total": 6,
+          "window": null
+        },
+        {
+          "current_op": "launch",
+          "desktop": "vdmcp-34984-0",
+          "executed": 0,
+          "failed_count": 0,
+          "goal": "alpha12 parallel B: launch target, click Increment, expect Count: 1",
+          "pid": null,
+          "running": true,
+          "state": "running",
+          "step_count": 0,
+          "task_id": "task-2",
+          "total": 6,
+          "window": null
+        }
+      ]
+    },
+    "statusAMidRun": {
+      "state": "running",
+      "running": true,
+      "current_op": "launch",
+      "executed": 0,
+      "total": 6
+    },
+    "busy": {
+      "run": "task task-1 is running a plan in the background; wait for it with vd_task_wait or cancel it with vd_task_close",
+      "runIsError": true,
+      "stepIsError": true,
+      "shotIsError": true
+    },
+    "waitTimeout": {
+      "ms": 149,
+      "payload": {
+        "current_op": "sleep",
+        "desktop": "vdmcp-31900-0",
+        "executed": 1,
+        "ok": false,
+        "running": true,
+        "state": "running",
+        "task_id": "task-1",
+        "timed_out": true,
+        "timeout_ms": 120,
+        "total": 6
+      },
+      "isError": false
+    },
+    "waitDone": {
+      "b": {
+        "ms": 2220,
+        "executed": 6,
+        "total": 6,
+        "state": "open",
+        "pid": 8600,
+        "desktop": "vdmcp-34984-0",
+        "steps": [
+          {
+            "op": "launch",
+            "ok": true,
+            "ms": 258,
+            "error": null
+          },
+          {
+            "op": "sleep",
+            "ok": true,
+            "ms": 601,
+            "error": null
+          },
+          {
+            "op": "find",
+            "ok": true,
+            "ms": 376,
+            "error": null
+          },
+          {
+            "op": "act",
+            "ok": true,
+            "ms": 877,
+            "error": null
+          },
+          {
+            "op": "expect",
+            "ok": true,
+            "ms": 20,
+            "error": null
+          },
+          {
+            "op": "screenshot",
+            "ok": true,
+            "ms": 83,
+            "error": null
+          }
+        ]
+      },
+      "a": {
+        "ms": 2259,
+        "executed": 6,
+        "total": 6,
+        "state": "open",
+        "pid": 2480,
+        "desktop": "vdmcp-31900-0",
+        "steps": [
+          {
+            "op": "launch",
+            "ok": true,
+            "ms": 245,
+            "error": null
+          },
+          {
+            "op": "sleep",
+            "ok": true,
+            "ms": 601,
+            "error": null
+          },
+          {
+            "op": "find",
+            "ok": true,
+            "ms": 401,
+            "error": null
+          },
+          {
+            "op": "act",
+            "ok": true,
+            "ms": 824,
+            "error": null
+          },
+          {
+            "op": "expect",
+            "ok": true,
+            "ms": 47,
+            "error": null
+          },
+          {
+            "op": "screenshot",
+            "ok": true,
+            "ms": 137,
+            "error": null
+          }
+        ]
+      },
+      "bothMs": 2281,
+      "tBdone": 2260,
+      "tAdone": 2281
+    },
+    "screenshots": {
+      "fileA": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\docs\\evidence\\alpha12\\win-http-live\\shots\\a\\task-1-1.png",
+      "bytesA": 4321,
+      "fileB": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\docs\\evidence\\alpha12\\win-http-live\\shots\\b\\task-2-1.png",
+      "bytesB": 4321
+    },
+    "statusAfterRun": {
+      "state": "open",
+      "running": false,
+      "current_op": null,
+      "executed": 0,
+      "total": 0,
+      "step_count": 6,
+      "ok_count": 6,
+      "failed_count": 0,
+      "last_run": {
+        "cancelled": false,
+        "executed": 6,
+        "ms": 2259,
+        "ok": true,
+        "total": 6
+      },
+      "history": [
+        {
+          "op": "launch",
+          "ok": true
+        },
+        {
+          "op": "sleep",
+          "ok": true
+        },
+        {
+          "op": "find",
+          "ok": true
+        },
+        {
+          "op": "act",
+          "ok": true
+        },
+        {
+          "op": "expect",
+          "ok": true
+        },
+        {
+          "op": "screenshot",
+          "ok": true
+        }
+      ]
+    },
+    "syncStep": {
+      "ok": true,
+      "step_count": 7,
+      "isError": false
+    },
+    "syncRun": {
+      "ok": true,
+      "executed": 1,
+      "total": 1,
+      "steps": 1
+    },
+    "idleWaitAfterSync": {
+      "ok": true,
+      "ran": true,
+      "timed_out": false,
+      "executed": 1
+    },
+    "waitAgain": {
+      "accepted": true,
+      "first": {
+        "timed_out": true,
+        "executed": 0,
+        "current_op": "sleep"
+      },
+      "second": {
+        "ok": true,
+        "timed_out": false,
+        "executed": 2,
+        "total": 2
+      }
+    },
+    "cancelClose": {
+      "accepted": true,
+      "runningBeforeClose": true,
+      "ms": 92,
+      "payload": {
+        "cancelled_run": true,
+        "desktop": "vdmcp-25856-0",
+        "failed_count": 0,
+        "killed": [],
+        "ok": true,
+        "ok_count": 1,
+        "steps": 1,
+        "task_id": "task-3"
+      }
+    },
+    "closeB": {
+      "ok": true,
+      "cancelled_run": false,
+      "steps": 6,
+      "childBDead": true,
+      "childAAlive": true,
+      "childrenNow": [
+        31900
+      ]
+    },
+    "deleteSession": {
+      "acceptedD": true,
+      "childrenBeforeDelete": [
+        31900,
+        12672
+      ],
+      "deleteStatus": 204,
+      "delMs": 74,
+      "childADead": true,
+      "childDDead": true,
+      "afterStatus": 404,
+      "harnessAlive": true
+    },
+    "residualProcesses": ""
+  },
+  "startedAt": "2026-12-23T10:18:43.255Z",
+  "allPassed": true
+}

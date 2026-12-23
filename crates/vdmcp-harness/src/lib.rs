@@ -938,6 +938,8 @@ impl Harness {
                             "state": view.state,
                             "running": view.running,
                             "current_op": view.current_op,
+                            "executed": view.executed,
+                            "total": view.total,
                             "pid": view.pid,
                             "window": view.window,
                             "step_count": view.step_count,
