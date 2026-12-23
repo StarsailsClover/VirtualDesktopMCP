@@ -67,11 +67,12 @@
       const el = btn("task-start");
       return el && !el.disabled ? el : null;
     });
+    const prevId = taskSnap().task_id ?? null;
     b.click();
     steps.push(`click:start:${label}`);
     await until(`${label} 已创建并被选中`, () => {
       const t = taskSnap();
-      return t.task_id && t.desktop && !t.running && idle();
+      return t.task_id && t.task_id !== prevId && t.desktop && !t.running && idle();
     }, 30000);
     await sleep(200);
   };
@@ -243,15 +244,20 @@
   }, 12000, 80);
   const cancelMs = Date.now() - t0;
   await sleep(250);
-  const activityText = [...document.querySelectorAll(".act-row")].map((r) => r.textContent || "").join("\n");
-  const cancelledLogged = activityText.includes("已取消运行并关闭");
-  if (!cancelledLogged) throw new Error("活动日志里没有取消并关闭记录");
   const afterCancelId = taskSnap().task_id;
   if (!afterCancelId || afterCancelId === taskD) throw new Error(`取消后没有落到剩余任务：${afterCancelId}`);
+  // the activity log lives on its own dock tab: switch, confirm the cancel
+  // record, then come back (TaskPanel remounts and re-hydrates the list)
+  const actTab = await until("活动标签", () => document.querySelector('.dock [data-action="tab-activity"]'));
+  actTab.click();
+  await until("活动日志出现取消并关闭记录", () => (document.querySelector(".dock")?.innerText || "").includes("已取消运行并关闭"), 8000);
+  const backTab = await until("任务标签", () => document.querySelector('.dock [data-action="tab-task"]'));
+  backTab.click();
+  await until("任务台重新挂载并列出两行", () => items().length === 2 && idle(), 8000);
   steps.push(`cancelled:D:${cancelMs}ms`);
 
   // ── F. final visual: task C running a long sleep in the background ───
-  await setGoalAndPlan("任务 C：后台运行中（演示进度）", [{ op: "sleep", ms: 6000 }]);
+  await setGoalAndPlan("任务 C：后台运行中（演示进度）", [{ op: "launch", path: opts.target }, { op: "sleep", ms: 6000 }]);
   await startTask("C");
   const runC = await until("任务 C 运行按钮可用", () => {
     const el = btn("task-run");
@@ -263,7 +269,7 @@
     const bar = document.querySelector(".task-progress .task-progress-track");
     const fill = document.querySelector(".task-progress-fill");
     const w = fill ? parseFloat(fill.style.width) || 0 : 0;
-    return t.task_id && t.running === true && t.current_op === "sleep" && t.running_count === 3 && bar && w >= 0 && idle();
+    return t.task_id && t.running === true && t.current_op === "sleep" && t.running_count === 1 && items().length === 3 && bar && w >= 0 && idle();
   }, 12000, 60);
   await sleep(200);
 

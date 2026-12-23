@@ -223,6 +223,32 @@ function createWindow() {
     let preludeReloads = 0;
     let nextDelay = null;
     let smokeRunning = false;
+    // Smoke hygiene: close tasks owned by the harness first (they close their
+    // desktops through the inner server), then any desktops this run created,
+    // so no target process outlives the monitor — on success AND on failure.
+    const smokeCleanup = async () => {
+      try {
+        if (harness) {
+          const ts = await harness.callTool("vd_task_status", {});
+          for (const t of ts.data?.tasks ?? []) {
+            await harness.callTool("vd_task_close", { task_id: t.task_id });
+          }
+        }
+      } catch (cleanupErr) {
+        console.error("smoke harness cleanup:", cleanupErr && cleanupErr.message ? cleanupErr.message : cleanupErr);
+      }
+      try {
+        if (client) {
+          const st = await client.callTool("vd_status", {});
+          for (const d of st.data?.desktops ?? []) {
+            await client.callTool("vd_close_desktop", { desktop: d.name, kill_processes: true });
+          }
+        }
+      } catch (cleanupErr) {
+        console.error("smoke cleanup:", cleanupErr && cleanupErr.message ? cleanupErr.message : cleanupErr);
+      }
+      stopClients();
+    };
     const runSmoke = async () => {
       if (smokeRunning) return;
       smokeRunning = true;
@@ -258,33 +284,11 @@ function createWindow() {
         if (info && process.env.VDMCP_MONITOR_SMOKE_INFO) {
           fs.writeFileSync(process.env.VDMCP_MONITOR_SMOKE_INFO, info, "utf8");
         }
-        // Smoke hygiene: close tasks owned by the harness first (they close their
-        // desktops through the inner server), then any desktops this run created,
-        // so no target process outlives the monitor.
-        try {
-          if (harness) {
-            const ts = await harness.callTool("vd_task_status", {});
-            for (const t of ts.data?.tasks ?? []) {
-              await harness.callTool("vd_task_close", { task_id: t.task_id });
-            }
-          }
-        } catch (cleanupErr) {
-          console.error("smoke harness cleanup:", cleanupErr && cleanupErr.message ? cleanupErr.message : cleanupErr);
-        }
-        try {
-          if (client) {
-            const st = await client.callTool("vd_status", {});
-            for (const d of st.data?.desktops ?? []) {
-              await client.callTool("vd_close_desktop", { desktop: d.name, kill_processes: true });
-            }
-          }
-        } catch (cleanupErr) {
-          console.error("smoke cleanup:", cleanupErr && cleanupErr.message ? cleanupErr.message : cleanupErr);
-        }
-        stopClients();
+        await smokeCleanup();
         app.exit(0);
       } catch (err) {
         console.error("monitor smoke failed:", err);
+        await smokeCleanup();
         app.exit(1);
       }
     };
