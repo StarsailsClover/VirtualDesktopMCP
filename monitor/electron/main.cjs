@@ -285,7 +285,19 @@ function createWindow() {
         const info = await win.webContents.executeJavaScript(
           "window.__VDMCP_SMOKE__ ? JSON.stringify(window.__VDMCP_SMOKE__()) : null",
         );
-        const image = await win.webContents.capturePage();
+        // capturePage() occasionally throws `UnknownVizError` on a real desktop when
+// the window was just occluded / GPU-composited; retry briefly instead of
+// failing the whole smoke run after the prelude already succeeded.
+        let image;
+        for (let attempt = 0; ; attempt++) {
+          try {
+            image = await win.webContents.capturePage();
+            break;
+          } catch (captureErr) {
+            if (attempt >= 5) throw captureErr;
+            await new Promise((resolve) => setTimeout(resolve, 350));
+          }
+        }
         fs.writeFileSync(SMOKE_OUT, image.toPNG());
         if (info && process.env.VDMCP_MONITOR_SMOKE_INFO) {
           fs.writeFileSync(process.env.VDMCP_MONITOR_SMOKE_INFO, info, "utf8");
