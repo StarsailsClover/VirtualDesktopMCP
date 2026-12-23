@@ -472,9 +472,9 @@ desktop without taking ownership:
   (`Count: 1`, screenshot saved), status, close, `DELETE` (inner
   `vdmcp-mcp.exe` exits), Bearer token (`realm="vdmcp-harness"`), foreign
   `Origin` 403, no residual processes — 18/18 checks. Packaging:
-  `VirtualDesktopMCP-26.0.0-alpha.11-win-x64-setup.exe` ({{WIN_SETUP_BYTES}}
+  `VirtualDesktopMCP-26.0.0-alpha.11-win-x64-setup.exe` (122,443,449
   B) and `VirtualDesktopMCP-26.0.0-alpha.11-linux-x86_64.AppImage`
-  ({{LINUX_APPIMAGE_BYTES}} B). Design record: `_devdocs/alpha11-harness-http.md`.
+  (127,290,260 B). Design record: `_devdocs/alpha11-harness-http.md`.
 
 ## Next layers (not yet implemented)
 - Alpha 12+: multi-desktop, harness running on `lpDesktop` with callback,

@@ -72,9 +72,9 @@ semantics and the stdio defaults are unchanged; version
     `Origin` 403, no residual `vdmcp-*` processes; task screenshot
     `task-1-1.png` (4321 B, 480×320) shows `Count: 1`.
   - Packaging: `VirtualDesktopMCP-26.0.0-alpha.11-win-x64-setup.exe`
-    ({{WIN_SETUP_BYTES}} B; `win-unpacked` {{WIN_UNPACKED_MB}} MB / {{WIN_UNPACKED_FILES}} files);
+    (122,443,449 B; `win-unpacked` 360.8 MB / 76 files);
     Linux AppImage `VirtualDesktopMCP-26.0.0-alpha.11-linux-x86_64.AppImage`
-    ({{LINUX_APPIMAGE_BYTES}} B). {{PACKAGING_VERIFICATION_SENTENCE}}
+    (127,290,260 B). Packaged `win-unpacked` env probe: `packaged: true`, `appVersion: 26.0.0-alpha.11`, `serverPath` / `harnessPath` pointing at `win-unpacked\resources\bin\vdmcp-{mcp,harness}.exe`; the bundled `resources\bin\vdmcp-{mcp,harness}.exe` pass an 8-check HTTP E2E on a real private desktop (`packaged-http/`); silent NSIS install into an isolated directory → installed `resources\bin` binaries pass the same HTTP E2E (`installed-http/`); silent uninstall exits 0, removes the directory and leaves no processes. Linux: `linux-unpacked` env probe under xvfb (`packaged: true`, `appVersion: 26.0.0-alpha.11`) and the packaged binaries pass a two-port HTTP smoke (`packaged-linux-http.json`).
 
 ## v26.0 Alpha 10 — 2026-12-21
 

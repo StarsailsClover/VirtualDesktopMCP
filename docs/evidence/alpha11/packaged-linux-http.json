@@ -1,0 +1,34 @@
+{
+  "platform": "linux (vm, linux-unpacked resources/bin)",
+  "checks": {
+    "mcp_flow": true,
+    "harness_flow": true
+  },
+  "startup": {
+    "mcp": "vdmcp-mcp 26.0.0-alpha.11 — Streamable HTTP listening on http://127.0.0.1:7341/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)",
+    "harness": "vdmcp-harness 26.0.0-alpha.11 — Streamable HTTP listening on http://127.0.0.1:7342/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)"
+  },
+  "mcp": {
+    "init": 200,
+    "serverInfo": {
+      "name": "vdmcp-mcp",
+      "version": "26.0.0-alpha.11"
+    },
+    "tools": 13,
+    "tools_ok": true,
+    "delete": 204,
+    "after_delete": 404
+  },
+  "harness": {
+    "init": 200,
+    "serverInfo": {
+      "name": "vdmcp-harness",
+      "version": "26.0.0-alpha.11"
+    },
+    "tools": 6,
+    "tools_ok": true,
+    "delete": 204,
+    "after_delete": 404
+  },
+  "allPassed": true
+}
