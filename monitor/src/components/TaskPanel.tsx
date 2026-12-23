@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-AGPLNC-3.0
 // Copyright (c) 2026 StarsailsClover
-// Task console: drives vdmcp-harness (`vd_task_*`) through window.vdmcp.task.
-// Each plan step is executed by the harness inside its own private desktop,
-// with every inner call going through vdmcp-mcp — the renderer only sees the
-// task-level summary.
+// Task console (Alpha 13): drives vdmcp-harness (`vd_task_*`) through
+// window.vdmcp.task. Several tasks can exist at once — each one owns its own
+// private desktop and its own inner `vdmcp-mcp` child. A plan is submitted with
+// `vd_task_run {wait:false}` and runs in the background; while any task is
+// running this panel polls `vd_task_status` for progress (`executed/total` +
+// `current_op`) and settles the run from `last_run` + `history`. Closing a task
+// cancels its running plan first (`vd_task_close` → `cancelled_run`).
 
 import { useEffect, useRef, useState } from "react";
 import {
@@ -21,6 +24,24 @@ import {
 import { callTask, errText, hwndHex } from "../api";
 import type { ActivityKind, ShotMeta, TaskInfo, TaskRunResult, TaskStatusResult, TaskStepResult } from "../types";
 
+/** Alpha 13: how often the task console polls `vd_task_status {}` while a plan runs. */
+const POLL_INTERVAL_MS = 300;
+
+export interface TaskSnapshotItem {
+  task_id: string;
+  goal?: string;
+  desktop?: string;
+  state?: string;
+  running: boolean;
+  current_op: string | null;
+  executed: number;
+  total: number;
+  step_count: number;
+  failed_count: number;
+  pid?: number | null;
+  window?: number | null;
+}
+
 export interface TaskSnapshot {
   task_id: string | null;
   desktop: string | null;
@@ -31,9 +52,15 @@ export interface TaskSnapshot {
   cursor: number;
   last_run: { executed: number; total: number; ok: boolean } | null;
   shot: { width: number; height: number } | null;
+  running: boolean;
+  current_op: string | null;
+  executed: number;
+  total: number;
+  running_count: number;
+  tasks: TaskSnapshotItem[];
 }
 
-let taskSnapshot: TaskSnapshot = {
+const EMPTY_SNAPSHOT: TaskSnapshot = {
   task_id: null,
   desktop: null,
   state: null,
@@ -43,10 +70,18 @@ let taskSnapshot: TaskSnapshot = {
   cursor: 0,
   last_run: null,
   shot: null,
+  running: false,
+  current_op: null,
+  executed: 0,
+  total: 0,
+  running_count: 0,
+  tasks: [],
 };
 
+let taskSnapshot: TaskSnapshot = EMPTY_SNAPSHOT;
+
 export function getTaskSnapshot(): TaskSnapshot {
-  return { ...taskSnapshot };
+  return { ...taskSnapshot, tasks: taskSnapshot.tasks.map((t) => ({ ...t })) };
 }
 
 interface Props {
@@ -88,6 +123,32 @@ function parseToolPayload(message: string): Record<string, unknown> | null {
   }
 }
 
+/** Single-task status → the same run summary that a sync `vd_task_run` returned. */
+function runResultFromTask(t: TaskInfo): TaskRunResult | null {
+  const lr = (t as TaskStatusResult).last_run;
+  if (!lr) return null;
+  const hist = t.history ?? [];
+  const tail = lr.executed > 0 ? hist.slice(-lr.executed) : [];
+  const steps: TaskStepResult[] = tail.map((h) => ({
+    index: h.index,
+    op: h.op,
+    ok: h.ok,
+    error: h.error,
+    ms: h.ms,
+  }));
+  return {
+    ok: lr.ok,
+    task_id: t.task_id,
+    executed: lr.executed,
+    total: lr.total,
+    steps,
+    desktop: t.desktop,
+    pid: t.pid,
+    window: t.window,
+    state: t.state,
+  };
+}
+
 export function TaskPanel({
   onLog,
   onTasksChanged = defaultOnTasksChanged,
@@ -95,7 +156,8 @@ export function TaskPanel({
 }: Props) {
   const [goal, setGoal] = useState("");
   const [planText, setPlanText] = useState("");
-  const [task, setTask] = useState<TaskInfo | null>(null);
+  const [tasks, setTasks] = useState<TaskInfo[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [lastRun, setLastRun] = useState<TaskRunResult | null>(null);
   const [lastStep, setLastStep] = useState<TaskStepResult | null>(null);
   const [shot, setShot] = useState<TaskShot | null>(null);
@@ -103,11 +165,20 @@ export function TaskPanel({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const shotSeq = useRef(0);
+  // Latest selection for async callbacks (poll / finish / detail fetch).
+  const selectedRef = useRef<string | null>(null);
+  // Tasks we have seen running in the background: id → true until a poll sees them idle.
+  const prevRunning = useRef<Map<string, boolean>>(new Map());
+
+  const task = tasks.find((t) => t.task_id === selectedId) ?? null;
+  const anyRunning = tasks.some((t) => !!t.running);
+  const taskRef = useRef<TaskInfo | null>(task);
+  taskRef.current = task;
 
   // Hydrate from the harness on mount: switching dock tabs unmounts this
-  // panel while the task keeps running inside vdmcp-harness.
+  // panel while tasks keep running inside vdmcp-harness.
   useEffect(() => {
-    void refresh(undefined, true);
+    void refresh(undefined, true, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -122,8 +193,27 @@ export function TaskPanel({
       cursor,
       last_run: lastRun ? { executed: lastRun.executed, total: lastRun.total, ok: lastRun.ok } : null,
       shot: shot ? { width: shot.width, height: shot.height } : null,
+      running: !!task?.running,
+      current_op: task?.current_op ?? null,
+      executed: task?.executed ?? 0,
+      total: task?.total ?? 0,
+      running_count: tasks.filter((t) => t.running).length,
+      tasks: tasks.map((t) => ({
+        task_id: t.task_id,
+        goal: t.goal,
+        desktop: t.desktop,
+        state: t.state,
+        running: !!t.running,
+        current_op: t.current_op ?? null,
+        executed: t.executed ?? 0,
+        total: t.total ?? 0,
+        step_count: t.step_count ?? 0,
+        failed_count: t.failed_count ?? 0,
+        pid: t.pid,
+        window: t.window,
+      })),
     };
-  }, [task, cursor, lastRun, shot]);
+  }, [task, tasks, cursor, lastRun, shot]);
 
   function parsePlan(): { steps: Record<string, unknown>[] } | { error: string } {
     let parsed: unknown;
@@ -139,38 +229,75 @@ export function TaskPanel({
     return { steps: parsed as Record<string, unknown>[] };
   }
 
-  function adopt(t: TaskInfo) {
-    setTask((prev) => ({
-      ...prev,
-      ...t,
-      step_count: t.step_count ?? prev?.step_count ?? 0,
-      ok_count: t.ok_count ?? prev?.ok_count ?? 0,
-      failed_count: t.failed_count ?? prev?.failed_count ?? 0,
-      history: t.history ?? prev?.history,
-    }));
+  /** Merge a single-task status payload into the local task list. */
+  function adoptDetail(d: TaskInfo) {
+    setTasks((prev) => {
+      const i = prev.findIndex((t) => t.task_id === d.task_id);
+      if (i < 0) return [...prev, d];
+      const next = prev.slice();
+      next[i] = { ...prev[i], ...d };
+      return next;
+    });
   }
 
-  async function refresh(taskId?: string, quiet = false) {
-    const id = taskId ?? task?.task_id;
-    const r = await callTask<TaskStatusResult>("status", id ? { task_id: id } : {});
-    if (!r.ok || !r.data) {
+  /** Rebuild the per-task view (verdict, cursor, screenshot) from a full status payload. */
+  function hydrateFrom(d: TaskInfo) {
+    const res = runResultFromTask(d);
+    setLastRun(res);
+    setCursor(res?.executed ?? 0);
+    setLastStep(null);
+    setShot(null);
+    setError(null);
+  }
+
+  function selectTask(t: TaskInfo) {
+    if (t.task_id === selectedRef.current || busy) return;
+    selectedRef.current = t.task_id;
+    setSelectedId(t.task_id);
+    setLastRun(null);
+    setLastStep(null);
+    setShot(null);
+    setCursor(0);
+    setError(null);
+    void (async () => {
+      const d = await callTask<TaskStatusResult>("status", { task_id: t.task_id });
+      if (d.ok && d.data?.task_id && selectedRef.current === t.task_id) {
+        const detail = d.data as TaskInfo;
+        adoptDetail(detail);
+        hydrateFrom(detail);
+      }
+    })();
+  }
+
+  /**
+   * Read all tasks, then the selected task's detail (history, last_run).
+   * `taskId` selects a specific task; otherwise the current selection is kept
+   * (or the first task is adopted — the state-recovery path after a reload).
+   */
+  async function refresh(taskId?: string, quiet = false, hydrate = false): Promise<TaskInfo | null> {
+    const r = await callTask<TaskStatusResult>("status", {});
+    if (!r.ok || !r.data || !Array.isArray(r.data.tasks)) {
       if (!quiet) {
         setError(`刷新任务状态失败：${errText(r)}`);
         onLog("err", `任务状态读取失败：${errText(r)}`);
       }
       return null;
     }
-    const data = r.data;
-    if (data.task_id) {
-      adopt(data as TaskInfo);
-    } else if (Array.isArray(data.tasks)) {
-      const first = data.tasks[0];
-      if (first) {
-        adopt(first);
-        return refresh(first.task_id, quiet);
-      }
+    const list = r.data.tasks;
+    let id = taskId ?? selectedRef.current;
+    if (!id || !list.some((t) => t.task_id === id)) id = list[0]?.task_id ?? null;
+    selectedRef.current = id;
+    setSelectedId(id);
+    setTasks(list);
+    if (!id) return null;
+    let detail: TaskInfo | null = list.find((t) => t.task_id === id) ?? null;
+    const d = await callTask<TaskStatusResult>("status", { task_id: id });
+    if (d.ok && d.data?.task_id && selectedRef.current === id) {
+      detail = d.data as TaskInfo;
+      adoptDetail(detail);
+      if (hydrate) hydrateFrom(detail);
     }
-    return data;
+    return detail;
   }
 
   async function handleStart() {
@@ -193,14 +320,95 @@ export function TaskPanel({
       return;
     }
     const t: TaskInfo = { task_id: r.data.task_id, desktop: r.data.desktop, state: r.data.state ?? "open", goal: g };
-    setTask(t);
+    selectedRef.current = t.task_id;
+    setSelectedId(t.task_id);
+    setTasks((prev) => [...prev, t]);
     onLog("ok", `任务 ${t.task_id} 已开始（私有桌面 ${t.desktop}）`);
-    await refresh(t.task_id, true);
+    await refresh(t.task_id, true, false);
     onTasksChanged();
   }
 
+  /** Settle a task whose background plan just ended (detected by the poll loop). */
+  async function settleFinished(f: TaskInfo) {
+    let detail: TaskInfo = f;
+    const d = await callTask<TaskStatusResult>("status", { task_id: f.task_id });
+    if (d.ok && d.data?.task_id) {
+      detail = d.data as TaskInfo;
+      adoptDetail(detail);
+    }
+    const lr = (detail as TaskStatusResult).last_run;
+    if (!lr) return;
+    const res = runResultFromTask(detail);
+    if (res && selectedRef.current === f.task_id) {
+      setLastRun(res);
+      setCursor(res.executed);
+      if (lr.ok) {
+        setError(null);
+      } else if (!lr.cancelled) {
+        const failed = res.steps?.find((s) => !s.ok);
+        const why = failed?.error ? `：${failed.error}` : "";
+        setError(`计划在第 ${(failed?.index ?? Math.max(0, lr.executed - 1)) + 1} 步（${failed?.op ?? "?"}）失败${why}`);
+      }
+    }
+    if (lr.ok) {
+      onLog("ok", `任务 ${f.task_id} 计划完成 ${lr.executed}/${lr.total} 步（${lr.ms} ms）`);
+    } else if (lr.cancelled) {
+      onLog("info", `任务 ${f.task_id} 的计划已取消`);
+    } else {
+      const failed = res?.steps?.find((s) => !s.ok);
+      onLog(
+        "err",
+        `任务 ${f.task_id} 计划执行 ${lr.executed}/${lr.total} 步后停止：${failed?.op ?? "?"} 失败`,
+      );
+    }
+    onTasksChanged();
+  }
+
+  // Background poll (Alpha 13): while any task is running, read `vd_task_status {}`
+  // every 300 ms for progress, then fetch the detail of tasks that just finished.
+  useEffect(() => {
+    if (!anyRunning) return;
+    let cancelled = false;
+    let inflight = false;
+    const tick = async () => {
+      if (inflight) return;
+      inflight = true;
+      try {
+        const r = await callTask<TaskStatusResult>("status", {});
+        if (cancelled || !r.ok || !r.data || !Array.isArray(r.data.tasks)) return;
+        const list = r.data.tasks;
+        setTasks((prev) =>
+          list.map((t) => {
+            const old = prev.find((p) => p.task_id === t.task_id);
+            return old ? { ...old, ...t } : t;
+          }),
+        );
+        const finished: TaskInfo[] = [];
+        for (const t of list) {
+          if (prevRunning.current.get(t.task_id) && !t.running) {
+            prevRunning.current.delete(t.task_id);
+            finished.push(t);
+          }
+        }
+        for (const id of [...prevRunning.current.keys()]) {
+          if (!list.some((t) => t.task_id === id)) prevRunning.current.delete(id);
+        }
+        for (const f of finished) await settleFinished(f);
+      } finally {
+        inflight = false;
+      }
+    };
+    const timer = window.setInterval(() => void tick(), POLL_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anyRunning]);
+
   async function handleRun() {
-    if (!task || busy) return;
+    const cur = taskRef.current;
+    if (!cur || busy || cur.running) return;
     const parsed = parsePlan();
     if ("error" in parsed) {
       setError(parsed.error);
@@ -209,13 +417,25 @@ export function TaskPanel({
     }
     setBusy("run");
     setError(null);
-    const r = await callTask<TaskRunResult>("run", { task_id: task.task_id, plan: parsed.steps });
+    setLastRun(null);
+    setLastStep(null);
+    setShot(null);
+    setCursor(0);
+    const id = cur.task_id;
+    const r = await callTask<TaskRunResult>("run", { task_id: id, plan: parsed.steps, wait: false });
     setBusy(null);
     if (r.ok && r.data) {
-      setLastRun(r.data);
-      setCursor(r.data.total);
-      onLog("ok", `任务计划完成 ${r.data.executed}/${r.data.total} 步`);
-      await refresh(task.task_id, true);
+      const data = r.data;
+      const total = data.total ?? parsed.steps.length;
+      prevRunning.current.set(id, true);
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.task_id === id
+            ? { ...t, running: true, state: "running", executed: data.executed ?? 0, total, current_op: null }
+            : t,
+        ),
+      );
+      onLog("ok", `任务 ${id} 已提交后台运行（${total} 步），进度见任务台`);
       return;
     }
     const msg = errText(r);
@@ -231,11 +451,12 @@ export function TaskPanel({
       setError(`运行计划失败：${msg}`);
       onLog("err", `运行计划失败：${msg}`);
     }
-    await refresh(task.task_id, true);
+    await refresh(id, true, false);
   }
 
   async function handleStep() {
-    if (!task || busy) return;
+    const cur = taskRef.current;
+    if (!cur || busy || cur.running) return;
     const parsed = parsePlan();
     if ("error" in parsed) {
       setError(parsed.error);
@@ -249,15 +470,18 @@ export function TaskPanel({
     const step = parsed.steps[cursor];
     setBusy("step");
     setError(null);
-    const r = await callTask<TaskStepResult>("step", { task_id: task.task_id, step });
+    const r = await callTask<TaskStepResult>("step", { task_id: cur.task_id, step });
     setBusy(null);
     const advance = () => setCursor((c) => c + 1);
     if (r.ok && r.data) {
       setLastStep(r.data);
       advance();
       const op = r.data.op || String(step.op ?? "?");
-      onLog(r.data.ok ? "ok" : "err", `单步 #${cursor + 1} ${op} · ${r.data.ok ? "成功" : r.data.error || "失败"}（${r.data.ms ?? 0} ms）`);
-      await refresh(task.task_id, true);
+      onLog(
+        r.data.ok ? "ok" : "err",
+        `单步 #${cursor + 1} ${op} · ${r.data.ok ? "成功" : r.data.error || "失败"}（${r.data.ms ?? 0} ms）`,
+      );
+      await refresh(cur.task_id, true, false);
       return;
     }
     const msg = errText(r);
@@ -271,14 +495,15 @@ export function TaskPanel({
       setError(`执行单步失败：${msg}`);
       onLog("err", `执行单步失败：${msg}`);
     }
-    await refresh(task.task_id, true);
+    await refresh(cur.task_id, true, false);
   }
 
   async function handleScreenshot() {
-    if (!task || busy) return;
+    const cur = taskRef.current;
+    if (!cur || busy || cur.running) return;
     setBusy("shot");
     setError(null);
-    const r = await callTask<ShotMeta & { saved?: string }>("screenshot", { task_id: task.task_id });
+    const r = await callTask<ShotMeta & { saved?: string }>("screenshot", { task_id: cur.task_id });
     setBusy(null);
     if (!r.ok || !r.image || !r.data) {
       const msg = errText(r);
@@ -290,16 +515,19 @@ export function TaskPanel({
     const height = Number(r.data.height) || 0;
     setShot({ url: r.image, width, height, seq: ++shotSeq.current, saved: r.data.saved });
     onLog("ok", `任务截屏 ${width}×${height}`);
-    await refresh(task.task_id, true);
+    await refresh(cur.task_id, true, false);
   }
 
   async function handleClose() {
-    if (!task || busy) return;
+    const cur = taskRef.current;
+    if (!cur || busy) return;
     setBusy("close");
     setError(null);
-    const id = task.task_id;
-    const desk = task.desktop ?? null;
-    const r = await callTask<{ task_id: string; desktop: string; steps?: number }>("close", { task_id: id });
+    const id = cur.task_id;
+    const desk = cur.desktop ?? null;
+    const r = await callTask<{ task_id: string; desktop: string; steps?: number; cancelled_run?: boolean }>("close", {
+      task_id: id,
+    });
     setBusy(null);
     if (!r.ok) {
       const msg = errText(r);
@@ -307,20 +535,71 @@ export function TaskPanel({
       onLog("err", `关闭任务失败：${msg}`);
       return;
     }
-    onLog("ok", `任务 ${id} 已关闭，桌面里的进程已清理`);
-    setTask(null);
+    const cancelledRun = !!r.data?.cancelled_run;
+    onLog("ok", cancelledRun ? `任务 ${id} 已取消运行并关闭，桌面里的进程已清理` : `任务 ${id} 已关闭，桌面里的进程已清理`);
+    prevRunning.current.delete(id);
+    const rest = tasks.filter((t) => t.task_id !== id);
+    setTasks(rest);
     setLastRun(null);
     setLastStep(null);
     setShot(null);
     setCursor(0);
+    const next = rest[0] ?? null;
+    selectedRef.current = next?.task_id ?? null;
+    setSelectedId(next?.task_id ?? null);
     onTaskClosed(desk);
+    if (next) {
+      const d = await callTask<TaskStatusResult>("status", { task_id: next.task_id });
+      if (d.ok && d.data?.task_id && selectedRef.current === next.task_id) {
+        const detail = d.data as TaskInfo;
+        adoptDetail(detail);
+        hydrateFrom(detail);
+      }
+    }
   }
 
   const lastFailed = lastRun?.steps?.find((s) => !s.ok);
   const history = task?.history ?? [];
+  const running = !!task?.running;
+  const executed = task?.executed ?? 0;
+  const total = task?.total ?? 0;
+  const pct = total > 0 ? Math.min(100, Math.round((executed / total) * 100)) : 0;
+  const locked = !!busy || running;
 
   return (
     <div className="task-pane">
+      {tasks.length > 0 && (
+        <div className="task-list" role="group" aria-label="任务列表">
+          {tasks.map((t) => {
+            const active = t.task_id === selectedId;
+            const tTotal = t.total ?? 0;
+            const tExecuted = t.executed ?? 0;
+            const stateText = t.running
+              ? `运行中 ${tExecuted}/${tTotal}${t.current_op ? ` · ${t.current_op}` : ""}`
+              : (t.state ?? "open");
+            return (
+              <button
+                key={t.task_id}
+                type="button"
+                className={`task-item${active ? " is-active" : ""}`}
+                data-action="task-select"
+                data-task-id={t.task_id}
+                aria-pressed={active}
+                title={t.goal ? `${t.goal} · ${t.task_id}` : t.task_id}
+                onClick={() => selectTask(t)}
+              >
+                <span className="task-item-goal">{t.goal?.trim() || "未命名任务"}</span>
+                <span className="task-item-meta num">
+                  {t.task_id}
+                  {t.desktop ? ` · ${t.desktop}` : ""} · {t.step_count ?? 0} 步
+                </span>
+                <span className={`task-item-state${t.running ? " is-running" : ""}`}>{stateText}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <div className="task-row">
         <input
           id="vdmcp-task-goal"
@@ -329,7 +608,6 @@ export function TaskPanel({
           placeholder="任务目标（可选），例如：点击 Increment 并确认 Count 变为 1"
           value={goal}
           onChange={(e) => setGoal(e.target.value)}
-          disabled={!!task}
           autoComplete="off"
         />
         <button
@@ -337,8 +615,8 @@ export function TaskPanel({
           className="btn btn-primary"
           data-action="task-start"
           onClick={() => void handleStart()}
-          disabled={!!busy || !!task}
-          title="让内嵌 Harness 新建一个私有桌面并开始任务"
+          disabled={!!busy}
+          title="让内嵌 Harness 新建一个私有桌面并开始新任务（可同时存在多个任务）"
         >
           {busy === "start" ? <LoaderCircle size={13} className="spin" /> : <Play size={13} />}
           开始任务
@@ -362,7 +640,8 @@ export function TaskPanel({
           className="btn btn-sm"
           data-action="task-run"
           onClick={() => void handleRun()}
-          disabled={!task || !!busy}
+          disabled={!task || locked}
+          title={running ? "计划正在后台运行，等待完成或取消关闭" : "在后台运行计划（wait:false），任务台自动刷新进度"}
         >
           {busy === "run" ? <LoaderCircle size={13} className="spin" /> : <Play size={13} />}
           运行计划
@@ -372,7 +651,7 @@ export function TaskPanel({
           className="btn btn-sm"
           data-action="task-step"
           onClick={() => void handleStep()}
-          disabled={!task || !!busy}
+          disabled={!task || locked}
           title="执行计划里的下一步"
         >
           {busy === "step" ? <LoaderCircle size={13} className="spin" /> : <SkipForward size={13} />}
@@ -382,7 +661,7 @@ export function TaskPanel({
           type="button"
           className="btn btn-sm btn-ghost"
           data-action="task-status"
-          onClick={() => void refresh()}
+          onClick={() => void refresh(undefined, false, true)}
           disabled={!!busy}
         >
           <RefreshCw size={13} />
@@ -393,7 +672,7 @@ export function TaskPanel({
           className="btn btn-sm btn-ghost"
           data-action="task-shot"
           onClick={() => void handleScreenshot()}
-          disabled={!task || !!busy}
+          disabled={!task || locked}
         >
           {busy === "shot" ? <LoaderCircle size={13} className="spin" /> : <Camera size={13} />}
           任务截屏
@@ -404,9 +683,10 @@ export function TaskPanel({
           data-action="task-close"
           onClick={() => void handleClose()}
           disabled={!task || !!busy}
+          title={running ? "取消运行中的计划并关闭任务" : "关闭当前任务"}
         >
           {busy === "close" ? <LoaderCircle size={13} className="spin" /> : <X size={13} />}
-          关闭任务
+          {running ? "取消并关闭" : "关闭任务"}
         </button>
       </div>
 
@@ -423,6 +703,7 @@ export function TaskPanel({
             <ListChecks size={13} aria-hidden="true" />
             <span className="mono">{task.task_id}</span>
             <span>· {task.state ?? "open"}</span>
+            {tasks.length > 1 && <span className="task-status-count">· 共 {tasks.length} 个任务</span>}
           </div>
           <div className="task-status-meta">
             桌面 <span className="mono">{task.desktop ?? "—"}</span> · 步骤 <span className="num">{task.step_count ?? 0}</span> · 成功{" "}
@@ -440,11 +721,29 @@ export function TaskPanel({
               </>
             ) : null}
           </div>
+          {running && (
+            <div className="task-progress">
+              <div
+                className="task-progress-track"
+                role="progressbar"
+                aria-label="后台计划进度"
+                aria-valuemin={0}
+                aria-valuemax={total}
+                aria-valuenow={executed}
+              >
+                <div className="task-progress-fill" style={{ width: `${pct}%` }} />
+              </div>
+              <span className="task-progress-text num">
+                {executed}/{total}
+                {task.current_op ? ` · ${task.current_op}` : ""}
+              </span>
+            </div>
+          )}
         </div>
       ) : (
         <div className="dock-empty task-empty">
           <Info size={14} />
-          任务台由内嵌 Harness 执行计划：开始任务会新建一个独立私有桌面，计划里的每一步都经 vdmcp-mcp 落地。
+          任务台由内嵌 Harness 执行计划：开始任务会新建一个独立私有桌面；可以同时开多个任务，计划在后台运行，进度与取消都留在这里。
         </div>
       )}
 
