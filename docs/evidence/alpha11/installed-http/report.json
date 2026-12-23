@@ -1,0 +1,92 @@
+{
+  "harness": "C:\\Users\\Sails\\AppData\\Local\\Temp\\vdmcp-a11-install\\resources\\bin\\vdmcp-harness.exe",
+  "mcp": "C:\\Users\\Sails\\AppData\\Local\\Temp\\vdmcp-a11-install\\resources\\bin\\vdmcp-mcp.exe",
+  "port": 7335,
+  "version": "26.0.0-alpha.11",
+  "checks": {
+    "startup_alpha11": true,
+    "initialize": true,
+    "tools_6": true,
+    "task_start": true,
+    "task_run_5_steps": true,
+    "screenshot_saved": true,
+    "task_close": true,
+    "delete_204_then_404": true
+  },
+  "startup": "vdmcp-harness 26.0.0-alpha.11 — Streamable HTTP listening on http://127.0.0.1:7335/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)",
+  "serverInfo": {
+    "name": "vdmcp-harness",
+    "version": "26.0.0-alpha.11"
+  },
+  "tools": [
+    "vd_task_start",
+    "vd_task_run",
+    "vd_task_step",
+    "vd_task_status",
+    "vd_task_screenshot",
+    "vd_task_close"
+  ],
+  "taskStart": {
+    "desktop": "vdmcp-37852-0",
+    "goal": "alpha11 packaged http e2e",
+    "ok": true,
+    "server": {
+      "name": "vdmcp-mcp",
+      "version": "26.0.0-alpha.11"
+    },
+    "state": "open",
+    "task_id": "task-1",
+    "tools": [
+      "vd_task_start",
+      "vd_task_run",
+      "vd_task_step",
+      "vd_task_status",
+      "vd_task_screenshot",
+      "vd_task_close"
+    ],
+    "verified": true
+  },
+  "taskRun": {
+    "ok": true,
+    "executed": 5,
+    "steps": [
+      {
+        "index": 0,
+        "op": "launch",
+        "ok": true,
+        "ms": 224
+      },
+      {
+        "index": 1,
+        "op": "find",
+        "ok": true,
+        "ms": 76
+      },
+      {
+        "index": 2,
+        "op": "act",
+        "ok": true,
+        "ms": 574
+      },
+      {
+        "index": 3,
+        "op": "expect",
+        "ok": true,
+        "ms": 6
+      },
+      {
+        "index": 4,
+        "op": "screenshot",
+        "ok": true,
+        "ms": 10
+      }
+    ],
+    "desktop": "vdmcp-37852-0"
+  },
+  "screenshot": {
+    "saved": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\docs\\evidence\\alpha11\\installed-http\\task-1-1.png",
+    "bytes": 4321
+  },
+  "stderr": "vdmcp-harness 26.0.0-alpha.11 — Streamable HTTP listening on http://127.0.0.1:7335/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)\n",
+  "allPassed": true
+}

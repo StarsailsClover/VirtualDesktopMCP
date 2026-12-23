@@ -1,0 +1,189 @@
+{
+  "platform": "windows (real device) — win32 x64, node v22.23.2",
+  "version": "26.0.0-alpha.11",
+  "binaries": {
+    "harness": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\target\\debug\\vdmcp-harness.exe",
+    "mcp": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\target\\debug\\vdmcp-mcp.exe",
+    "target": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\target\\debug\\vdmcp-target.exe"
+  },
+  "checks": {
+    "harness_startup_line": true,
+    "mcp_startup_line": true,
+    "mcp_http_coexists": true,
+    "harness_initialize": true,
+    "harness_notification_202": true,
+    "harness_tools_list_6": true,
+    "empty_task_status": true,
+    "task_start": true,
+    "task_run_plan": true,
+    "task_screenshot_saved": true,
+    "task_status": true,
+    "task_close": true,
+    "missing_and_unknown_session": true,
+    "session_delete_204": true,
+    "session_gone_404": true,
+    "inner_mcp_child_exits_on_delete": true,
+    "bearer_token": true,
+    "foreign_origin_403": true,
+    "servers_single_instance": true,
+    "no_residual_processes": true
+  },
+  "details": {
+    "startup": {
+      "harness": "vdmcp-harness 26.0.0-alpha.11 — Streamable HTTP listening on http://127.0.0.1:7332/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)",
+      "mcp": "vdmcp-mcp 26.0.0-alpha.11 — Streamable HTTP listening on http://127.0.0.1:7331/mcp (POST JSON-RPC 2.0; Ctrl-C to stop)",
+      "harnessPid": 37736,
+      "mcpPid": 23440
+    },
+    "mcp": {
+      "initStatus": 200,
+      "serverInfo": {
+        "name": "vdmcp-mcp",
+        "version": "26.0.0-alpha.11"
+      },
+      "tools": 13,
+      "deleteStatus": 204
+    },
+    "harness": {
+      "initStatus": 200,
+      "serverInfo": {
+        "name": "vdmcp-harness",
+        "version": "26.0.0-alpha.11"
+      },
+      "protocolVersion": "2025-06-18",
+      "sessionLen": 32,
+      "wwwAuth": null,
+      "tools": [
+        "vd_task_start",
+        "vd_task_run",
+        "vd_task_step",
+        "vd_task_status",
+        "vd_task_screenshot",
+        "vd_task_close"
+      ],
+      "childrenAfterStart": [
+        "21280:vdmcp-mcp.exe"
+      ],
+      "innerMcpPidsAfterDelete": []
+    },
+    "taskStart": {
+      "isError": false,
+      "payload": {
+        "desktop": "vdmcp-21280-0",
+        "goal": "alpha11 http e2e: launch target, click Increment, expect Count: 1",
+        "ok": true,
+        "server": {
+          "name": "vdmcp-mcp",
+          "version": "26.0.0-alpha.11"
+        },
+        "state": "open",
+        "task_id": "task-1",
+        "tools": [
+          "vd_task_start",
+          "vd_task_run",
+          "vd_task_step",
+          "vd_task_status",
+          "vd_task_screenshot",
+          "vd_task_close"
+        ],
+        "verified": true
+      }
+    },
+    "taskRun": {
+      "isError": false,
+      "ok": true,
+      "executed": 6,
+      "desktop": "vdmcp-21280-0",
+      "pid": 8976,
+      "state": "open",
+      "steps": [
+        {
+          "index": 0,
+          "op": "launch",
+          "ok": true,
+          "ms": 222,
+          "error": null
+        },
+        {
+          "index": 1,
+          "op": "windows",
+          "ok": true,
+          "ms": 0,
+          "error": null
+        },
+        {
+          "index": 2,
+          "op": "find",
+          "ok": true,
+          "ms": 152,
+          "error": null
+        },
+        {
+          "index": 3,
+          "op": "act",
+          "ok": true,
+          "ms": 649,
+          "error": null
+        },
+        {
+          "index": 4,
+          "op": "expect",
+          "ok": true,
+          "ms": 9,
+          "error": null
+        },
+        {
+          "index": 5,
+          "op": "screenshot",
+          "ok": true,
+          "ms": 70,
+          "error": null
+        }
+      ]
+    },
+    "screenshot": {
+      "saved": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\docs\\evidence\\alpha11\\win-http-live\\task-1-1.png",
+      "bytes": 4321
+    },
+    "taskStatus": {
+      "state": "open",
+      "pid": 8976,
+      "window": 6752376,
+      "step_count": 6,
+      "ok_count": 6,
+      "failed_count": 0
+    },
+    "taskClose": {
+      "isError": false,
+      "payload": {
+        "desktop": "vdmcp-21280-0",
+        "failed_count": 0,
+        "killed": [
+          8976
+        ],
+        "ok": true,
+        "ok_count": 6,
+        "steps": 6,
+        "task_id": "task-1"
+      }
+    },
+    "token": {
+      "startup": "vdmcp-harness 26.0.0-alpha.11 — Streamable HTTP listening on http://127.0.0.1:7333",
+      "noAuth": 401,
+      "wwwAuth": "Bearer realm=\"vdmcp-harness\"",
+      "wrongToken": 401,
+      "ok": 200,
+      "sessionRequired": 400,
+      "listWithToken": 200,
+      "deleteWithToken": 204
+    },
+    "foreignOrigin": 403,
+    "hChildExit": null,
+    "mChildExit": null,
+    "tChildExit": null,
+    "residualProcesses": []
+  },
+  "startedAt": "2026-12-23T09:21:14.341Z",
+  "allPassed": true,
+  "finishedAt": "2026-12-23T09:21:18.774Z"
+}
