@@ -40,6 +40,17 @@ import type {
 /** Alpha 13: how often the task console polls `vd_task_status {}` while a plan runs. */
 const POLL_INTERVAL_MS = 300;
 
+/** Alpha 15: state filter of the task list (combined with the text filter and 「只看运行中」). */
+export type TaskStateFilter = "all" | "running" | "completed" | "failed" | "idle";
+
+/** Which state bucket a task belongs to, derived from `running` + `last_run`. */
+export function taskStateBucket(t: TaskInfo): Exclude<TaskStateFilter, "all"> {
+  if (t.running) return "running";
+  const lr = t.last_run;
+  if (!lr) return "idle";
+  return lr.ok ? "completed" : "failed";
+}
+
 export interface TaskSnapshotItem {
   task_id: string;
   goal?: string;
@@ -73,7 +84,9 @@ export interface TaskSnapshot {
   running_count: number;
   max_running: number | null;
   filter: string;
+  filter_state: TaskStateFilter;
   only_running: boolean;
+  max_draft: string;
   renaming: string | null;
   tasks: TaskSnapshotItem[];
 }
@@ -95,7 +108,9 @@ const EMPTY_SNAPSHOT: TaskSnapshot = {
   running_count: 0,
   max_running: null,
   filter: "",
+  filter_state: "all",
   only_running: false,
+  max_draft: "",
   renaming: null,
   tasks: [],
 };
@@ -211,6 +226,9 @@ export function TaskPanel({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [maxRunning, setMaxRunning] = useState<number | null>(null);
+  // Alpha 15: state filter + editable concurrency cap (vd_task_set_max_running).
+  const [stateFilter, setStateFilter] = useState<TaskStateFilter>("all");
+  const [maxDraft, setMaxDraft] = useState("");
   const shotSeq = useRef(0);
   // Latest selection for async callbacks (poll / finish / detail fetch).
   const selectedRef = useRef<string | null>(null);
@@ -224,6 +242,7 @@ export function TaskPanel({
   const needle = filter.trim().toLowerCase();
   const visibleTasks = tasks.filter((t) => {
     if (onlyRunning && !t.running) return false;
+    if (stateFilter !== "all" && taskStateBucket(t) !== stateFilter) return false;
     if (!needle) return true;
     return `${t.goal ?? ""} ${t.task_id} ${t.desktop ?? ""}`.toLowerCase().includes(needle);
   });
@@ -236,6 +255,13 @@ export function TaskPanel({
     void refresh(undefined, true, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Keep the cap input in sync with what the harness reports, unless the
+  // user is currently typing into it.
+  useEffect(() => {
+    if (typeof document !== "undefined" && document.activeElement?.id === "vdmcp-max-running") return;
+    if (maxRunning != null) setMaxDraft(String(maxRunning));
+  }, [maxRunning]);
 
   useEffect(() => {
     taskSnapshot = {
@@ -255,7 +281,9 @@ export function TaskPanel({
       running_count: tasks.filter((t) => t.running).length,
       max_running: maxRunning,
       filter,
+      filter_state: stateFilter,
       only_running: onlyRunning,
+      max_draft: maxDraft,
       renaming: renamingId,
       tasks: tasks.map((t) => ({
         task_id: t.task_id,
@@ -273,7 +301,7 @@ export function TaskPanel({
         last_run: t.last_run ?? null,
       })),
     };
-  }, [task, tasks, cursor, lastRun, shot, maxRunning, filter, onlyRunning, renamingId]);
+  }, [task, tasks, cursor, lastRun, shot, maxRunning, filter, stateFilter, onlyRunning, maxDraft, renamingId]);
 
   function parsePlan(): { steps: Record<string, unknown>[] } | { error: string } {
     let parsed: unknown;
@@ -658,6 +686,38 @@ export function TaskPanel({
     onLog("ok", `任务 ${t.task_id} 已重命名为「${saved}」`);
   }
 
+  // Alpha 15: change the harness concurrency cap at runtime (1–16, no restart).
+  async function applyMaxRunning() {
+    const raw = maxDraft.trim();
+    const n = Number(raw);
+    if (!/^\d+$/.test(raw) || !Number.isInteger(n) || n < 1 || n > 16) {
+      const msg = "并发上限必须是 1–16 的整数";
+      setError(msg);
+      onLog("err", `设置并发上限失败：${msg}`);
+      return;
+    }
+    setBusy("setmax");
+    setError(null);
+    const r = await callTask<{ ok: boolean; previous?: number; max_running: number; running_count?: number }>("setmax", {
+      max_running: n,
+    });
+    setBusy(null);
+    if (!r.ok || !r.data?.ok) {
+      const msg = errText(r);
+      setError(`设置并发上限失败：${msg}`);
+      onLog("err", `设置并发上限失败：${msg}`);
+      return;
+    }
+    const saved = typeof r.data.max_running === "number" ? r.data.max_running : n;
+    setMaxRunning(saved);
+    setMaxDraft(String(saved));
+    onLog(
+      "ok",
+      `并发上限已设为 ${saved}${typeof r.data.running_count === "number" ? `（当前运行中 ${r.data.running_count}）` : ""}`,
+    );
+    onTasksChanged();
+  }
+
   const lastFailed = lastRun?.steps?.find((s) => !s.ok);
   const history = task?.history ?? [];
   const running = !!task?.running;
@@ -681,6 +741,22 @@ export function TaskPanel({
               onChange={(e) => setFilter(e.target.value)}
               autoComplete="off"
             />
+          </div>
+          <div className="task-filter-row task-filter-row-sub">
+            <select
+              id="vdmcp-task-filter-state"
+              className="input task-filter-select"
+              aria-label="按状态过滤任务"
+              data-action="task-filter-state"
+              value={stateFilter}
+              onChange={(e) => setStateFilter(e.target.value as TaskStateFilter)}
+            >
+              <option value="all">全部状态</option>
+              <option value="running">运行中</option>
+              <option value="completed">已完成</option>
+              <option value="failed">失败</option>
+              <option value="idle">未运行</option>
+            </select>
             <button
               type="button"
               className={`task-filter-toggle${onlyRunning ? " is-on" : ""}`}
@@ -691,6 +767,39 @@ export function TaskPanel({
             >
               只看运行中
             </button>
+            <span className="task-cap-group" title="同时运行的计划上限（1–16），立即生效，无需重启 Harness">
+              <label className="task-cap-label" htmlFor="vdmcp-max-running">
+                并发上限
+              </label>
+              <input
+                id="vdmcp-max-running"
+                className="input task-cap-input num"
+                type="number"
+                min={1}
+                max={16}
+                step={1}
+                inputMode="numeric"
+                aria-label="并发上限（1–16）"
+                value={maxDraft}
+                disabled={!!busy}
+                onChange={(e) => setMaxDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void applyMaxRunning();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="task-cap-apply"
+                data-action="task-apply-max"
+                disabled={!!busy}
+                onClick={() => void applyMaxRunning()}
+              >
+                应用
+              </button>
+            </span>
           </div>
           <div className="task-list" role="group" aria-label="任务列表">
             {visibleTasks.length === 0 && <div className="task-filter-empty">没有匹配的任务</div>}

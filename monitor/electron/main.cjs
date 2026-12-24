@@ -67,6 +67,8 @@ const TASK_OPS = {
   status: { tool: "vd_task_status", keys: ["task_id"], timeoutMs: 30000 },
   // Alpha 14: rename a task's goal/label (allowed while its plan runs).
   rename: { tool: "vd_task_rename", keys: ["task_id", "goal"], timeoutMs: 15000 },
+  // Alpha 15: change the concurrency cap at runtime (1–16).
+  setmax: { tool: "vd_task_set_max_running", keys: ["max_running"], timeoutMs: 15000 },
   screenshot: { tool: "vd_task_screenshot", keys: ["task_id"], timeoutMs: 60000 },
   close: { tool: "vd_task_close", keys: ["task_id"], timeoutMs: 60000 },
 };

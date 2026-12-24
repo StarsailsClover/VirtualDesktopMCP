@@ -54,6 +54,7 @@ pub const TASK_TOOLS: &[&str] = &[
     "vd_task_step",
     "vd_task_status",
     "vd_task_rename",
+    "vd_task_set_max_running",
     "vd_task_screenshot",
     "vd_task_close",
 ];
@@ -226,7 +227,7 @@ pub fn tool_defs() -> Value {
         },
         {
             "name": "vd_task_run",
-            "description": "Run a list of plan steps inside the task's private desktop. Each step is an object with an `op`: open | launch | windows | scan | find | act | input | screenshot | sleep | expect | close | close_desktop. Steps call vdmcp-mcp tools over MCP as a client. `expect` asserts: kind text (control name/value contains `text`), toggle (control `name` has toggle_state `state`, default on), value (control `automation_id` has `value` == `equals`), log (file contains `contains`), last (dotted `path` into the previous step's result, compared with `equals` or `contains`), file_exists. Stops at the first failed step unless continue_on_error=true. With wait=false (default true) the plan runs on a background worker thread: the call returns at once with {accepted:true, running:true, state:\"running\"}, the task reports state \"running\" in vd_task_status, and vd_task_wait returns the run summary; while a plan runs the task rejects vd_task_step / vd_task_run / vd_task_screenshot. Other tasks are unaffected. At most max_running plans may run at once in a session; beyond that this returns a tool error.",
+            "description": "Run a list of plan steps inside the task's private desktop. Each step is an object with an `op`: open | launch | windows | scan | find | act | input | screenshot | sleep | expect | close | close_desktop. Steps call vdmcp-mcp tools over MCP as a client. `expect` asserts: kind text (control name/value contains `text`), toggle (control `name` has toggle_state `state`, default on), value (control `automation_id` has `value` == `equals`), log (file contains `contains`), last (dotted `path` into the previous step's result, compared with `equals` or `contains`), file_exists. Stops at the first failed step unless continue_on_error=true. With wait=false (default true) the plan runs on a background worker thread: the call returns at once with {accepted:true, running:true, state:\"running\"}, the task reports state \"running\" in vd_task_status, and vd_task_wait returns the run summary; while a plan runs the task rejects vd_task_step / vd_task_run / vd_task_screenshot. Other tasks are unaffected. At most max_running plans may run at once in a session (default 4, 1–16; change it at runtime with vd_task_set_max_running); beyond that this returns a tool error.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -284,6 +285,18 @@ pub fn tool_defs() -> Value {
                     "goal": { "type": "string", "description": "New task goal / label (1–200 characters)." }
                 },
                 "required": ["task_id", "goal"],
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "vd_task_set_max_running",
+            "description": "Change the concurrency cap of this harness session at runtime: at most 1–16 plans may run at once (initial value from --max-running / VDMCP_HARNESS_MAX_RUNNING, else 4). Allowed while plans run; lowering the cap below the current running count only blocks new runs until enough finish. Returns {ok, previous, max_running, running_count}; vd_task_status reports the new value.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "max_running": { "type": "integer", "description": "New cap, 1–16." }
+                },
+                "required": ["max_running"],
                 "additionalProperties": false
             }
         },
@@ -671,6 +684,7 @@ impl Harness {
             "vd_task_step" => self.tool_task_step(&args),
             "vd_task_status" => self.tool_task_status(&args),
             "vd_task_rename" => self.tool_task_rename(&args),
+            "vd_task_set_max_running" => self.tool_task_set_max_running(&args),
             "vd_task_screenshot" => self.tool_task_screenshot(&args),
             "vd_task_close" => self.tool_task_close(&args),
             other => Err(format!("unknown tool {other:?}")),
@@ -1047,6 +1061,30 @@ impl Harness {
         let idx = self.task_index(&task_id)?;
         *lock(&self.tasks[idx].goal) = goal.to_string();
         Ok(ToolOutput::ok(json!({ "ok": true, "task_id": task_id, "goal": goal })))
+    }
+
+    fn tool_task_set_max_running(&mut self, args: &Value) -> Result<ToolOutput, String> {
+        let raw = args
+            .get("max_running")
+            .ok_or("missing argument `max_running`")?;
+        let n = match raw.as_i64() {
+            Some(v) if (1..=MAX_RUNNING_LIMIT as i64).contains(&v) => v as usize,
+            Some(_) => {
+                return Ok(ToolOutput::err(format!(
+                    "argument `max_running` must be between 1 and {MAX_RUNNING_LIMIT}"
+                )));
+            }
+            None => return Ok(ToolOutput::err("argument `max_running` must be an integer")),
+        };
+        let previous = self.max_running;
+        self.max_running = n;
+        let running_count = self.running_plans();
+        Ok(ToolOutput::ok(json!({
+            "ok": true,
+            "previous": previous,
+            "max_running": self.max_running,
+            "running_count": running_count,
+        })))
     }
 
     fn tool_task_screenshot(&mut self, args: &Value) -> Result<ToolOutput, String> {

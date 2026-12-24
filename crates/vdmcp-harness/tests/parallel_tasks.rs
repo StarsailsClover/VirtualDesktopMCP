@@ -480,8 +480,11 @@ fn concurrency_cap_rejects_runs_beyond_max_running_and_recovers() {
     assert_eq!(st.payload["max_running"], 2, "{:?}", st.payload);
     assert_eq!(st.payload["running_count"], 0, "{:?}", st.payload);
 
-    let run_long = json!([{"op": "sleep", "ms": 350}]);
-    let r0 = c.call("vd_task_run", json!({"task_id": t0, "plan": run_long, "wait": false}));
+    // t0 finishes first (1.2 s) while t1 keeps running (6 s), so the slot
+    // counts below stay deterministic even on a loaded test machine.
+    let run_short = json!([{"op": "sleep", "ms": 1200}]);
+    let run_long = json!([{"op": "sleep", "ms": 6000}]);
+    let r0 = c.call("vd_task_run", json!({"task_id": t0, "plan": run_short, "wait": false}));
     assert_eq!(r0.payload["accepted"], true, "{:?}", r0.payload);
     let r1 = c.call("vd_task_run", json!({"task_id": t1, "plan": run_long, "wait": false}));
     assert_eq!(r1.payload["accepted"], true, "{:?}", r1.payload);
@@ -617,4 +620,66 @@ fn status_list_exposes_last_run_and_failed_step() {
     assert_eq!(row_a["last_run"]["failed_step"], Value::Null, "{row_a}");
     assert_eq!(row_a["last_run"]["executed"], 1);
     assert_eq!(row_a["last_run"]["total"], 1);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn set_max_running_changes_the_cap_at_runtime() {
+    let mut c = Client::with_max(1);
+    let a = c.start("cap-a");
+    let b = c.start("cap-b");
+    let long = json!([{"op": "sleep", "ms": 1500}]);
+
+    // Invalid values are tool errors and leave the cap unchanged.
+    for bad in [json!(0), json!(17), json!(-3), json!("2"), json!(2.5), json!(null)] {
+        let r = c.call("vd_task_set_max_running", json!({ "max_running": bad }));
+        assert!(r.is_error, "bad={bad} → {:?}", r.payload);
+    }
+    let missing = c.call("vd_task_set_max_running", json!({}));
+    assert!(missing.is_error, "{:?}", missing.payload);
+    let st = c.call("vd_task_status", json!({}));
+    assert_eq!(st.payload["max_running"], 1);
+
+    // A runs; B is rejected at 1/1.
+    let ra = c.call("vd_task_run", json!({"task_id": a, "plan": long, "wait": false}));
+    assert_eq!(ra.payload["accepted"], true, "{:?}", ra.payload);
+    let rb = c.call("vd_task_run", json!({"task_id": b, "plan": [{"op": "sleep", "ms": 5}], "wait": false}));
+    assert!(rb.is_error && rb.text().contains("max_running 1"), "{}", rb.text());
+
+    // Raise the cap while A is still running → B is accepted at 2/2.
+    let up = c.call("vd_task_set_max_running", json!({ "max_running": 2 }));
+    assert!(!up.is_error, "{:?}", up.payload);
+    assert_eq!(up.payload["ok"], true);
+    assert_eq!(up.payload["previous"], 1);
+    assert_eq!(up.payload["max_running"], 2);
+    assert_eq!(up.payload["running_count"], 1);
+    let st = c.call("vd_task_status", json!({}));
+    assert_eq!(st.payload["max_running"], 2, "{:?}", st.payload);
+    assert_eq!(st.payload["running_count"], 1, "{:?}", st.payload);
+    let rb = c.call("vd_task_run", json!({"task_id": b, "plan": long, "wait": false}));
+    assert_eq!(rb.payload["accepted"], true, "{:?}", rb.payload);
+    let st = c.call("vd_task_status", json!({}));
+    assert_eq!(st.payload["running_count"], 2, "{:?}", st.payload);
+
+    // Lower the cap while 2 are running: allowed, but a third run stays blocked.
+    let d = c.start("cap-c");
+    let down = c.call("vd_task_set_max_running", json!({ "max_running": 1 }));
+    assert!(!down.is_error, "{:?}", down.payload);
+    assert_eq!(down.payload["max_running"], 1);
+    assert_eq!(down.payload["running_count"], 2);
+    let rd = c.call("vd_task_run", json!({"task_id": d, "plan": [{"op": "sleep", "ms": 5}], "wait": false}));
+    assert!(rd.is_error && rd.text().contains("max_running 1"), "{}", rd.text());
+
+    // All running plans finish; afterwards the lowered cap is what applies.
+    let wa = c.call("vd_task_wait", json!({"task_id": a, "timeout_ms": 5000}));
+    assert!(!wa.is_error, "{:?}", wa.payload);
+    let wb = c.call("vd_task_wait", json!({"task_id": b, "timeout_ms": 5000}));
+    assert!(!wb.is_error, "{:?}", wb.payload);
+    let st = c.call("vd_task_status", json!({}));
+    assert_eq!(st.payload["running_count"], 0, "{:?}", st.payload);
+    assert_eq!(st.payload["max_running"], 1, "{:?}", st.payload);
+    // 16 is the upper bound and is accepted.
+    let max = c.call("vd_task_set_max_running", json!({ "max_running": 16 }));
+    assert!(!max.is_error, "{:?}", max.payload);
+    assert_eq!(max.payload["max_running"], 16);
 }

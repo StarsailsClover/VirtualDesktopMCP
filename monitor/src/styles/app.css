@@ -1325,6 +1325,83 @@ select.input {
   outline-offset: 1px;
 }
 
+.task-filter-row-sub {
+  gap: 6px;
+  margin-top: -2px;
+}
+
+/* Alpha 15: state filter select + runtime concurrency cap control. Quiet
+   hairline controls, no pills; accent stays reserved for on/selected/focus. */
+.task-filter-select {
+  flex: none;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.task-cap-group {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.task-cap-label {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.task-cap-input {
+  width: 46px;
+  height: 28px;
+  padding: 0 4px;
+  font-size: 12px;
+  text-align: center;
+  -moz-appearance: textfield;
+}
+
+.task-cap-input::-webkit-inner-spin-button,
+.task-cap-input::-webkit-outer-spin-button {
+  opacity: 0.55;
+}
+
+.task-cap-apply {
+  flex: none;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
+}
+
+.task-cap-apply:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--tint-hover);
+}
+
+.task-cap-apply:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.task-cap-apply:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .task-filter-empty {
   padding: 10px;
   border-bottom: 1px solid var(--line);
