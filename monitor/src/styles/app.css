@@ -1326,14 +1326,19 @@ select.input {
 }
 
 .task-filter-row-sub {
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: -2px;
 }
 
 /* Alpha 15: state filter select + runtime concurrency cap control. Quiet
-   hairline controls, no pills; accent stays reserved for on/selected/focus. */
+   hairline controls, no pills; accent stays reserved for on/selected/focus.
+   `.input` sets width:100%, so the select and the cap input opt back out —
+   otherwise the select fills the row and shoves the cap control off-screen. */
 .task-filter-select {
-  flex: none;
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 116px;
   height: 28px;
   padding: 0 4px 0 8px;
   font-size: 11.5px;
@@ -1343,6 +1348,7 @@ select.input {
 
 .task-cap-group {
   margin-left: auto;
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 4px;
