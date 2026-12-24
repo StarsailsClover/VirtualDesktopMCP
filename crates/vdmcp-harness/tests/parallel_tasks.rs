@@ -608,7 +608,11 @@ fn status_list_exposes_last_run_and_failed_step() {
     let rows = list.payload["tasks"].as_array().unwrap();
     let row_b = rows.iter().find(|t| t["task_id"] == b.as_str()).unwrap();
     assert_eq!(row_b["last_run"]["ok"], false, "{row_b}");
-    assert_eq!(row_b["last_run"]["failed_step"], json!({"index": 1, "op": "bogus"}), "{row_b}");
+    assert_eq!(row_b["last_run"]["failed_step"]["index"], 1, "{row_b}");
+    assert_eq!(row_b["last_run"]["failed_step"]["op"], "bogus", "{row_b}");
+    let err = row_b["last_run"]["failed_step"]["error"].as_str().unwrap_or("");
+    assert!(err.contains("unknown step op"), "failed_step.error missing: {row_b}");
+    assert!(row_a["last_run"]["failed_step"]["error"].as_str().unwrap_or("").contains("unknown step op"), "{row_a}");
 
     // A later successful run clears failed_step / ok becomes true.
     let ok = c.call("vd_task_run", json!({"task_id": a, "plan": [{"op": "sleep", "ms": 5}]}));

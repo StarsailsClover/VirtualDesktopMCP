@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPLNC-3.0
 // Copyright (c) 2026 StarsailsClover
 //
-// Alpha 16: unit tests for the main-process task-history store.
+// Alpha 16/17: unit tests for the main-process task-history store.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -39,7 +39,7 @@ const failRun = {
   executed: 2,
   total: 2,
   ms: 900,
-  failed_step: { index: 1, op: "expect" },
+  failed_step: { index: 1, op: "expect", error: 'no control shows text "X"' },
 };
 
 test("missing store reads as an empty list and clear is idempotent", () => {
@@ -58,7 +58,7 @@ test("records finished runs newest first with generated ids and sanitised fields
   assert.equal(a.entry.failed_step, null);
   const b = store.recordHistory(file, failRun);
   assert.equal(b.added, true);
-  assert.deepEqual(b.entry.failed_step, { index: 1, op: "expect" });
+  assert.deepEqual(b.entry.failed_step, { index: 1, op: "expect", error: 'no control shows text "X"' });
   assert.deepEqual(b.entries.map((e) => e.task_id), ["task-2", "task-1"]);
   const onDisk = JSON.parse(fs.readFileSync(file, "utf8"));
   assert.equal(onDisk.version, 1);
@@ -116,4 +116,33 @@ test("history is capped at MAX_ENTRIES and survives a corrupt file", () => {
   assert.deepEqual(store.loadHistory(file), []);
   assert.equal(store.recordHistory(file, okRun).ok, true);
   assert.equal(store.loadHistory(file).length, 1);
+});
+
+test("failure reason is capped, optional for legacy records and backfilled on dedupe", () => {
+  const file = tmpFile();
+  const long = "x".repeat(400);
+  const first = store.recordHistory(file, { ...failRun, failed_step: { index: 1, op: "expect", error: `  ${long}  ` } });
+  assert.equal(first.entry.failed_step.error.length, 300);
+  assert.equal(first.entry.failed_step.error, "x".repeat(300));
+
+  // legacy Alpha 16 record: no error field on disk
+  fs.writeFileSync(
+    file,
+    JSON.stringify({ version: 1, entries: [{ ...first.entry, id: "legacy-1", failed_step: { index: 1, op: "expect" } }] }),
+    "utf8",
+  );
+  const legacy = store.loadHistory(file);
+  assert.equal(legacy.length, 1);
+  assert.deepEqual(legacy[0].failed_step, { index: 1, op: "expect", error: null });
+
+  // re-recording the same run fills the missing reason but keeps id + time
+  const back = store.recordHistory(file, failRun);
+  assert.equal(back.added, false);
+  assert.equal(back.entry.id, "legacy-1");
+  assert.equal(back.entry.recorded_at, first.entry.recorded_at);
+  assert.equal(back.entry.failed_step.error, 'no control shows text "X"');
+
+  // non-string reasons never leak into the store
+  const odd = store.recordHistory(file, { ...failRun, task_id: "task-9", failed_step: { index: 0, op: "launch", error: { nope: 1 } } });
+  assert.equal(odd.entry.failed_step.error, null);
 });

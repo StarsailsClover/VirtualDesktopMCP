@@ -418,11 +418,22 @@ struct FailedStep {
     /// Zero-based index of the step inside the plan.
     index: usize,
     op: String,
+    /// Why the step failed, trimmed and capped so `last_run` stays compact.
+    error: String,
+}
+
+/// Cap a failure message for the compact `last_run.failed_step` summary.
+const MAX_FAILED_ERROR_CHARS: usize = 300;
+
+fn summarize_failed_error(error: Option<&str>) -> String {
+    error
+        .map(|e| e.trim().chars().take(MAX_FAILED_ERROR_CHARS).collect::<String>())
+        .unwrap_or_default()
 }
 
 impl FailedStep {
     fn to_json(&self) -> Value {
-        json!({ "index": self.index, "op": self.op })
+        json!({ "index": self.index, "op": self.op, "error": self.error })
     }
 }
 
@@ -872,7 +883,7 @@ impl Harness {
             if !outcome.ok {
                 all_ok = false;
                 if failed_step.is_none() {
-                    failed_step = Some(FailedStep { index: i, op: op.clone() });
+                    failed_step = Some(FailedStep { index: i, op: op.clone(), error: summarize_failed_error(outcome.error.as_deref()) });
                 }
                 if !continue_on_error {
                     break;
@@ -1248,7 +1259,7 @@ fn run_plan_in_background(cell: Arc<TaskCell>, mut ctx: TaskCtx, plan: Vec<Value
         if !outcome.ok {
             all_ok = false;
             if failed_step.is_none() {
-                failed_step = Some(FailedStep { index: i, op: op.clone() });
+                failed_step = Some(FailedStep { index: i, op: op.clone(), error: summarize_failed_error(outcome.error.as_deref()) });
             }
             if !continue_on_error {
                 break;

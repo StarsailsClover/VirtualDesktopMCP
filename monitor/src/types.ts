@@ -156,6 +156,8 @@ export interface TaskFailedStep {
   /** Zero-based index of the failed step inside its plan. */
   index: number;
   op: string;
+  /** Alpha 17: why the step failed (`no control shows text ...`, `unknown step op ...`). */
+  error?: string | null;
 }
 
 export interface TaskLastRun {

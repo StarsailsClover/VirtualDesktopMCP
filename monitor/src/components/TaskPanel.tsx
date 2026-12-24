@@ -14,6 +14,8 @@
 // Alpha 16: persisted task history — every finished run (completed / failed /
 // cancelled) is handed to the main-process store (`window.vdmcp.history`,
 // `<userData>/task-history.json`) and listed in a collapsible 历史记录 section
+// Alpha 17: history rows also carry the failing step's error message and are
+// grouped by local calendar day (今天 / 昨天 / YYYY-MM-DD).
 // below the live list, so closed tasks and failed steps stay readable after the
 // monitor restarts. History rows obey the same text / state filters.
 
@@ -116,6 +118,10 @@ export interface TaskSnapshotHistoryItem {
   total: number;
   state: string;
   failed_step: TaskFailedStep | null;
+  /** Alpha 17: failing step's error message, null for ok / cancelled runs. */
+  error?: string | null;
+  /** Alpha 17: day-group label (今天 / 昨天 / YYYY-MM-DD). */
+  day?: string;
   recorded_at: number;
 }
 
@@ -225,11 +231,41 @@ function pastEntryKey(e: TaskHistoryEntry): string {
   return [e.desktop ?? "", e.task_id, e.ms ?? 0, e.executed, e.total, e.ok ? 1 : 0, e.cancelled ? 1 : 0, fs].join("|");
 }
 
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+function dayKeyOf(d: Date): string {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
 /** `MM-DD HH:mm` in local time for a history row timestamp. */
 function fmtStamp(ts: number): string {
   const d = new Date(ts);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+/** Alpha 17: local calendar-day label relative to `now`. */
+function dayLabel(ts: number, now = new Date()): string {
+  const d = new Date(ts);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const that = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diff = Math.round((today - that) / 86400000);
+  if (diff === 0) return "今天";
+  if (diff === 1) return "昨天";
+  return dayKeyOf(d);
+}
+
+/** Alpha 17: group newest-first history entries by local calendar day, preserving order. */
+function groupPastByDay(entries: TaskHistoryEntry[], now = new Date()): { key: string; label: string; items: TaskHistoryEntry[] }[] {
+  const groups: { key: string; label: string; items: TaskHistoryEntry[] }[] = [];
+  for (const e of entries) {
+    const key = dayKeyOf(new Date(e.recorded_at));
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.items.push(e);
+    else groups.push({ key, label: dayLabel(e.recorded_at, now), items: [e] });
+  }
+  return groups;
 }
 
 /** Single-task status → the same run summary that a sync `vd_task_run` returned. */
@@ -309,8 +345,9 @@ export function TaskPanel({
     if (stateFilter === "completed" && !e.ok) return false;
     if (stateFilter === "failed" && e.ok) return false;
     if (!needle) return true;
-    return `${e.goal ?? ""} ${e.task_id} ${e.desktop ?? ""}`.toLowerCase().includes(needle);
+    return `${e.goal ?? ""} ${e.task_id} ${e.desktop ?? ""} ${e.failed_step?.error ?? ""}`.toLowerCase().includes(needle);
   });
+  const pastGroups = groupPastByDay(visiblePast);
   const taskRef = useRef<TaskInfo | null>(task);
   taskRef.current = task;
 
@@ -417,6 +454,8 @@ export function TaskPanel({
         total: e.total,
         state: pastRowState(e).text,
         failed_step: e.failed_step ?? null,
+        error: e.failed_step?.error ?? null,
+        day: dayLabel(e.recorded_at),
         recorded_at: e.recorded_at,
       })),
       tasks: tasks.map((t) => ({
@@ -1106,31 +1145,44 @@ export function TaskPanel({
           {pastOpen && (
             <div className="task-history-list" role="list" aria-label="已保存的历史任务">
               {visiblePast.length === 0 && <div className="task-history-empty">没有匹配的历史记录</div>}
-              {visiblePast.map((e) => {
-                const info = pastRowState(e);
-                return (
-                  <div
-                    key={e.id}
-                    className="task-history-row"
-                    role="listitem"
-                    data-history-id={e.id}
-                    data-history-task={e.task_id}
-                  >
-                    <span className="task-history-goal">{e.goal?.trim() || "未命名任务"}</span>
-                    <span className="task-history-meta num">
-                      {e.task_id}
-                      {e.desktop ? ` · ${e.desktop}` : ""} · {fmtStamp(e.recorded_at)}
-                    </span>
-                    <span
-                      className={`task-history-state${info.tone === "failed" ? " is-failed" : ""}${
-                        info.tone === "muted" ? " is-muted" : ""
-                      }`}
-                    >
-                      {info.text}
-                    </span>
+              {pastGroups.map((group) => (
+                <div key={group.key} className="task-history-group" role="presentation">
+                  <div className="task-history-day" role="presentation" data-history-day={group.key}>
+                    {group.label}
                   </div>
-                );
-              })}
+                  {group.items.map((e) => {
+                    const info = pastRowState(e);
+                    const reason = e.failed_step?.error?.trim() || "";
+                    return (
+                      <div
+                        key={e.id}
+                        className="task-history-row"
+                        role="listitem"
+                        data-history-id={e.id}
+                        data-history-task={e.task_id}
+                      >
+                        <span className="task-history-goal">{e.goal?.trim() || "未命名任务"}</span>
+                        <span className="task-history-meta num">
+                          {e.task_id}
+                          {e.desktop ? ` · ${e.desktop}` : ""} · {fmtStamp(e.recorded_at)}
+                        </span>
+                        <span
+                          className={`task-history-state${info.tone === "failed" ? " is-failed" : ""}${
+                            info.tone === "muted" ? " is-muted" : ""
+                          }`}
+                        >
+                          {info.text}
+                        </span>
+                        {info.tone === "failed" && reason && (
+                          <span className="task-history-error" title={reason} data-history-error>
+                            {reason}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
           )}
         </div>

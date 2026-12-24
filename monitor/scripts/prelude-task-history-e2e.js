@@ -13,9 +13,11 @@
 //                      「失败 · 第 2 步 expect」 and 「历史 A：通过的计划」 with
 //                      「完成 3/3」. 刷新状态 and extra polling add no duplicates.
 //   --mode verify      (fresh process, fresh harness, zero live tasks) the two
-//                      rows come back from disk; state filter failed → only B,
-//                      completed → only A, all → both; text filter 「历史 A」 →
-//                      only A; collapse / expand works. Read-only.
+//                      rows come back from disk; the failed row carries the
+//                      failing step's error message; rows are grouped by local
+//                      day (今天); state filter failed → only B, completed →
+//                      only A, all → both; text filter 「历史 A」 → only A and
+//                      the error text → only B; collapse / expand works.
 //   --mode verify-dark same checks in the dark theme.
 //   --mode clear       fresh process: rows still there → 清空 → count 0, panel
 //                      gone, main-process store reports an empty list.
@@ -51,6 +53,8 @@
   const rows = () => [...document.querySelectorAll(".dock .task-history-row")];
   const rowTexts = () => rows().map((r) => (r.textContent ?? "").replace(/\s+/g, " ").trim());
   const historyTitles = () => (taskSnap().history || []).map((h) => `${h.task_id}|${h.goal}|${h.state}`);
+  const dayTexts = () => [...document.querySelectorAll(".dock .task-history-day")].map((d) => (d.textContent ?? "").trim());
+  const errorTexts = () => [...document.querySelectorAll(".dock .task-history-error")].map((d) => (d.textContent ?? "").trim());
 
   const setValue = (el, value) => {
     const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -163,12 +167,15 @@
         rows().length === 2 &&
         rs[0].includes("历史 B：失败的计划") &&
         rs[0].includes("失败 · 第 2 步 expect") &&
+        rs[0].includes("no control shows text") &&
         rs[1].includes("历史 A：通过的计划") &&
-        rs[1].includes("完成 3/3")
+        rs[1].includes("完成 3/3") &&
+        dayTexts().includes("今天") &&
+        errorTexts().length === 1
       );
     }, 30000);
-    const afterB = { count: taskSnap().history_count, rows: rowTexts(), history: historyTitles() };
-    steps.push("record:B:失败 · 第 2 步 expect");
+    const afterB = { count: taskSnap().history_count, rows: rowTexts(), history: historyTitles(), days: dayTexts(), errors: errorTexts() };
+    steps.push("record:B:失败 · 第 2 步 expect + 原因 + 今天");
 
     await sleep(900);
     btn("task-status").click();
@@ -185,6 +192,8 @@
       count: taskSnap().history_count,
       rows: rowTexts(),
       history: historyTitles(),
+      days: dayTexts(),
+      errors: errorTexts(),
       steps: steps.length,
     };
   }
@@ -199,8 +208,11 @@
         rows().length === 2 &&
         rs[0].includes("历史 B：失败的计划") &&
         rs[0].includes("失败 · 第 2 步 expect") &&
+        rs[0].includes("no control shows text") &&
         rs[1].includes("历史 A：通过的计划") &&
-        rs[1].includes("完成 3/3")
+        rs[1].includes("完成 3/3") &&
+        dayTexts().includes("今天") &&
+        errorTexts().length === 1
       );
     }, 20000);
     if (document.querySelectorAll(".task-item-wrap").length !== 0) {
@@ -210,7 +222,7 @@
   };
 
   await openList();
-  const restored = { count: taskSnap().history_count, rows: rowTexts(), history: historyTitles() };
+  const restored = { count: taskSnap().history_count, rows: rowTexts(), history: historyTitles(), days: dayTexts(), errors: errorTexts() };
   steps.push("verify:restored:2");
 
   if (mode === "clear") {
@@ -238,6 +250,11 @@
   await until("文本过滤 历史 A → 仅 A", () => rows().length === 1 && rowTexts()[0].includes("历史 A：通过的计划"));
   steps.push("verify:filter:text");
 
+  // Alpha 17: the text filter also matches the failing step's error message.
+  await setTextFilter("no control shows text");
+  await until("文本过滤失败原因 → 仅 B", () => rows().length === 1 && rowTexts()[0].includes("历史 B：失败的计划"));
+  steps.push("verify:filter:error-text");
+
   await setTextFilter("");
   await until("文本过滤清空 → 2 条", () => rows().length === 2);
   await setStateFilter("all");
@@ -256,7 +273,14 @@
     restored,
     failed,
     completed,
-    final: { count: taskSnap().history_count, rows: rowTexts(), history: historyTitles(), open: taskSnap().history_open },
+    final: {
+      count: taskSnap().history_count,
+      rows: rowTexts(),
+      history: historyTitles(),
+      days: dayTexts(),
+      errors: errorTexts(),
+      open: taskSnap().history_open,
+    },
     steps: steps.length,
   };
 })();

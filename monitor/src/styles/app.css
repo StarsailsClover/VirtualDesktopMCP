@@ -1831,6 +1831,24 @@ select.input {
   color: var(--ink-3);
 }
 
+/* Alpha 17: day groups (今天 / 昨天 / YYYY-MM-DD) and the failing step's
+   error message — still hairline rows, still no cards / badges / colour dots. */
+.task-history-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.task-history-day {
+  padding: 7px 2px 3px;
+  color: var(--ink-3);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+}
+
+.task-history-day + .task-history-row {
+  padding-top: 4px;
+}
+
 .task-history-row {
   display: flex;
   flex-direction: column;
@@ -1868,6 +1886,17 @@ select.input {
 
 .task-history-state.is-muted {
   color: var(--ink-3);
+}
+
+.task-history-error {
+  color: var(--ink-3);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .task-history {

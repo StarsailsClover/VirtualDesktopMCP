@@ -26,6 +26,7 @@ const MAX_ENTRIES = 50;
 const MAX_GOAL = 200;
 const MAX_ID = 80;
 const MAX_OP = 64;
+const MAX_ERROR = 300;
 
 function clampInt(value, min, max, fallback) {
   const n = typeof value === "number" ? value : Number(value);
@@ -42,7 +43,18 @@ function sanitizeFailedStep(raw) {
   if (!raw || typeof raw !== "object") return null;
   const op = cleanText(raw.op, MAX_OP);
   if (!op) return null;
-  return { index: clampInt(raw.index, 0, 100000, 0), op };
+  // Alpha 17: the failing step's error message. Older Alpha 16 records did
+  // not carry one, so a missing / non-string value becomes null.
+  const error = cleanText(raw.error, MAX_ERROR);
+  return { index: clampInt(raw.index, 0, 100000, 0), op, error: error || null };
+}
+
+/** Refresh a stored failed step with a newer error message when one arrives. */
+function mergeFailedStep(prev, next) {
+  if (!prev) return next;
+  if (!next) return prev;
+  if (prev.index !== next.index || prev.op !== next.op) return prev;
+  return { index: prev.index, op: prev.op, error: next.error || prev.error || null };
 }
 
 /** Whitelist + normalise one entry coming from the renderer or from disk. */
@@ -129,6 +141,8 @@ function recordHistory(file, raw) {
       desktop: entry.desktop || prev.desktop,
       // goal may have been renamed in the live task after the run was first
       // observed; keep the first timestamp but always take the newer label.
+      // Alpha 17: backfill the failure reason for records saved without one.
+      failed_step: prev.ok || prev.cancelled ? null : mergeFailedStep(prev.failed_step, entry.failed_step),
     };
     entries[i] = saved;
   } else {
@@ -159,6 +173,7 @@ module.exports = {
   MAX_ENTRIES,
   sanitizeEntry,
   entryKey,
+  mergeFailedStep,
   loadHistory,
   saveHistory,
   recordHistory,
