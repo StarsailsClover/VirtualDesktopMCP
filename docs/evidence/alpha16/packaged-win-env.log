@@ -1,0 +1,2 @@
+
+smoke prelude: {"appVersion":"26.0.0-alpha.16","electron":"45.8.2","packaged":true,"serverPath":"D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\monitor\\release\\win-unpacked\\resources\\bin\\vdmcp-mcp.exe","harnessPath":"D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\monitor\\release\\win-unpacked\\resources\\bin\\vdmcp-harness.exe"}

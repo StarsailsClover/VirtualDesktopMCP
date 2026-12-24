@@ -1,0 +1,153 @@
+
+smoke prelude: {"ok":true,"phase":"record","A":"task-1","B":"task-2","afterA":{"count":1,"rows":["历史 A：通过的计划task-1 · vdmcp-40916-0 · 12-24 15:51完成 3/3"],"history":["task-1|历史 A：通过的计划|完成 3/3"]},"afterB":{"count":2,"rows":["历史 B：失败的计划task-2 · vdmcp-15652-0 · 12-24 15:51失败 · 第 2 步 expect","历史 A：通过的计划task-1 · vdmcp-40916-0 · 12-24 15:51完成 3/3"],"history":["task-2|历史 B：失败的计划|失败 · 第 2 步 expect","task-1|历史 A：通过的计划|完成 3/3"]},"count":2,"rows":["历史 B：失败的计划task-2 · vdmcp-15652-0 · 12-24 15:51失败 · 第 2 步 expect","历史 A：通过的计划task-1 · vdmcp-40916-0 · 12-24 15:51完成 3/3"],"history":["task-2|历史 B：失败的计划|失败 · 第 2 步 expect","task-1|历史 A：通过的计划|完成 3/3"],"steps":6}
+{
+  "ok": true,
+  "screenshot": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\docs\\evidence\\alpha16\\state-history-record.png",
+  "bytes": 187069,
+  "width": 1783,
+  "height": 1082,
+  "state": {
+    "title": "VirtualDesktopMCP · 监视台",
+    "theme": "light",
+    "bridge": true,
+    "selected_desktop": null,
+    "attached": [],
+    "tasks": [
+      {
+        "task_id": "task-1",
+        "desktop": "vdmcp-40916-0",
+        "state": "open",
+        "running": false,
+        "current_op": null,
+        "executed": 0,
+        "total": 0
+      },
+      {
+        "task_id": "task-2",
+        "desktop": "vdmcp-15652-0",
+        "state": "open",
+        "running": false,
+        "current_op": null,
+        "executed": 0,
+        "total": 0
+      }
+    ],
+    "windows": 0,
+    "shot": null,
+    "shot_seq": 0,
+    "controls": null,
+    "task": {
+      "task_id": "task-2",
+      "desktop": "vdmcp-15652-0",
+      "state": "open",
+      "step_count": 2,
+      "ok_count": 1,
+      "failed_count": 1,
+      "cursor": 2,
+      "last_run": {
+        "executed": 2,
+        "total": 2,
+        "ok": false
+      },
+      "shot": null,
+      "running": false,
+      "current_op": null,
+      "executed": 0,
+      "total": 0,
+      "running_count": 0,
+      "max_running": 4,
+      "filter": "",
+      "filter_state": "all",
+      "only_running": false,
+      "max_draft": "4",
+      "renaming": null,
+      "history_count": 2,
+      "history_open": true,
+      "history": [
+        {
+          "id": "dcdf7a8c-123b-421c-b343-ab7a48ae6a41",
+          "task_id": "task-2",
+          "goal": "历史 B：失败的计划",
+          "desktop": "vdmcp-15652-0",
+          "ok": false,
+          "cancelled": false,
+          "executed": 2,
+          "total": 2,
+          "state": "失败 · 第 2 步 expect",
+          "failed_step": {
+            "index": 1,
+            "op": "expect"
+          },
+          "recorded_at": 1798098704385
+        },
+        {
+          "id": "cc2b7234-9b28-4b5c-9826-affa25487cbc",
+          "task_id": "task-1",
+          "goal": "历史 A：通过的计划",
+          "desktop": "vdmcp-40916-0",
+          "ok": true,
+          "cancelled": false,
+          "executed": 3,
+          "total": 3,
+          "state": "完成 3/3",
+          "failed_step": null,
+          "recorded_at": 1798098701992
+        }
+      ],
+      "tasks": [
+        {
+          "task_id": "task-1",
+          "goal": "历史 A：通过的计划",
+          "desktop": "vdmcp-40916-0",
+          "state": "open",
+          "running": false,
+          "current_op": null,
+          "executed": 0,
+          "total": 0,
+          "step_count": 3,
+          "failed_count": 0,
+          "pid": 39516,
+          "window": 2886842,
+          "last_run": {
+            "cancelled": false,
+            "executed": 3,
+            "failed_step": null,
+            "ms": 1294,
+            "ok": true,
+            "total": 3
+          }
+        },
+        {
+          "task_id": "task-2",
+          "goal": "历史 B：失败的计划",
+          "desktop": "vdmcp-15652-0",
+          "state": "open",
+          "running": false,
+          "current_op": null,
+          "executed": 0,
+          "total": 0,
+          "step_count": 2,
+          "failed_count": 1,
+          "pid": 21264,
+          "window": 4983742,
+          "last_run": {
+            "cancelled": false,
+            "executed": 2,
+            "failed_step": {
+              "index": 1,
+              "op": "expect"
+            },
+            "ms": 328,
+            "ok": false,
+            "total": 2
+          }
+        }
+      ]
+    },
+    "panels": 0,
+    "actions_open": false,
+    "palette_open": false,
+    "live": true,
+    "version": "26.0.0-alpha.16"
+  }
+}

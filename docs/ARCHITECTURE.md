@@ -929,10 +929,133 @@ hosted child (on the private desktop)
 - Design record: `_devdocs/alpha15-state-filter-and-runtime-cap.md`; evidence
   README: `docs/evidence/alpha15/README.md`.
 
+## Alpha 16 — persisted task history
+
+### Main-process store (`monitor/electron/task-history.cjs`)
+
+- Finished runs (completed / failed / cancelled) survive the monitor (and its
+  spawned harness) exiting. The store is a single JSON file
+  `<userData>/task-history.json`: `{ "version": 1, "entries": [...] }`, newest
+  first, capped at `MAX_ENTRIES = 50`. Writes are atomic (same-directory temp
+  file `${file}.${pid}.tmp` + rename).
+- Path resolution: `VDMCP_MONITOR_HISTORY_FILE` wins; otherwise in smoke mode
+  (calling with `VDMCP_MONITOR_SMOKE_OUT` set) the store sits next to the
+  screenshot (`<out without .png>.history.json`) so layout smoke runs and old
+  preludes never touch the real history; otherwise
+  `<userData>/task-history.json`.
+- Entry shape `{id, task_id, goal, desktop, ok, cancelled, executed, total, ms,
+  failed_step, recorded_at}`. `sanitizeEntry` whitelists and truncates every
+  field (task_id 80, goal 200, desktop 120, integers clamped from 0);
+  `failed_step` is `{index, op}` only for failed, non-cancelled runs and
+  forced to `null` otherwise; invalid payloads return `{ok: false, error:
+  "历史记录格式无效"}` and are not written. `id` comes from
+  `crypto.randomUUID()` (kept when read back from disk).
+- De-duplication key `entryKey`: `desktop|task_id|ms|executed|total|ok|
+  cancelled|failed_step(index:op)`. Re-recording the same run returns
+  `added: false`, keeps its `id` and `recorded_at`, and only refreshes
+  `goal` / `desktop`. The desktop name embeds the harness pid
+  (`vdmcp-<pid>-<n>`) while task ids restart at `task-1` in every harness
+  session, so the desktop component is what separates runs from different
+  sessions with the same task id.
+- `loadHistory` returns `[]` for a missing / unreadable / corrupt file and
+  de-duplicates ids; `recordHistory` then rewrites a clean file.
+  `clearHistory` removes the file (missing file is already cleared).
+
+### IPC and preload
+
+- `main.cjs` registers `vdmcp:history:list`, `vdmcp:history:record` and
+  `vdmcp:history:clear`; every handler checks `isTrustedSender(event)` first
+  and returns `{ok: false, error, entries: []}` for untrusted pages.
+- `preload.cjs` exposes a frozen nested bridge `window.vdmcp.history =
+  Object.freeze({ list(), record(entry), clear() })`; the renderer keeps
+  `contextIsolation`, `sandbox`, no `nodeIntegration` and never sees `fs`.
+- `types.ts` adds `TaskHistoryEntry`, `TaskHistoryEntryInput`,
+  `TaskHistoryReply` and the optional `history` member on `VdmcpBridge`.
+
+### Renderer (TaskPanel)
+
+- State: `past: TaskHistoryEntry[]`, `pastOpen` (default `true`),
+  `recordedKeys` ref. On mount `history.list()` hydrates the section; failures
+  are swallowed (history is best-effort and never blocks the console).
+- Auto-recording: an effect over `tasks` hands every non-running task with a
+  non-cancelled `last_run` to `history.record({task_id, goal, desktop, ok,
+  cancelled, executed, total, ms, failed_step})`; `recordedKeys` (same
+  signature as `entryKey`, `pastEntryKey()`) keeps it to one RPC per run and
+  the main store dedupes as a second line of defence. `handleClose` records
+  `{ok: false, cancelled: true, executed, total}` when the closed task was
+  still running (the task leaves the live list immediately, so the effect would
+  never see it).
+- Rendering: below the live `.task-list`, when `past.length > 0`:
+  `.task-history-panel` → `.task-history-head` with the toggle button
+  `data-action="task-history-toggle"` (ChevronDown/Right + 「历史记录」 +
+  `.task-history-count.num`) and `.task-history-clear`
+  `data-action="task-history-clear"` (清空). Rows `.task-history-row`
+  (`role="listitem"`, `data-history-id`, `data-history-task`, read-only —
+  not selectable): `.task-history-goal`, `.task-history-meta.num`
+  (`task-N · desktop · MM-DD HH:mm`), `.task-history-state` with
+  `pastRowState()`: `完成 x/y` · `失败 · 第 N 步 op` (+`.is-failed`, danger)
+  · `已取消 x/y` (+`.is-muted`).
+- Filtering: `visiblePast` reuses the same `needle`, `stateFilter` and
+  `onlyRunning`. `onlyRunning` / `running` / `idle` → no history rows;
+  `completed` → `ok` runs; `failed` → non-`ok` runs including cancelled
+  (mirrors `taskStateBucket` for live tasks); text matches
+  `goal + task_id + desktop`. Empty result → `.task-history-empty`
+  「没有匹配的历史记录」.
+- The filter row renders when `tasks.length > 0 || past.length > 0`, so after
+  a restart (no live tasks) history can still be filtered by state / text; the
+  live empty state 「没有匹配的任务」 renders only when live tasks exist (a first
+  cut showed it above pure-history screens and was fixed before the packaging
+  runs). `TaskSnapshot` adds `history_count`, `history_open` and
+  `history` (filtered rows with `state` text and `failed_step`).
+- Existing `.task-history` (single-task step history) is untouched; all new
+  classes use the `.task-history-panel / -head / -toggle / -clear / -list /
+  -empty / -row / -goal / -meta / -state` names. Sails style: hairline rows,
+  no cards / pills / badges / coloured dots; danger colour only for the failed
+  step text.
+
+### Tests and verification
+
+- Unit: `monitor/tests/task-history.test.mjs` (6 cases) → `npm test` 23/23.
+- New E2E prelude `monitor/scripts/prelude-task-history-e2e.js`, phases
+  `record` / `verify` / `verify-dark` / `clear` run as separate processes
+  sharing `VDMCP_MONITOR_HISTORY_FILE` (every phase is a fresh Electron +
+  fresh harness):
+  - record: task A `launch + sleep 700 + scan` → 「历史 A：通过的计划 … 完成
+    3/3」; task B `launch + expect` missing text → 「历史 B：失败的计划 … 失败 ·
+    第 2 步 expect」; newest first; 刷新状态 + 900 ms extra polling keep the
+    count at 2. On-disk store has 2 entries (B with `failed_step
+    {index:1, op:"expect"}`, A without).
+  - verify / verify-dark: zero live tasks, both rows restored from disk;
+    失败 → only B, 已完成 → only A, all + text 「历史 A」 → only A, clear text →
+    2 rows, collapse → list gone → expand → 2 rows.
+  - clear: 2 rows → 清空 → count 0, no `.task-history-panel`,
+    `history.list()` empty; after exit the store file is gone.
+- Windows 11 real machine (Electron 45.8.2): the four dev phases exit 0 /
+  `ok:true`; packaged `VirtualDesktopMCP.exe` record → verify → clear
+  `ok:true` (separate packaged store removed after clear); silently installed
+  copy (`setup.exe /S /D=…`) verify `ok:true`, uninstalled with directory
+  removed and no residual processes; `packaged-win-env.*`: `appVersion
+  26.0.0-alpha.16`, `packaged: true`; `regression-summary.json`: 9 older
+  preludes pass (incl. `prelude-state-cap-e2e` with `VDMCP_HARNESS_MAX_RUNNING=1`
+  and `prelude-tasks-polish-e2e` with 2).
+- Linux VM: `cargo test --workspace` green; release binaries `26.0.0-alpha.16`;
+  `linux-history-verify.*` (dev, `xvfb-run`) and
+  `packaged-linux-history-verify.*` (`linux-unpacked` exe) run the full
+  `verify` phase against a seeded two-entry store (the target desktop app is
+  Windows-only) — real preload → IPC → main store → renderer path.
+- Packaging: Windows setup 122,566,482 B; `win-unpacked` 79 files /
+  378,675,479 B (bundled `vdmcp-harness.exe` 804,864 B, `vdmcp-mcp.exe`
+  2,260,480 B). Linux AppImage 127,331,303 B; `linux-unpacked` 74 files /
+  `du -sb` 291,140,529 B (file-size sum 291,124,145 B; `vdmcp-harness`
+  824,008 B, `vdmcp-mcp` 2,187,800 B).
+- Design record: `_devdocs/alpha16-task-history-persistence.md`; evidence
+  README: `docs/evidence/alpha16/README.md`.
+
 ## Next layers (not yet implemented)
-- Alpha 16+: SSE streaming / server-initiated messages, code signing and
-  macOS verification; persisted task history across monitor restarts; optional
-  custom name / reuse for the harness host desktop.
+- Alpha 17+: SSE streaming / server-initiated messages, code signing and
+  macOS verification; optional custom name / reuse for the harness host
+  desktop; keep the failing step's `error` text in history rows and add
+  day grouping / export.
 
 ## Measured quirks (Windows 11 10.0.28020, 125% scaling)
 

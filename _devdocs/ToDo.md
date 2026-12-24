@@ -205,3 +205,19 @@
 - [x] 文档：CHANGELOG、README EN/ZH、ARCHITECTURE（工具 9 + Alpha 15 章节 + Measured quirks + Next layers）、`_devdocs/alpha15-state-filter-and-runtime-cap.md`、`docs/evidence/alpha15/README.md`、ToDo 勾选、提交推送 `v26.0` 并同步 Windows
 
 完成记录：`1cdf697`（核心 + 监视台 + 版本）、`4246a13`（CSS 溢出修复）、随后文档与证据提交（Linux 证据在 VM、Windows 证据在 Windows 侧分别提交）。
+
+## v26.0 Alpha 16（任务历史持久化：主进程 JSON 存储 + 历史记录区 + 跨重启回看）
+
+- [x] 版本升到 `26.0.0-alpha.16`（Cargo.toml / Cargo.lock、monitor package.json / lock、mcp-client 默认 clientVersion）；Rust 行为无改动，重编 release 二进制
+- [x] 新增 `monitor/electron/task-history.cjs`：`<userData>/task-history.json`（`{version:1, entries}`，最新在前，上限 50），临时文件 + rename 原子写入；`VDMCP_MONITOR_HISTORY_FILE` 覆盖路径，smoke 模式默认写到截图旁 `<out>.history.json`；字段逐项白名单清洗（`failed_step` 仅失败且非取消时保留）；签名 `desktop|task_id|ms|executed|total|ok|cancelled|failed_step` 去重（保留原 id 与 recorded_at，只刷新 goal / desktop）；缺失 / 损坏文件读出空数组；`clearHistory` 删除文件且幂等
+- [x] `main.cjs`：新增 `vdmcp:history:list|record|clear` 三个 IPC，全部先做 `isTrustedSender` 校验；`preload.cjs` 暴露冻结的 `window.vdmcp.history = { list, record, clear }`；`types.ts` 新增 `TaskHistoryEntry / TaskHistoryEntryInput / TaskHistoryReply` 与 `VdmcpBridge.history`
+- [x] `TaskPanel.tsx`：`past / pastOpen / recordedKeys` 状态；挂载时 `history.list()` 恢复；`useEffect([tasks])` 自动记录非运行中任务的 `last_run`（`recordedKeys` 去重）；`handleClose` 对运行中任务补记一条 `cancelled:true`；`visiblePast` 复用文本 / 状态 / 只看运行中筛选（只留历史时也渲染过滤行；仅存在活动任务时才显示「没有匹配的任务」空态）；可折叠「历史记录」区（`data-action="task-history-toggle"` / `task-history-clear`，行 `.task-history-row` 只读：目标 / `ID · 桌面 · MM-DD HH:mm` / `完成 x/y` / `失败 · 第 N 步 op`（danger）/ `已取消 x/y`（muted））；`TaskSnapshot` 增加 `history_count / history_open / history`
+- [x] `app.css`：新增 `.task-history-panel / -head / -toggle / -count / -clear / -list / -empty / -row / -goal / -meta / -state`（hairline、无卡片 / 胶囊 / 彩点；不与旧 `.task-history` 步骤历史冲突）
+- [x] 单测 `monitor/tests/task-history.test.mjs`（6 用例：空库与幂等清空、最新在前 + 清洗、去重保留 id/时间并刷新目标、新运行 / 新会话分开、取消与非法载荷拒绝、50 条上限 + 损坏文件恢复）→ `npm test` 23/23
+- [x] 两阶段真实 DOM E2E `monitor/scripts/prelude-task-history-e2e.js`（`record / verify / verify-dark / clear`，各阶段独立进程共享 `VDMCP_MONITOR_HISTORY_FILE`）：A `launch+sleep 700+scan` 完成 3/3；B `launch+expect` 失败「失败 · 第 2 步 expect」；最新在前；刷新状态不重复；新进程无活动任务时恢复两条并可筛选 / 折叠；清空后面板消失、`history.list()` 为空、磁盘存储文件被删除
+- [x] Windows 11 真机：开发版 `state-history-record.*` → `state-history-verify.*`（浅色）→ `state-history-verify-dark.*`（深色）→ `state-history-clear.*` 四个进程全部 exit 0 / `ok:true`（清空后 `%TEMP%\vdmcp-a16-history.json` 不存在）；打包版 `packaged-history-record/verify/clear.*` `ok:true`；静默安装版 `installed-history-verify.*` `ok:true` 并卸载干净（目录移除、无残留进程）；`packaged-win-env.*` `appVersion 26.0.0-alpha.16`、`packaged:true`；9 个旧 prelude 回归全过（`regression-summary.json`）
+- [x] VM Linux：`cargo test --workspace`（core 7、harness 8+11、http 7、mcp 10、uia 6）全绿、`npm test` 23/23、release 二进制 `26.0.0-alpha.16`；`linux-history-verify.*` 与 `packaged-linux-history-verify.*` 用预置两条历史（目标程序仅 Windows）在真实 Electron 上跑完整 verify 阶段 `ok:true`；`dist:linux` 产出 AppImage 127,331,303 B、`linux-unpacked` 74 文件 / `du -sb` 291,140,529 B（file-size sum 291,124,145 B；harness 824,008 B、mcp 2,187,800 B）
+- [x] Windows 打包：setup `122,566,482 B`、`win-unpacked` 79 文件 / `378,675,479 B`（内置 harness 804,864 B、mcp 2,260,480 B）；`--config.electronDist=node_modules/electron/dist` 复用已装 Electron 45.8.2
+- [x] 文档：CHANGELOG、README EN/ZH、ARCHITECTURE（Alpha 16 章节 + Next layers）、`_devdocs/alpha16-task-history-persistence.md`、`docs/evidence/alpha16/README.md`、ToDo 勾选、提交推送 `v26.0` 并同步两端
+
+完成记录：`8c45d9a`（主进程存储 + 桥 + 任务台历史区 + 单测 + prelude + Linux 预置库验证证据）；Windows 真机 / 打包 / 安装证据与文档在其后一次提交。
