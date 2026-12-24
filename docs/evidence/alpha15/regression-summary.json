@@ -1,0 +1,50 @@
+[
+  {
+    "name": "prelude-e2e",
+    "exit": 0,
+    "tries": 1,
+    "ok": true
+  },
+  {
+    "name": "prelude-live-e2e",
+    "exit": 0,
+    "tries": 1,
+    "ok": true
+  },
+  {
+    "name": "prelude-attach-e2e",
+    "exit": 0,
+    "tries": 1,
+    "ok": true
+  },
+  {
+    "name": "prelude-palette-e2e",
+    "exit": 0,
+    "tries": 1,
+    "ok": true
+  },
+  {
+    "name": "prelude-task-e2e",
+    "exit": 0,
+    "tries": 1,
+    "ok": true
+  },
+  {
+    "name": "prelude-task-branches-e2e",
+    "exit": 0,
+    "tries": 1,
+    "ok": true
+  },
+  {
+    "name": "prelude-tasks-parallel-e2e",
+    "exit": 0,
+    "tries": 1,
+    "ok": true
+  },
+  {
+    "name": "prelude-tasks-polish-e2e",
+    "exit": 0,
+    "tries": 1,
+    "ok": true
+  }
+]
