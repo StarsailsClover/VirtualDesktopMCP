@@ -104,7 +104,7 @@ outer MCP client ──stdio──► vdmcp-harness ──stdio (MCP client)─�
 - A task owns one desktop (`vd_open`), tracks the `pid` and current `window`
   from its `launch` step, an optional `out_dir` for PNG screenshots, and a
   history of step records (`op`, `ok`, `error`, `result`, `ms`).
-- Tools (8 since Alpha 14): `vd_task_start`, `vd_task_run` (declarative plan;
+- Tools (9 since Alpha 15): `vd_task_start`, `vd_task_run` (declarative plan;
   stops at the first failure unless `continue_on_error`; `wait:false` runs it
   in the background; rejected with `concurrency limit reached…` when
   `max_running` plans already run), `vd_task_wait` (block until a background
@@ -113,6 +113,10 @@ outer MCP client ──stdio──► vdmcp-harness ──stdio (MCP client)─�
   `executed/total`, `last_run` with `failed_step`, recent history, or all
   tasks + `max_running` / `running_count`), `vd_task_rename` (Alpha 14: set a
   task's goal / label, 1–200 chars, allowed while running),
+  `vd_task_set_max_running` (Alpha 15: `{max_running}` integer 1–16, changes
+  the session cap at runtime even while plans run; returns
+  `{ok, previous, max_running, running_count}`; lowering below the running
+  count only blocks new runs),
   `vd_task_screenshot` (PNG image block + metadata, saved when `out_dir` is
   set), `vd_task_close` (cancel a running plan, `vd_close_desktop` + drop the
   task's child + forget the task; returns `cancelled_run`).
@@ -127,7 +131,8 @@ outer MCP client ──stdio──► vdmcp-harness ──stdio (MCP client)─�
 - `Harness::drop` best-effort closes open desktops and kills the inner server.
 - Alpha 14 hosts the harness process itself on a private desktop
   `WinSta0\vdmcp-harness-<pid>` and keeps the control-plane connection alive
-  through inherited stdio handles (see the Alpha 14 section). Not yet done: an
+  through inherited stdio handles (see the Alpha 14 section); since Alpha 15
+  the concurrency cap is runtime-adjustable via `vd_task_set_max_running`. Not yet done: an
   LLM planner inside the harness — today the outer agent supplies the plan or
   individual steps.
 
@@ -822,11 +827,112 @@ hosted child (on the private desktop)
 - Design record: `_devdocs/alpha14-private-desktop-and-task-console-polish.md`;
   evidence README: `docs/evidence/alpha14/README.md`.
 
+## Alpha 15 — task console state filter + runtime concurrency cap
+
+### Harness: ninth tool `vd_task_set_max_running`
+
+- `TASK_TOOLS` grows 8 → 9: `vd_task_set_max_running {max_running}` sits after
+  `vd_task_rename` and before `vd_task_screenshot`. The argument must be an
+  integer in `1..=16` (`DEFAULT_MAX_RUNNING = 4`, `MAX_RUNNING_LIMIT = 16`);
+  missing → `missing argument \`max_running\``, non-integer → `argument
+  \`max_running\` must be an integer`, out of range → `argument \`max_running\`
+  must be between 1 and 16` — all tool errors (`isError: true`), cap untouched.
+- Success returns `{ok: true, previous, max_running, running_count}` and only
+  changes `Harness::max_running`; no restart, no desktop or task is touched.
+  The cap is checked when a `vd_task_run` is admitted (background or sync), so
+  raising it immediately admits a waiting idle task, and lowering it to or
+  below the current `running_count` is allowed — running plans are not killed,
+  new `vd_task_run` calls fail with the existing `concurrency limit reached:
+  N plan(s) already running (max_running M)…` until enough finish.
+- `vd_task_run`'s description mentions the runtime tool; `vd_task_status {}`
+  (unchanged shape) always reports the live `max_running` / `running_count`.
+- Harness integration tests (`crates/vdmcp-harness/tests/parallel_tasks.rs`):
+  new `set_max_running_changes_the_cap_at_runtime` covers invalid inputs (0,
+  17, -3, "2", 2.5, null, missing), 1/1 blocking B, raising to 2 while A runs,
+  2/2 execution, lowering to 1 while 2 run (allowed, new runs blocked, cap 1
+  applies after both finish) and 16. The Alpha 14
+  `concurrency_cap_rejects_runs_beyond_max_running_and_recovers` test now uses
+  `sleep 1200` for t0 and `sleep 6000` for t1 over the fake inner server so the
+  assertions are not sensitive to scheduler jitter under parallel test threads.
+
+### Monitor task console
+
+- `TaskPanel.tsx` exports `TaskStateFilter = "all" | "running" | "completed" |
+  "failed" | "idle"` and `taskStateBucket(t)` (`t.running` → running; no
+  `last_run` → idle; `last_run.ok` → completed; else failed). `TaskSnapshot`
+  gains `filter_state` and `max_draft` (initially `"all"` / `""`).
+- Second filter sub-row `.task-filter-row-sub`: native select
+  `#vdmcp-task-filter-state` (`data-action="task-filter-state"`, options 全部
+  状态 / 运行中 / 已完成 / 失败 / 未运行), the plain-text 「只看运行中」 toggle
+  (`data-action="task-filter-running"`), and `.task-cap-group` on the right —
+  `并发上限` + `#vdmcp-max-running` (`type=number min=1 max=16 step=1`,
+  class `input task-cap-input num`) + 「应用」 (`data-action="task-apply-max"`).
+  Visible rows apply `onlyRunning`, then `stateFilter`, then the text query;
+  the empty state stays `.task-filter-empty` 「没有匹配的任务」.
+- `applyMaxRunning()` validates `/^\d+$/` and 1–16 locally; invalid input sets
+  the task error 「并发上限必须是 1–16 的整数」 and logs 「设置并发上限失败：…」
+  without calling the harness. Valid input calls `TASK_OPS.setmax` →
+  `vd_task_set_max_running {max_running:n}` (15 s timeout), updates
+  `maxRunning` / `maxDraft`, logs 「并发上限已设为 N（当前运行中 K）」 and
+  refreshes. The input syncs from `vd_task_status.max_running` when it changes
+  unless `#vdmcp-max-running` has focus; Enter in the input also applies. The
+  per-task 运行计划 button remains disabled at the cap with the 「运行中 x/y ·
+  已达并发上限」 hint.
+- CSS: the generic `.input { width: 100% }` rule originally stretched the new
+  select across the sub-row (pushing 「只看运行中」 and the cap group off-screen
+  with a horizontal scrollbar — caught by the light-mode screenshot on the
+  Windows real device). Fix (commit `4246a13`): `.task-filter-select { flex: 0 1
+  auto; width: auto; max-width: 116px; height: 28px; padding: 0 4px 0 8px;
+  font-size: 11.5px }`, `.task-filter-row-sub { flex-wrap: wrap; gap: 6px;
+  margin-top: -2px }`, `.task-cap-group { margin-left: auto; flex: none; display:
+  inline-flex; align-items: center; gap: 4px; min-width: 0 }`,
+  `.task-cap-input { width: 46px; height: 28px; padding: 0 4px; font-size: 12px;
+  text-align: center }` (native spinners dimmed to 0.55), and a hairline
+  `.task-cap-apply` button (hover / disabled / focus-visible states).
+
+### Tests and verification
+
+- VM Linux: `cargo test --workspace` green (core 7, harness 8 unit + 11
+  integration, vdmcp-http 7, vdmcp-mcp 10, vdmcp-uia stub 6); harness tests run
+  three times in a row without flakes; `npm run build`, `npm test` 17/17;
+  `vdmcp-harness --version` / `vdmcp-mcp --version` → `26.0.0-alpha.15`.
+- New prelude `monitor/scripts/prelude-state-cap-e2e.js` (requires
+  `VDMCP_HARNESS_MAX_RUNNING=1`): 0/1 → A runs 1/1, idle B disabled + cap hint
+  → 应用 cap 2 in the UI → 「运行中 1/2」, B runs → 2/2 → state filter while
+  running (运行中 → A/B, 未运行 → C, 已完成 / 失败 → empty state, 全部 → 3) →
+  A/B finish (「完成 4/4」 / 「完成 3/3」; 已完成 → 2, 未运行 → 1) → C runs a
+  failing plan `launch` + `expect` → row 「失败 · 第 2 步 expect」 (`.is-failed`),
+  失败 → only C, 已完成 → A/B, 已完成 + 只看运行中 → empty state, toggle off →
+  2 rows → cancel C → local validation of "0" and "17" (error text
+  「并发上限必须是 1–16 的整数」, cap stays 2) → "3" → 应用 → `max_running 3` →
+  back to "2" → 「运行中 0/2」 → final visual snapshot with state = 失败 → only
+  C row and cap input `2`. Returns `{ok:true, steps, ...}`.
+- Windows 11 real machine: dev build light (`state-cap-light.png/.log`) and
+  dark (`state-cap-dark.png/.log`) pass `ok:true`; packaged exe
+  (`packaged-state-cap-light.*`) and silently installed copy
+  (`installed-state-cap-light.*`) pass `ok:true`; 8 older preludes pass
+  regression (`regression-summary.json`).
+- HTTP E2E (`%TEMP%\vdmcp-a15-e2e.mjs`, 41 checks: 9 tools, validation of 0 /
+  17 / "2" keeps the cap, raise 2→3 while 2 run → status 3 with running_count
+  2, lower 3→2 → status 2, back to 2, plus all Alpha 14 checks) passes 41/41 in
+  `win-http-live/`, `packaged-http/` and `installed-http/`. Linux
+  `linux-http-smoke.json` and `packaged-linux-http.json` pass 22/22 each
+  (`setmax` 0 / 17 → tool errors `between 1 and 16`; 4 → 6 returns
+  `{ok, previous:4, max_running:6, running_count:0}`, `status {}` shows 6, back
+  to 4 returns `previous:6`; no hosted line on Linux; DELETE 204 → 404).
+- Packaging: Windows setup 122,563,314 B; `win-unpacked` 79 files /
+  378,659,890 B (bundled `vdmcp-harness.exe` 804,864 B, `vdmcp-mcp.exe`
+  2,260,480 B); Linux AppImage 127,327,360 B; `linux-unpacked` 74 files /
+  `du -sb` 291,126,930 B (file-size sum 291,110,546 B; `vdmcp-harness`
+  824,024 B, `vdmcp-mcp` 2,187,800 B). `packaged-win-env.*` /
+  `packaged-linux-env.*` report `appVersion 26.0.0-alpha.15` (`packaged:true`).
+- Design record: `_devdocs/alpha15-state-filter-and-runtime-cap.md`; evidence
+  README: `docs/evidence/alpha15/README.md`.
+
 ## Next layers (not yet implemented)
-- Alpha 15+: SSE streaming / server-initiated messages, code signing and
-  macOS verification; task-console extras (state filters, configurable cap UI,
-  persisted task history); optional custom name / reuse for the harness host
-  desktop.
+- Alpha 16+: SSE streaming / server-initiated messages, code signing and
+  macOS verification; persisted task history across monitor restarts; optional
+  custom name / reuse for the harness host desktop.
 
 ## Measured quirks (Windows 11 10.0.28020, 125% scaling)
 
@@ -835,6 +941,9 @@ hosted child (on the private desktop)
   the 1.2 s live refresh; the monitor sets `backgroundThrottling: false`.
 - `webContents.capturePage()` can reject once with `UnknownVizError` right
   after the window was occluded / switched; retrying after ~350 ms succeeds.
+- `.input { width: 100% }` is global; a compact custom control that reuses the
+  `input` class (such as the task state `select`) must override `width: auto`
+  and `max-width`, or it stretches its flex row and pushes siblings off-screen.
 - `EnumDesktopsW` in a PowerShell helper must use a Unicode-delegated
   callback (otherwise names come back truncated to their first character).
 

@@ -190,3 +190,18 @@
 - [x] 文档：CHANGELOG、README EN/ZH、ARCHITECTURE（Alpha 14 章节 + Next layers + quirks）、`_devdocs/alpha14-private-desktop-and-task-console-polish.md`、`docs/evidence/alpha14/README.md`、ToDo 勾选、提交推送 `v26.0`
 
 完成记录：`4e0d5ae`（核心 + 监视台 + 版本）、`bca42e3`（backgroundThrottling + prelude/host.rs 修复）、`8cdcc9b`（capturePage 重试）、`51757b9`（Windows 证据）。
+
+## v26.0 Alpha 15（任务台状态筛选 + 运行时并发上限 `vd_task_set_max_running`）
+
+- [x] 版本升到 `26.0.0-alpha.15`（Cargo workspace + lock、monitor package.json + lock、mcp-client 默认 clientVersion）
+- [x] `vdmcp-harness`：`TASK_TOOLS` 8 → 9，新增 `vd_task_set_max_running {max_running}`（整数 1–16；缺参 / 非整数 / 越界均为工具错误且不改上限；成功返回 `{ok, previous, max_running, running_count}`；运行中可升可降，降到底于 running_count 只挡新运行不杀在跑任务；`vd_task_run` 描述同步）
+- [x] 集成测试 `set_max_running_changes_the_cap_at_runtime`（非法值 0/17/-3/"2"/2.5/null/缺参；1/1 拒 B；运行中升 2 → B 被接受；2 运行中降 1 仍允许且新任务被拒；结束后 cap 1 生效；16 接受）；Alpha 14 并发测试时序稳定化（t0 `sleep 1200`、t1 `sleep 6000`）
+- [x] 监视台 `TaskPanel.tsx`：`TaskStateFilter` + `taskStateBucket`（全部 / 运行中 / 已完成 / 失败 / 未运行）；`TaskSnapshot` 加 `filter_state` / `max_draft`；第二过滤行 `#vdmcp-task-filter-state` 下拉框 + 「只看运行中」 + `#vdmcp-max-running` 输入框（1–16）+ 「应用」；`TASK_OPS.setmax` → `vd_task_set_max_running`；非法值本地拒绝并提示「并发上限必须是 1–16 的整数」；成功后日志「并发上限已设为 N（当前运行中 K）」并刷新
+- [x] `app.css`：`.task-filter-row-sub` / `.task-filter-select`（`width:auto; max-width:116px`，修 `.input{width:100%}` 造成的溢出与横向滚动条，commit `4246a13`）/ `.task-cap-group` / `.task-cap-input` / `.task-cap-apply`
+- [x] 新真实 DOM E2E `monitor/scripts/prelude-state-cap-e2e.js`（`VDMCP_HARNESS_MAX_RUNNING=1`）：0/1 → A 1/1 达上限、B 禁用 → 应用 2 → B 运行 2/2 → 运行中状态筛选 → A/B 完成 → C 失败行「失败 · 第 2 步 expect」→ 各状态筛选与叠加「只看运行中」空态 → 本地校验 0 / 17 → 3 生效 → 回到 2；返回 `ok:true`
+- [x] VM Linux：`cargo test --workspace`（core 7、harness 8+11、http 7、mcp 10、uia 6）连跑 3 次稳定、`npm run build` + `npm test` 17/17；release 二进制 `26.0.0-alpha.15`；`dist:linux` 重打 AppImage（含 CSS 修复）127,327,360 B、`linux-unpacked` 74 文件 / `du -sb` 291,126,930 B（file-size sum 291,110,546 B；harness 824,024 B、mcp 2,187,800 B）；`linux-http-smoke.json` / `packaged-linux-http.json` 各 22/22；`packaged-linux-env.*` `appVersion 26.0.0-alpha.15`
+- [x] Windows 11 真机：MSVC release 编译成功；开发版 `state-cap-light.*` / `state-cap-dark.*` `ok:true`；打包版 `packaged-state-cap-light.*`、静默安装版 `installed-state-cap-light.*` `ok:true`；`win-http-live/` / `packaged-http/` / `installed-http/` 各 41/41；8 个旧 prelude 回归全过（`regression-summary.json`）
+- [x] 打包：Windows setup `122,563,314 B`、`win-unpacked` 79 文件 / `378,659,890 B`（内置 harness 804,864 B、mcp 2,260,480 B）；`packaged-win-env.*` `appVersion 26.0.0-alpha.15`（本机 electron 下载不稳，改用 `--config.electronDist=node_modules/electron/dist` 复用已装 Electron 45.8.2）
+- [x] 文档：CHANGELOG、README EN/ZH、ARCHITECTURE（工具 9 + Alpha 15 章节 + Measured quirks + Next layers）、`_devdocs/alpha15-state-filter-and-runtime-cap.md`、`docs/evidence/alpha15/README.md`、ToDo 勾选、提交推送 `v26.0` 并同步 Windows
+
+完成记录：`1cdf697`（核心 + 监视台 + 版本）、`4246a13`（CSS 溢出修复）、随后文档与证据提交（Linux 证据在 VM、Windows 证据在 Windows 侧分别提交）。
