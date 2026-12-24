@@ -3,7 +3,7 @@
 //
 // Preload: the only bridge between the sandboxed renderer and the main
 // process. Frozen, narrow: `call`/`task` entries, read-only env info and the
-// task-history store (list / record / clear).
+// task-history store (list / record / clear / export).
 
 "use strict";
 
@@ -31,6 +31,10 @@ const bridge = Object.freeze({
     },
     clear() {
       return ipcRenderer.invoke("vdmcp:history:clear");
+    },
+    /** Alpha 18: export the whole store to `<exports>/task-history-<stamp>.<json|csv>`. */
+    export(format) {
+      return ipcRenderer.invoke("vdmcp:history:export", String(format));
     },
   }),
 });

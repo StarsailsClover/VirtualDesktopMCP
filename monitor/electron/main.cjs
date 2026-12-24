@@ -135,6 +135,19 @@ function historyFile() {
   return path.join(app.getPath("userData"), "task-history.json");
 }
 
+/**
+ * Alpha 18: where 导出 JSON / 导出 CSV writes its snapshot.
+ *  - `VDMCP_MONITOR_EXPORT_DIR` always wins (E2E checks the directory).
+ *  - In smoke mode exports sit next to the screenshot (`<out>/exports`).
+ *  - Otherwise `<userData>/exports`.
+ */
+function historyExportDir() {
+  const override = process.env.VDMCP_MONITOR_EXPORT_DIR || "";
+  if (override) return path.resolve(override);
+  if (SMOKE_OUT) return path.join(path.dirname(SMOKE_OUT), "exports");
+  return path.join(app.getPath("userData"), "exports");
+}
+
 function appUrl() {
   return DEV_URL || "file://" + INDEX_HTML.replace(/\\/g, "/");
 }
@@ -208,6 +221,13 @@ ipcMain.handle("vdmcp:history:record", (event, entry) => {
 ipcMain.handle("vdmcp:history:clear", (event) => {
   if (!isTrustedSender(event)) return { ok: false, error: "拒绝来自不受信任页面的调用", entries: [] };
   return taskHistory.clearHistory(historyFile());
+});
+
+// Alpha 18: export the whole store as JSON or CSV (fixed export directory,
+// format whitelist; the renderer never supplies a path/filename).
+ipcMain.handle("vdmcp:history:export", (event, format) => {
+  if (!isTrustedSender(event)) return { ok: false, error: "拒绝来自不受信任页面的调用" };
+  return taskHistory.exportHistory(historyFile(), format, { exportDir: historyExportDir() });
 });
 
 function createWindow() {

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPLNC-3.0
 // Copyright (c) 2026 StarsailsClover
 //
-// Alpha 16 renderer-side E2E prelude for the persisted task history.
+// Alpha 16/17/18 renderer-side E2E prelude for the persisted task history.
+// (Alpha 18 adds, in --mode verify only, the JSON / CSV export buttons and
+// checks that the exported files exist with all rows — independent of the
+// active list filter.)
 //
 // The smoke harness runs this prelude in several separate processes that all
 // share one `VDMCP_MONITOR_HISTORY_FILE`:
@@ -255,6 +258,42 @@
   await until("文本过滤失败原因 → 仅 B", () => rows().length === 1 && rowTexts()[0].includes("历史 B：失败的计划"));
   steps.push("verify:filter:error-text");
 
+  // Alpha 18: 导出 JSON / 导出 CSV export the WHOLE store (2 entries) even
+  // while a filter is showing only 1 row; both write files via main-process IPC
+  // and show the exported filename inline. The outer E2E checks the files.
+  let exported = null;
+  if (mode === "verify") {
+    const noteText = () => text(".dock .task-history-export-note");
+    for (const [format, ext, action] of [
+      ["json", ".json", "task-history-export-json"],
+      ["csv", ".csv", "task-history-export-csv"],
+    ]) {
+      const b = await until(`导出 ${format.toUpperCase()} 按钮`, () => {
+        const el = btn(action);
+        return el && !el.disabled ? el : null;
+      });
+      b.click();
+      steps.push(`click:history-export-${format}`);
+      await until(`${format.toUpperCase()} 导出完成提示`, () => {
+        const t = taskSnap();
+        const note = noteText();
+        return (
+          t.history_export &&
+          t.history_export.format === format &&
+          t.history_export.count === 2 &&
+          typeof t.history_export.path === "string" &&
+          t.history_export.path.toLowerCase().endsWith(ext) &&
+          note.includes("已导出") &&
+          note.includes(ext) &&
+          note.includes("2 条")
+        );
+      }, 10000);
+      if (!exported) exported = {};
+      exported[format] = { ...taskSnap().history_export };
+    }
+    if (rows().length !== 1) throw new Error("导出后筛选状态不应被改变（应仍只显示 1 行）");
+  }
+
   await setTextFilter("");
   await until("文本过滤清空 → 2 条", () => rows().length === 2);
   await setStateFilter("all");
@@ -273,6 +312,7 @@
     restored,
     failed,
     completed,
+    exported,
     final: {
       count: taskSnap().history_count,
       rows: rowTexts(),

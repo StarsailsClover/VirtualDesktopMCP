@@ -1,0 +1,60 @@
+{
+  "ok": true,
+  "phase": "packaged",
+  "json": {
+    "version": 1,
+    "count": 2,
+    "exported_at": "2026-12-24T09:58:25.699Z",
+    "entries": 2,
+    "goals": [
+      "历史 B：失败的计划",
+      "历史 A：通过的计划"
+    ],
+    "bError": "no control shows text \"Alpha16-不存在的控件文本\"",
+    "aFailedStep": null
+  },
+  "csv": {
+    "bom": true,
+    "crlf": true,
+    "header": [
+      "recorded_at",
+      "recorded_at_ms",
+      "day",
+      "state",
+      "task_id",
+      "goal",
+      "desktop",
+      "executed",
+      "total",
+      "ms",
+      "failed_index",
+      "failed_op",
+      "failed_error"
+    ],
+    "rowCount": 2,
+    "rows": [
+      {
+        "recorded_at": "2026-12-24T09:56:11.832Z",
+        "recorded_at_ms": 1798106171832,
+        "day": "2026-12-24",
+        "state": "failed",
+        "task_id": "task-2",
+        "goal": "历史 B：失败的计划",
+        "failed_index": "1",
+        "failed_op": "expect",
+        "failed_error": "no control shows text \"Alpha16-不存在的控件文本\""
+      },
+      {
+        "recorded_at": "2026-12-23T09:56:11.832Z",
+        "recorded_at_ms": 1798019771832,
+        "day": "2026-12-23",
+        "state": "completed",
+        "task_id": "task-1",
+        "goal": "历史 A：通过的计划",
+        "failed_index": "",
+        "failed_op": "",
+        "failed_error": ""
+      }
+    ]
+  }
+}

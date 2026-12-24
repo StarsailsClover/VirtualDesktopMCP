@@ -169,8 +169,156 @@ function clearHistory(file) {
   return { ok: true, entries: [] };
 }
 
+// ── Alpha 18: history export (JSON / CSV) ─────────────────────────────
+//
+// The export is a snapshot of the whole store (newest first, already
+// sanitised — never the renderer's filtered view). Files are written next to
+// the store's `exports/` directory (or `VDMCP_MONITOR_EXPORT_DIR` /
+// `<userData>/exports`, picked by main.cjs); nothing is deleted by 清空.
+
+const EXPORT_FORMATS = ["json", "csv"];
+const CSV_COLUMNS = [
+  "recorded_at",
+  "recorded_at_ms",
+  "day",
+  "state",
+  "task_id",
+  "goal",
+  "desktop",
+  "executed",
+  "total",
+  "ms",
+  "failed_index",
+  "failed_op",
+  "failed_error",
+];
+
+function pad2(n, width = 2) {
+  return String(n).padStart(width, "0");
+}
+
+/** Local calendar day `YYYY-MM-DD` for a timestamp. */
+function localDay(ms) {
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+/** Local timestamp used in export filenames: `YYYYMMDD-HHmmss-SSS`. */
+function exportStamp(ms) {
+  const d = new Date(ms);
+  return (
+    `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-` +
+    `${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}-${pad2(d.getMilliseconds(), 3)}`
+  );
+}
+
+/** Machine-readable run state: completed / cancelled / failed. */
+function exportState(e) {
+  return e.ok ? "completed" : e.cancelled ? "cancelled" : "failed";
+}
+
+/** RFC 4180 cell: quote only when the value holds a comma, quote or newline. */
+function csvCell(value) {
+  const s = value === null || value === undefined ? "" : String(value);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/** CSV text: UTF-8 BOM + header + one CRLF-terminated row per entry. */
+function toCsv(entries) {
+  const lines = [CSV_COLUMNS.join(",")];
+  for (const e of entries) {
+    const f = e.failed_step || null;
+    lines.push(
+      [
+        e.recorded_at ? new Date(e.recorded_at).toISOString() : "",
+        e.recorded_at ?? "",
+        localDay(e.recorded_at),
+        exportState(e),
+        e.task_id || "",
+        e.goal || "",
+        e.desktop || "",
+        e.executed ?? 0,
+        e.total ?? 0,
+        e.ms ?? 0,
+        f ? f.index : "",
+        f ? f.op : "",
+        f ? f.error || "" : "",
+      ]
+        .map(csvCell)
+        .join(","),
+    );
+  }
+  return "\uFEFF" + lines.join("\r\n") + "\r\n";
+}
+
+/**
+ * Build an export payload without touching the disk.
+ * Returns `{format, filename, mime, count, content}` or `null` for a bad format.
+ */
+function buildExport(entries, format, now = Date.now()) {
+  const fmt = typeof format === "string" ? format.trim().toLowerCase() : "";
+  if (!EXPORT_FORMATS.includes(fmt)) return null;
+  const list = Array.isArray(entries) ? entries : [];
+  const base = `task-history-${exportStamp(now)}`;
+  if (fmt === "json") {
+    const body = {
+      version: 1,
+      exported_at: new Date(now).toISOString(),
+      count: list.length,
+      entries: list,
+    };
+    return {
+      format: fmt,
+      filename: `${base}.json`,
+      mime: "application/json",
+      count: list.length,
+      content: JSON.stringify(body, null, 2) + "\n",
+    };
+  }
+  return {
+    format: fmt,
+    filename: `${base}.csv`,
+    mime: "text/csv",
+    count: list.length,
+    content: toCsv(list),
+  };
+}
+
+/**
+ * Write the whole store to `exportDir / task-history-YYYYMMDD-HHmmss-SSS.<ext>`.
+ * Only `json` and `csv` are accepted (the renderer cannot pick paths).
+ * A filename collision gets a `-2`, `-3`, … suffix.
+ */
+function exportHistory(file, format, options = {}) {
+  const fmt = typeof format === "string" ? format.trim().toLowerCase() : "";
+  if (!EXPORT_FORMATS.includes(fmt)) {
+    return { ok: false, error: `不支持的导出格式：${String(format)}（仅支持 json / csv）` };
+  }
+  const exportDir = options && typeof options.exportDir === "string" ? options.exportDir : "";
+  if (!exportDir) return { ok: false, error: "未配置导出目录" };
+  const now = options && Number.isFinite(options.now) ? options.now : Date.now();
+  const entries = loadHistory(file);
+  const built = buildExport(entries, fmt, now);
+  try {
+    fs.mkdirSync(exportDir, { recursive: true });
+    let filename = built.filename;
+    let target = path.join(exportDir, filename);
+    for (let n = 2; fs.existsSync(target); n++) {
+      filename = built.filename.replace(/(\.[a-z]+)$/, `-${n}$1`);
+      target = path.join(exportDir, filename);
+    }
+    fs.writeFileSync(target, built.content, "utf8");
+    return { ok: true, format: fmt, path: target, filename, count: built.count };
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : String(err) };
+  }
+}
+
 module.exports = {
   MAX_ENTRIES,
+  EXPORT_FORMATS,
+  CSV_COLUMNS,
   sanitizeEntry,
   entryKey,
   mergeFailedStep,
@@ -178,4 +326,9 @@ module.exports = {
   saveHistory,
   recordHistory,
   clearHistory,
+  localDay,
+  exportState,
+  toCsv,
+  buildExport,
+  exportHistory,
 };

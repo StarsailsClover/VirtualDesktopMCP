@@ -16,6 +16,8 @@
 // `<userData>/task-history.json`) and listed in a collapsible 历史记录 section
 // Alpha 17: history rows also carry the failing step's error message and are
 // grouped by local calendar day (今天 / 昨天 / YYYY-MM-DD).
+// Alpha 18: 导出 JSON / 导出 CSV write the whole persisted store to files in
+// the main-process export directory and show the exported filename inline.
 // below the live list, so closed tasks and failed steps stay readable after the
 // monitor restarts. History rows obey the same text / state filters.
 
@@ -105,6 +107,15 @@ export interface TaskSnapshot {
   history_count: number;
   history_open: boolean;
   history: TaskSnapshotHistoryItem[];
+  /** Alpha 18: last successful JSON / CSV export, or null. */
+  history_export: TaskHistoryExportInfo | null;
+}
+
+export interface TaskHistoryExportInfo {
+  format: "json" | "csv";
+  filename: string;
+  path: string;
+  count: number;
 }
 
 export interface TaskSnapshotHistoryItem {
@@ -150,6 +161,7 @@ const EMPTY_SNAPSHOT: TaskSnapshot = {
   history_count: 0,
   history_open: true,
   history: [],
+  history_export: null,
 };
 
 let taskSnapshot: TaskSnapshot = EMPTY_SNAPSHOT;
@@ -321,6 +333,9 @@ export function TaskPanel({
   // Alpha 16: persisted history (completed / failed / cancelled runs).
   const [past, setPast] = useState<TaskHistoryEntry[]>([]);
   const [pastOpen, setPastOpen] = useState(true);
+  // Alpha 18: export buttons (disabled while a file is being written) + last result.
+  const [exporting, setExporting] = useState<"json" | "csv" | null>(null);
+  const [lastExport, setLastExport] = useState<TaskHistoryExportInfo | null>(null);
   const recordedKeys = useRef<Set<string>>(new Set());
   const shotSeq = useRef(0);
   // Latest selection for async callbacks (poll / finish / detail fetch).
@@ -458,6 +473,7 @@ export function TaskPanel({
         day: dayLabel(e.recorded_at),
         recorded_at: e.recorded_at,
       })),
+      history_export: lastExport ? { ...lastExport } : null,
       tasks: tasks.map((t) => ({
         task_id: t.task_id,
         goal: t.goal,
@@ -474,7 +490,7 @@ export function TaskPanel({
         last_run: t.last_run ?? null,
       })),
     };
-  }, [task, tasks, cursor, lastRun, shot, maxRunning, filter, stateFilter, onlyRunning, maxDraft, renamingId, past, pastOpen]);
+  }, [task, tasks, cursor, lastRun, shot, maxRunning, filter, stateFilter, onlyRunning, maxDraft, renamingId, past, pastOpen, lastExport]);
 
   function parsePlan(): { steps: Record<string, unknown>[] } | { error: string } {
     let parsed: unknown;
@@ -892,6 +908,7 @@ export function TaskPanel({
       const r = await store.clear();
       if (r?.ok) {
         setPast([]);
+        setLastExport(null);
         onLog("info", "已清空任务历史记录");
       } else {
         const msg = r?.error ?? "未知错误";
@@ -902,6 +919,38 @@ export function TaskPanel({
       const msg = err instanceof Error ? err.message : String(err);
       setError(`清空历史记录失败：${msg}`);
       onLog("err", `清空历史记录失败：${msg}`);
+    }
+  }
+
+  // Alpha 18: export the whole persisted history (not just the filtered rows)
+  // as JSON or CSV through the main-process store; show where it went inline.
+  async function exportPast(format: "json" | "csv") {
+    const store = window.vdmcp?.history;
+    if (!store || exporting) return;
+    setExporting(format);
+    setError(null);
+    try {
+      const r = await store.export(format);
+      if (r?.ok && r.path && r.filename) {
+        const info: TaskHistoryExportInfo = {
+          format: r.format === "csv" ? "csv" : "json",
+          filename: r.filename,
+          path: r.path,
+          count: typeof r.count === "number" ? r.count : 0,
+        };
+        setLastExport(info);
+        onLog("ok", `已导出历史 ${info.format.toUpperCase()}：${info.filename}（${info.count} 条）→ ${info.path}`);
+      } else {
+        const msg = r?.error ?? "未知错误";
+        setError(`导出历史失败：${msg}`);
+        onLog("err", `导出历史失败：${msg}`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(`导出历史失败：${msg}`);
+      onLog("err", `导出历史失败：${msg}`);
+    } finally {
+      setExporting(null);
     }
   }
 
@@ -1132,16 +1181,43 @@ export function TaskPanel({
               历史记录
               <span className="task-history-count num">{past.length}</span>
             </button>
-            <button
-              type="button"
-              className="task-history-clear"
-              data-action="task-history-clear"
-              title="清空本机保存的已完成 / 失败任务记录"
-              onClick={() => void clearPast()}
-            >
-              清空
-            </button>
+            <div className="task-history-actions">
+              <button
+                type="button"
+                className="task-history-export"
+                data-action="task-history-export-json"
+                title="把全部历史记录导出为 JSON 文件（不受当前筛选影响）"
+                disabled={!!exporting}
+                onClick={() => void exportPast("json")}
+              >
+                导出 JSON
+              </button>
+              <button
+                type="button"
+                className="task-history-export"
+                data-action="task-history-export-csv"
+                title="把全部历史记录导出为 CSV 表格（UTF-8，含失败原因）"
+                disabled={!!exporting}
+                onClick={() => void exportPast("csv")}
+              >
+                导出 CSV
+              </button>
+              <button
+                type="button"
+                className="task-history-clear"
+                data-action="task-history-clear"
+                title="清空本机保存的已完成 / 失败任务记录"
+                onClick={() => void clearPast()}
+              >
+                清空
+              </button>
+            </div>
           </div>
+          {lastExport && (
+            <div className="task-history-export-note" data-history-export-note title={lastExport.path}>
+              已导出 <span className="num">{lastExport.filename}</span>（{lastExport.count} 条）
+            </div>
+          )}
           {pastOpen && (
             <div className="task-history-list" role="list" aria-label="已保存的历史任务">
               {visiblePast.length === 0 && <div className="task-history-empty">没有匹配的历史记录</div>}

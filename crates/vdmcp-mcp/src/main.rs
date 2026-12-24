@@ -22,8 +22,10 @@ fn usage() -> String {
          \x20 VDMCP_HTTP_ADDR   default address for --http (default {})\n\
          \x20 VDMCP_HTTP_TOKEN  bearer token when --token is not given\n\n\
          HTTP endpoint: POST /mcp (JSON-RPC 2.0; initialize returns Mcp-Session-Id),\n\
-         DELETE /mcp to end a session, GET /mcp answers 405. Loopback only unless a\n\
-         token is set (a non-loopback address without --token is refused).\n",
+         GET /mcp with Accept: text/event-stream opens an SSE stream (heartbeats\n\
+         only; this server sends no notifications), DELETE /mcp ends a session\n\
+         and closes its stream. Loopback only unless a token is set (a\n\
+         non-loopback address without --token is refused).\n",
         vdmcp_mcp::VERSION,
         vdmcp_mcp::http::DEFAULT_HTTP_ADDR
     )

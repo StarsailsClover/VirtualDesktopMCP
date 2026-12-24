@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-AGPLNC-3.0
 // Copyright (c) 2026 StarsailsClover
 //
-// Alpha 16/17: unit tests for the main-process task-history store.
+// Alpha 16/17/18: unit tests for the main-process task-history store and its
+// JSON / CSV export helpers.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -145,4 +146,168 @@ test("failure reason is capped, optional for legacy records and backfilled on de
   // non-string reasons never leak into the store
   const odd = store.recordHistory(file, { ...failRun, task_id: "task-9", failed_step: { index: 0, op: "launch", error: { nope: 1 } } });
   assert.equal(odd.entry.failed_step.error, null);
+});
+
+// ── Alpha 18: export (JSON / CSV) ─────────────────────────────────────
+
+/** Minimal RFC 4180 parser for the CSV round-trip checks. */
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          cell += '"';
+          i += 1;
+        } else {
+          quoted = false;
+        }
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      quoted = true;
+    } else if (ch === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\r" && text[i + 1] === "\n") {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+      i += 1;
+    } else {
+      cell += ch;
+    }
+  }
+  if (cell.length || row.length) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows;
+}
+
+test("JSON export snapshots the whole store with metadata into a .json file", () => {
+  const file = tmpFile();
+  store.recordHistory(file, okRun);
+  store.recordHistory(file, failRun);
+  const dir = path.join(path.dirname(file), "exports");
+  const now = Date.UTC(2026, 11, 24, 9, 8, 7, 6);
+  const r = store.exportHistory(file, "json", { exportDir: dir, now });
+  assert.equal(r.ok, true);
+  assert.equal(r.format, "json");
+  assert.equal(r.count, 2);
+  assert.match(r.filename, /^task-history-\d{8}-\d{6}-\d{3}\.json$/);
+  assert.equal(r.path, path.join(dir, r.filename));
+  const parsed = JSON.parse(fs.readFileSync(r.path, "utf8"));
+  assert.equal(parsed.version, 1);
+  assert.equal(parsed.exported_at, new Date(now).toISOString());
+  assert.equal(parsed.count, 2);
+  assert.deepEqual(parsed.entries.map((e) => e.task_id), ["task-2", "task-1"]);
+  assert.equal(parsed.entries[0].failed_step.error, 'no control shows text "X"');
+  assert.equal(parsed.entries[1].failed_step, null);
+});
+
+test("CSV export has a UTF-8 BOM, CRLF rows, header and RFC 4180 escaping", () => {
+  const file = tmpFile();
+  store.recordHistory(file, okRun);
+  const tricky = {
+    ...failRun,
+    goal: '点"开始", 然后\n等待',
+    failed_step: { index: 1, op: "expect", error: 'no control, "X"\nnext' },
+  };
+  store.recordHistory(file, tricky);
+  const dir = path.join(path.dirname(file), "out");
+  const now = new Date(2026, 11, 24, 17, 3, 4, 5).getTime();
+  const r = store.exportHistory(file, "csv", { exportDir: dir, now });
+  assert.equal(r.ok, true);
+  assert.equal(r.format, "csv");
+  assert.equal(r.count, 2);
+  assert.match(r.filename, /^task-history-\d{8}-\d{6}-\d{3}\.csv$/);
+  const raw = fs.readFileSync(r.path, "utf8");
+  assert.equal(raw.charCodeAt(0), 0xfeff, "CSV must start with a UTF-8 BOM for spreadsheet apps");
+  assert.ok(raw.endsWith("\r\n"));
+  assert.ok(raw.includes('"点""开始"", 然后\n等待"'));
+  assert.ok(raw.includes('"no control, ""X""\nnext"'));
+  const rows = parseCsv(raw.slice(1));
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows[0], store.CSV_COLUMNS);
+  const [b, a] = rows.slice(1);
+  assert.deepEqual(b.slice(2), [
+    store.localDay(now),
+    "failed",
+    "task-2",
+    '点"开始", 然后\n等待',
+    "vdmcp-100-0",
+    "2",
+    "2",
+    "900",
+    "1",
+    "expect",
+    'no control, "X"\nnext',
+  ]);
+  assert.equal(b[0], new Date(Number(b[1])).toISOString());
+  assert.deepEqual(a.slice(3), [
+    "completed",
+    "task-1",
+    "点 Increment",
+    "vdmcp-100-0",
+    "2",
+    "2",
+    "1234",
+    "",
+    "",
+    "",
+  ]);
+  assert.equal(a[2], store.localDay(Number(a[1])));
+});
+
+test("export rejects unknown formats, keeps name collisions unique, allows an empty store and leaves files after clear", () => {
+  const file = tmpFile();
+  const dir = path.join(path.dirname(file), "exp");
+  const now = 1700000000000;
+  const empty = store.exportHistory(file, "json", { exportDir: dir, now });
+  assert.equal(empty.ok, true);
+  assert.equal(empty.count, 0);
+  assert.deepEqual(JSON.parse(fs.readFileSync(empty.path, "utf8")).entries, []);
+
+  store.recordHistory(file, okRun);
+  const a = store.exportHistory(file, "json", { exportDir: dir, now });
+  const b = store.exportHistory(file, "JSON", { exportDir: dir, now });
+  assert.equal(a.ok, true);
+  assert.equal(b.ok, true);
+  assert.notEqual(a.filename, b.filename);
+  // `empty` already took the base name for stamp `now`, so a/b get -2 / -3.
+  assert.ok(a.filename.endsWith("-2.json"));
+  assert.ok(b.filename.endsWith("-3.json"));
+
+  for (const bad of ["xml", "../json", "", null, 42, {}]) {
+    const r = store.exportHistory(file, bad, { exportDir: dir });
+    assert.equal(r.ok, false);
+    assert.match(r.error, /不支持的导出格式|未配置导出目录/);
+  }
+  assert.equal(store.exportHistory(file, "json", { exportDir: "" }).ok, false);
+
+  store.clearHistory(file);
+  assert.equal(fs.existsSync(file), false);
+  assert.equal(fs.existsSync(a.path), true, "清空 must not delete exported snapshots");
+  assert.equal(fs.existsSync(b.path), true);
+});
+
+test("legacy records without a failure reason export null / empty cells", () => {
+  const legacy = store.sanitizeEntry({ ...failRun, failed_step: { index: 1, op: "expect" } });
+  assert.equal(legacy.failed_step.error, null);
+  const now = 1700000001000;
+  const j = JSON.parse(store.buildExport([legacy], "json", now).content);
+  assert.deepEqual(j.entries[0].failed_step, { index: 1, op: "expect", error: null });
+  const csv = store.buildExport([legacy], "csv", now);
+  assert.equal(csv.count, 1);
+  const lines = csv.content.slice(1).trimEnd().split("\r\n");
+  assert.equal(lines.length, 2);
+  assert.ok(lines[1].endsWith(",1,expect,"), "missing error must be an empty CSV cell");
+  assert.equal(store.buildExport([], "xml", now), null);
 });

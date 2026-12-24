@@ -1792,7 +1792,8 @@ select.input {
 }
 
 .task-history-toggle:focus-visible,
-.task-history-clear:focus-visible {
+.task-history-clear:focus-visible,
+.task-history-export:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -1802,7 +1803,14 @@ select.input {
   font-size: 11px;
 }
 
-.task-history-clear {
+.task-history-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.task-history-clear,
+.task-history-export {
   height: 26px;
   padding: 0 4px;
   border: 0;
@@ -1813,10 +1821,26 @@ select.input {
   cursor: pointer;
 }
 
-.task-history-clear:hover {
+.task-history-clear:hover,
+.task-history-export:hover:not(:disabled) {
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+.task-history-export:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Alpha 18: inline result of the last export — plain 3rd-ink text, no toast
+   card, no badge; the full path lives in `title` (and the activity log). */
+.task-history-export-note {
+  padding: 4px 2px 6px;
+  color: var(--ink-3);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .task-history-list {

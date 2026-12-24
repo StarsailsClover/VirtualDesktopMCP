@@ -534,6 +534,8 @@ struct TaskCell {
     done: Condvar,
     cancel: AtomicBool,
     view: Mutex<TaskView>,
+    /// Alpha 18: SSE outlet for server-initiated task notifications.
+    hub: vdmcp_http::EventHub,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -541,7 +543,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl TaskCell {
-    fn new(ctx: TaskCtx, goal: String) -> Self {
+    fn new(ctx: TaskCtx, goal: String, hub: vdmcp_http::EventHub) -> Self {
         let id = ctx.task.id.clone();
         let view = TaskView::from_task(&ctx.task);
         Self {
@@ -551,6 +553,7 @@ impl TaskCell {
             done: Condvar::new(),
             cancel: AtomicBool::new(false),
             view: Mutex::new(view),
+            hub,
         }
     }
 
@@ -619,6 +622,56 @@ impl TaskCell {
     }
 }
 
+/// JSON row shape of one task (same fields as `vd_task_status {}` entries).
+fn task_row_from_view(id: &str, goal: &str, view: &TaskView) -> Value {
+    json!({
+        "task_id": id,
+        "goal": goal,
+        "desktop": view.desktop,
+        "state": view.state,
+        "running": view.running,
+        "current_op": view.current_op,
+        "executed": view.executed,
+        "total": view.total,
+        "pid": view.pid,
+        "window": view.window,
+        "step_count": view.step_count,
+        "ok_count": view.ok_count,
+        "failed_count": view.failed_count,
+        "last_run": view.last_run.as_ref().map(RunSummary::summary_json),
+    })
+}
+
+fn task_row(cell: &TaskCell) -> Value {
+    let view = lock(&cell.view);
+    let goal = lock(&cell.goal).clone();
+    task_row_from_view(&cell.id, &goal, &view)
+}
+
+/// Alpha 18: push `notifications/vdmcp/task` on the session's SSE stream.
+/// Best-effort: dropped when no stream is attached (or the client went away).
+fn emit_task_event(cell: &TaskCell, event: &str, step: Option<Value>) {
+    if !cell.hub.is_attached() {
+        return;
+    }
+    let mut params = json!({
+        "event": event,
+        "task_id": cell.id,
+        "task": task_row(cell),
+    });
+    if let Some(step) = step {
+        params["step"] = step;
+    }
+    cell.hub.send_notification("notifications/vdmcp/task", &params);
+}
+
+fn emit_closed_event(hub: &vdmcp_http::EventHub, task_id: &str) {
+    hub.send_notification(
+        "notifications/vdmcp/task",
+        &json!({ "event": "closed", "task_id": task_id }),
+    );
+}
+
 pub struct Harness {
     /// Explicit path to `vdmcp-mcp`; `None` → `default_server_path()` at task start.
     server_path: Option<PathBuf>,
@@ -627,6 +680,8 @@ pub struct Harness {
     server_info: Value,
     /// Cap on plans running at the same time in this harness session (Alpha 14).
     max_running: usize,
+    /// Alpha 18: broadcast outlet for `notifications/vdmcp/*` (SSE streams).
+    hub: vdmcp_http::EventHub,
 }
 
 impl Default for Harness {
@@ -648,7 +703,14 @@ impl Harness {
             next_task: 0,
             server_info: Value::Null,
             max_running: max_running.max(1),
+            hub: vdmcp_http::EventHub::new(),
         }
+    }
+
+    /// Alpha 18: replace the notification outlet (called by `Server::new` with
+    /// the hub it exposes to the HTTP transport). Safe before any task exists.
+    pub fn set_event_hub(&mut self, hub: vdmcp_http::EventHub) {
+        self.hub = hub;
     }
 
     /// Configured concurrency cap (plans running at the same time).
@@ -748,7 +810,9 @@ impl Harness {
             step_ok: 0,
             step_failed: 0,
         };
-        self.tasks.push(Arc::new(TaskCell::new(TaskCtx { client, task }, goal.clone())));
+        let cell = Arc::new(TaskCell::new(TaskCtx { client, task }, goal.clone(), self.hub.clone()));
+        self.tasks.push(cell.clone());
+        emit_task_event(&cell, "started", None);
         Ok(ToolOutput::ok(json!({
             "ok": true,
             "task_id": id,
@@ -779,10 +843,11 @@ impl Harness {
         };
         let ms = started.elapsed().as_millis() as u64;
         ctx.task.record(op.clone(), &outcome, ms);
+        let index = ctx.task.history.len().saturating_sub(1);
         let payload = json!({
             "ok": outcome.ok,
             "task_id": ctx.task.id.clone(),
-            "index": ctx.task.history.len().saturating_sub(1),
+            "index": index,
             "op": op,
             "error": outcome.error,
             "result": trim_result(&outcome.result),
@@ -794,6 +859,17 @@ impl Harness {
             "step_count": ctx.task.history.len(),
         });
         cell.put_ctx(ctx);
+        emit_task_event(
+            &cell,
+            "progress",
+            Some(json!({
+                "index": index,
+                "op": op,
+                "ok": outcome.ok,
+                "error": outcome.error,
+                "ms": ms,
+            })),
+        );
         Ok(ToolOutput::json(&payload, !outcome.ok))
     }
 
@@ -839,6 +915,7 @@ impl Harness {
                     .map(String::from);
             }
             lock(&cell.slot).running = true;
+            emit_task_event(&cell, "running", None);
             let worker_cell = cell.clone();
             std::thread::spawn(move || run_plan_in_background(worker_cell, ctx, plan, continue_on_error));
             return Ok(ToolOutput::ok(json!({
@@ -856,6 +933,21 @@ impl Harness {
 
         // Synchronous mode (default): same request/response shape as before.
         let started = Instant::now();
+        {
+            // Alpha 18: mirror the running state into the view so `running` /
+            // `progress` notifications carry live rows.
+            let mut view = lock(&cell.view);
+            view.running = true;
+            view.state = "running".into();
+            view.executed = 0;
+            view.total = total;
+            view.current_op = plan
+                .first()
+                .and_then(|s| s.get("op"))
+                .and_then(|o| o.as_str())
+                .map(String::from);
+        }
+        emit_task_event(&cell, "running", None);
         let mut results: Vec<Value> = Vec::new();
         let mut all_ok = true;
         let mut failed_step: Option<FailedStep> = None;
@@ -880,6 +972,18 @@ impl Harness {
                 "result": trim_result(&outcome.result),
                 "ms": ms,
             }));
+            cell.publish(&ctx.task, true, None, i + 1, total);
+            emit_task_event(
+                &cell,
+                "progress",
+                Some(json!({
+                    "index": i,
+                    "op": op,
+                    "ok": outcome.ok,
+                    "error": outcome.error,
+                    "ms": ms,
+                })),
+            );
             if !outcome.ok {
                 all_ok = false;
                 if failed_step.is_none() {
@@ -912,6 +1016,7 @@ impl Harness {
             "state": ctx.task.state.clone(),
         });
         cell.put_ctx(ctx);
+        emit_task_event(&cell, "finished", None);
         Ok(ToolOutput::json(&payload, !all_ok))
     }
 
@@ -1070,7 +1175,9 @@ impl Harness {
             return Ok(ToolOutput::err("argument `goal` is too long (max 200 characters)"));
         }
         let idx = self.task_index(&task_id)?;
-        *lock(&self.tasks[idx].goal) = goal.to_string();
+        let cell = self.tasks[idx].clone();
+        *lock(&cell.goal) = goal.to_string();
+        emit_task_event(&cell, "renamed", None);
         Ok(ToolOutput::ok(json!({ "ok": true, "task_id": task_id, "goal": goal })))
     }
 
@@ -1090,6 +1197,13 @@ impl Harness {
         let previous = self.max_running;
         self.max_running = n;
         let running_count = self.running_plans();
+        self.hub.send_notification(
+            "notifications/vdmcp/cap",
+            &json!({
+                "max_running": self.max_running,
+                "running_count": running_count,
+            }),
+        );
         Ok(ToolOutput::ok(json!({
             "ok": true,
             "previous": previous,
@@ -1187,6 +1301,7 @@ impl Harness {
         self.tasks.remove(idx);
         // Dropping the client kills and reaps this task's vdmcp-mcp child.
         drop(client);
+        emit_closed_event(&cell.hub, &task_id);
         Ok(ToolOutput::ok(payload))
     }
 }
@@ -1256,6 +1371,17 @@ fn run_plan_in_background(cell: Arc<TaskCell>, mut ctx: TaskCtx, plan: Vec<Value
             "ms": ms,
         }));
         cell.publish(&ctx.task, true, None, steps.len(), total);
+        emit_task_event(
+            &cell,
+            "progress",
+            Some(json!({
+                "index": i,
+                "op": op,
+                "ok": outcome.ok,
+                "error": outcome.error,
+                "ms": ms,
+            })),
+        );
         if !outcome.ok {
             all_ok = false;
             if failed_step.is_none() {
@@ -1288,6 +1414,9 @@ fn run_plan_in_background(cell: Arc<TaskCell>, mut ctx: TaskCtx, plan: Vec<Value
         slot.ctx = Some(ctx);
         slot.running = false;
     }
+    // Emit before waking waiters so a concurrent vd_task_close (which emits
+    // `closed` after wait_idle) cannot overtake the final `finished` event.
+    emit_task_event(&cell, "finished", None);
     cell.done.notify_all();
 }
 
@@ -1668,11 +1797,14 @@ fn error_response(id: Value, code: i64, message: &str) -> String {
 
 pub struct Server {
     pub harness: Harness,
+    hub: vdmcp_http::EventHub,
 }
 
 impl Server {
-    pub fn new(harness: Harness) -> Self {
-        Self { harness }
+    pub fn new(mut harness: Harness) -> Self {
+        let hub = vdmcp_http::EventHub::new();
+        harness.set_event_hub(hub.clone());
+        Self { harness, hub }
     }
 
     /// Handle one newline-delimited JSON-RPC message. Returns the response
@@ -1742,6 +1874,9 @@ impl Server {
 impl vdmcp_http::LineHandler for Server {
     fn rpc_line(&mut self, line: &str) -> Option<String> {
         self.handle_line(line)
+    }
+    fn event_hub(&self) -> Option<vdmcp_http::EventHub> {
+        Some(self.hub.clone())
     }
 }
 
@@ -1966,5 +2101,65 @@ mod tests {
         assert_eq!(status, 204);
         let (status, _, _) = http_request(addr, "POST", &auth, r#"{"jsonrpc":"2.0","id":5,"method":"tools/list"}"#);
         assert_eq!(status, 404);
+    }
+
+    fn sse_read_until(stream: &mut std::net::TcpStream, text: &mut String, needle: &str) {
+        use std::io::Read;
+        let mut buf = [0u8; 1024];
+        while !text.contains(needle) {
+            let n = stream.read(&mut buf).expect("read SSE");
+            assert!(n > 0, "SSE stream closed before {needle:?}: {text:?}");
+            text.push_str(&String::from_utf8_lossy(&buf[..n]));
+        }
+    }
+
+    #[test]
+    fn http_sse_stream_receives_cap_notification() {
+        use std::io::Write;
+        let server = vdmcp_http::HttpServer::bind("127.0.0.1:0", None, SERVER_NAME, || Server::new(Harness::new(None)))
+            .expect("bind");
+        let addr = server.local_addr();
+        std::thread::spawn(move || server.run());
+
+        let init = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"harness-sse-test","version":"1.0"}}}"#;
+        let (status, headers, _) = http_request(addr, "POST", &[], init);
+        assert_eq!(status, 200);
+        let sid = headers.get("mcp-session-id").cloned().expect("Mcp-Session-Id");
+
+        // GET /mcp opens the server → client SSE stream on this session.
+        let mut stream = std::net::TcpStream::connect(addr).expect("connect");
+        stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let req = format!("GET /mcp HTTP/1.1\r\nHost: {addr}\r\nAccept: text/event-stream\r\nMcp-Session-Id: {sid}\r\n\r\n");
+        stream.write_all(req.as_bytes()).expect("write GET");
+        let mut text = String::new();
+        sse_read_until(&mut stream, &mut text, "\r\n\r\n");
+        assert!(text.starts_with("HTTP/1.1 200"), "{text:?}");
+        assert!(text.contains("Content-Type: text/event-stream"), "{text:?}");
+        sse_read_until(&mut stream, &mut text, ": connected\n\n");
+
+        // Changing the cap pushes a server-initiated notification on the stream.
+        let (status, _, v) = http_request(
+            addr,
+            "POST",
+            &[("Mcp-Session-Id", sid.as_str())],
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"vd_task_set_max_running","arguments":{"max_running":1}}}"#,
+        );
+        assert_eq!(status, 200, "{v}");
+        assert_eq!(v["result"]["isError"], false, "{v}");
+        let expected = json!({
+            "jsonrpc": "2.0",
+            "method": "notifications/vdmcp/cap",
+            "params": { "max_running": 1, "running_count": 0 },
+        })
+        .to_string();
+        sse_read_until(&mut stream, &mut text, &format!("event: message\ndata: {expected}\n\n"));
+
+        // Deleting the session closes the stream (EOF) and detaches the hub.
+        let (status, _, _) = http_request(addr, "DELETE", &[("Mcp-Session-Id", sid.as_str())], "");
+        assert_eq!(status, 204);
+        use std::io::Read;
+        let mut buf = [0u8; 64];
+        let n = stream.read(&mut buf).expect("read EOF");
+        assert_eq!(n, 0, "SSE stream should be at EOF after DELETE");
     }
 }

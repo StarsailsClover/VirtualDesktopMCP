@@ -229,6 +229,16 @@ export interface TaskHistoryReply {
   entries: TaskHistoryEntry[];
 }
 
+/** Alpha 18: result of exporting the whole history store to a file. */
+export interface TaskHistoryExportReply {
+  ok: boolean;
+  error?: string;
+  format?: "json" | "csv";
+  path?: string;
+  filename?: string;
+  count?: number;
+}
+
 export interface TaskStatusResult {
   ok: boolean;
   tasks?: TaskInfo[];
@@ -288,6 +298,7 @@ export interface VdmcpBridge {
     list(): Promise<TaskHistoryReply>;
     record(entry: TaskHistoryEntryInput): Promise<TaskHistoryReply>;
     clear(): Promise<TaskHistoryReply>;
+    export(format: "json" | "csv" | string): Promise<TaskHistoryExportReply>;
   };
 }
 

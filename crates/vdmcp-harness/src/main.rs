@@ -47,7 +47,10 @@ fn usage() -> String {
          drives it as an MCP client, so tasks run in parallel on separate\n\
          pipes; vd_task_run {{wait:false}} runs a plan in the background and\n\
          vd_task_wait collects it. In HTTP mode each session gets its own task\n\
-         table; DELETE /mcp ends the session (running plans are cancelled,\n\
+         table; GET /mcp with Accept: text/event-stream opens the session's SSE\n\
+         stream, where the harness pushes notifications/vdmcp/task (started,\n\
+         running, progress, finished, renamed, closed) and notifications/vdmcp/cap;\n\
+         DELETE /mcp ends the session (running plans are cancelled,\n\
          desktops it left open are closed, children exit). Loopback only unless\n\
          a token is set (a non-loopback address without --token is refused).\n",
         vdmcp_harness::VERSION,

@@ -11,11 +11,17 @@
 //!   (`application/json`) plus an `Mcp-Session-Id` response header. Later
 //!   POSTs must echo that header. Requests get their JSON-RPC response
 //!   (`200`); notifications / responses get `202 Accepted` with an empty body.
-//! - `GET /mcp` answers `405 Method Not Allowed` (this server never pushes
-//!   server-initiated messages, so no SSE stream is offered).
-//! - `DELETE /mcp` with the session header terminates the session (`204`);
-//!   dropping the session drops its handler (the harness closes its open
-//!   desktops and kills its inner `vdmcp-mcp` child there).
+//! - `GET /mcp` with `Accept: text/event-stream` opens this session's SSE
+//!   stream (`200`, `text/event-stream`). Server-initiated JSON-RPC messages
+//!   pushed through the handler's [`EventHub`] are written as `event: message`
+//!   / `data: <json>` events; SSE comments (`: connected`, `: keep-alive`)
+//!   keep the stream alive. Only one stream per session is allowed — a second
+//!   concurrent `GET` gets `409 Conflict`. A missing session header is `400`,
+//!   an unknown session `404`, and a missing `Accept: text/event-stream` is
+//!   `406 Not Acceptable`. Events are best-effort (no replay / `Last-Event-ID`).
+//! - `DELETE /mcp` with the session header terminates the session (`204`),
+//!   closes its SSE stream if one is open, and drops its handler (the harness
+//!   closes its open desktops and kills its inner `vdmcp-mcp` child there).
 //! - Missing session header on a non-initialize request → `400`; unknown or
 //!   terminated session → `404`; malformed JSON → `400` with a `-32700`
 //!   JSON-RPC error object.
@@ -26,10 +32,11 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
@@ -40,6 +47,10 @@ const MAX_HEADER_BYTES: usize = 16 * 1024;
 const MAX_HEADER_COUNT: usize = 100;
 const MAX_BODY_BYTES: usize = 4 * 1024 * 1024;
 const IO_TIMEOUT: Duration = Duration::from_secs(20);
+/// Default interval between SSE `: keep-alive` comments (Alpha 18).
+pub const SSE_HEARTBEAT: Duration = Duration::from_secs(15);
+/// How often an open SSE stream checks for session deletion / EOF (Alpha 18).
+const SSE_CLOSE_POLL: Duration = Duration::from_millis(25);
 
 /// Protocol revisions this transport accepts in `MCP-Protocol-Version`.
 /// `2025-06-18` is the default; older revisions are accepted because the
@@ -51,10 +62,97 @@ pub const SUPPORTED_PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", 
 /// line, or `None` for notifications / client responses.
 pub trait LineHandler: Send + 'static {
     fn rpc_line(&mut self, line: &str) -> Option<String>;
+    /// Alpha 18: optional outlet for server-initiated JSON-RPC messages
+    /// delivered on this session's `GET /mcp` SSE stream. The transport calls
+    /// this once right after creating the handler on `initialize`, so it must
+    /// be cheap and must not wait for a stream to be open.
+    fn event_hub(&self) -> Option<EventHub> {
+        None
+    }
+}
+
+fn lock_mutex<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Sending half of one session's SSE channel.
+#[derive(Clone, Debug)]
+pub struct EventSink {
+    tx: Sender<String>,
+}
+
+impl EventSink {
+    /// Queue one raw JSON-RPC message string (`serde_json` emits single-line JSON).
+    pub fn send(&self, message: impl Into<String>) -> bool {
+        self.tx.send(message.into()).is_ok()
+    }
+    pub fn send_json(&self, message: &Value) -> bool {
+        self.send(message.to_string())
+    }
+    pub fn send_notification(&self, method: &str, params: &Value) -> bool {
+        self.send_json(&serde_json::json!({ "jsonrpc": "2.0", "method": method, "params": params }))
+    }
+    pub fn send_request(&self, id: Value, method: &str, params: &Value) -> bool {
+        self.send_json(&serde_json::json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))
+    }
+}
+
+/// Cloneable, thread-safe outlet for server-initiated messages. Handlers keep
+/// one (or clone it into worker threads) and call `send_*`; when no SSE stream
+/// is attached, sends return `false` and are dropped (best-effort, no replay).
+#[derive(Clone, Default)]
+pub struct EventHub {
+    current: Arc<Mutex<Option<EventSink>>>,
+}
+
+impl EventHub {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    fn attach(&self, sink: EventSink) {
+        *lock_mutex(&self.current) = Some(sink);
+    }
+    fn detach(&self) {
+        *lock_mutex(&self.current) = None;
+    }
+    /// True while a `GET /mcp` stream is attached.
+    pub fn is_attached(&self) -> bool {
+        lock_mutex(&self.current).is_some()
+    }
+    /// Push one raw JSON-RPC message; `false` when nobody is listening.
+    pub fn send(&self, message: impl Into<String>) -> bool {
+        let mut current = lock_mutex(&self.current);
+        let Some(sink) = current.as_ref() else {
+            return false;
+        };
+        if sink.send(message) {
+            true
+        } else {
+            // The stream went away without detaching yet.
+            *current = None;
+            false
+        }
+    }
+    pub fn send_json(&self, message: &Value) -> bool {
+        self.send(message.to_string())
+    }
+    pub fn send_notification(&self, method: &str, params: &Value) -> bool {
+        self.send_json(&serde_json::json!({ "jsonrpc": "2.0", "method": method, "params": params }))
+    }
+    pub fn send_request(&self, id: Value, method: &str, params: &Value) -> bool {
+        self.send_json(&serde_json::json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))
+    }
+}
+
+struct Session<T> {
+    handler: Arc<Mutex<T>>,
+    hub: EventHub,
+    sse_open: Arc<AtomicBool>,
+    closed: Arc<AtomicBool>,
 }
 
 struct Shared<F, T> {
-    sessions: Mutex<HashMap<String, Arc<Mutex<T>>>>,
+    sessions: Mutex<HashMap<String, Arc<Session<T>>>>,
     token: Option<String>,
     realm: String,
     factory: F,
@@ -65,6 +163,7 @@ pub struct HttpServer<F, T> {
     listener: TcpListener,
     local_addr: SocketAddr,
     shared: Arc<Shared<F, T>>,
+    heartbeat: Duration,
 }
 
 impl<F, T> HttpServer<F, T>
@@ -86,7 +185,14 @@ where
             realm: realm.to_string(),
             factory,
         });
-        Ok(Self { listener, local_addr, shared })
+        Ok(Self { listener, local_addr, shared, heartbeat: SSE_HEARTBEAT })
+    }
+
+    /// Override the SSE `: keep-alive` interval (clamped to >= 5 ms; tests use
+    /// a short one). Must be called before [`HttpServer::run`].
+    pub fn with_heartbeat(mut self, interval: Duration) -> Self {
+        self.heartbeat = interval.max(Duration::from_millis(5));
+        self
     }
 
     /// The actual bound address (useful when binding port `0`).
@@ -99,7 +205,8 @@ where
         for stream in self.listener.incoming() {
             let Ok(stream) = stream else { continue };
             let shared = self.shared.clone();
-            std::thread::spawn(move || handle_connection(stream, &shared));
+            let heartbeat = self.heartbeat;
+            std::thread::spawn(move || handle_connection(stream, &shared, heartbeat));
         }
     }
 }
@@ -121,7 +228,7 @@ where
 {
     let server = HttpServer::bind(addr, token, name, factory)?;
     eprintln!(
-        "{name} {version} — Streamable HTTP listening on http://{}{} (POST JSON-RPC 2.0; Ctrl-C to stop)",
+        "{name} {version} — Streamable HTTP listening on http://{}{} (POST JSON-RPC 2.0, GET SSE; Ctrl-C to stop)",
         server.local_addr(),
         MCP_PATH
     );
@@ -254,6 +361,8 @@ fn reason(status: u16) -> &'static str {
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        406 => "Not Acceptable",
+        409 => "Conflict",
         413 => "Payload Too Large",
         431 => "Request Header Fields Too Large",
         501 => "Not Implemented",
@@ -261,7 +370,30 @@ fn reason(status: u16) -> &'static str {
     }
 }
 
-fn handle_connection<F, T>(mut stream: TcpStream, shared: &Arc<Shared<F, T>>)
+/// What one routed request produced: either a complete response or an open
+/// SSE stream that takes over the connection until the session/stream ends.
+enum RouteReply {
+    Response(Response),
+    Sse(SseStream),
+}
+
+impl From<Response> for RouteReply {
+    fn from(resp: Response) -> Self {
+        RouteReply::Response(resp)
+    }
+}
+
+/// Transport-side handle of an open `GET /mcp` stream. It deliberately holds
+/// no handler reference (only the hub / flags) so `DELETE /mcp` drops the
+/// session handler immediately even while its stream is winding down.
+struct SseStream {
+    rx: Receiver<String>,
+    hub: EventHub,
+    sse_open: Arc<AtomicBool>,
+    closed: Arc<AtomicBool>,
+}
+
+fn handle_connection<F, T>(mut stream: TcpStream, shared: &Arc<Shared<F, T>>, heartbeat: Duration)
 where
     F: Fn() -> T + Send + Sync + 'static,
     T: LineHandler,
@@ -273,10 +405,15 @@ where
         read_request(&mut reader)
     };
     match parsed {
-        Ok(req) => {
-            let resp = route(req, shared);
-            let _ = write_response(&mut stream, resp);
-        }
+        Ok(req) => match route(req, shared) {
+            RouteReply::Response(resp) => {
+                let _ = write_response(&mut stream, resp);
+            }
+            RouteReply::Sse(sse) => {
+                // Best effort: the client may already be gone.
+                let _ = write_event_stream(stream, sse, heartbeat);
+            }
+        },
         Err(fail) => {
             if fail.status != 0 {
                 let resp = if fail.www_authenticate {
@@ -363,28 +500,100 @@ fn write_response(stream: &mut TcpStream, resp: Response) -> std::io::Result<()>
 }
 
 fn method_not_allowed() -> Response {
-    Response::text(405, "only POST and DELETE are allowed on /mcp").header("Allow", "POST, DELETE")
+    Response::text(405, "only POST, GET and DELETE are allowed on /mcp").header("Allow", "POST, GET, DELETE")
+}
+
+// ---------------------------------------------------------------------------
+// SSE stream (GET /mcp) — Alpha 18
+// ---------------------------------------------------------------------------
+
+fn write_sse_message(stream: &mut TcpStream, message: &str) -> std::io::Result<()> {
+    stream.write_all(b"event: message\n")?;
+    for line in message.split('\n') {
+        stream.write_all(b"data: ")?;
+        stream.write_all(line.trim_end_matches('\r').as_bytes())?;
+        stream.write_all(b"\n")?;
+    }
+    stream.write_all(b"\n")?;
+    stream.flush()
+}
+
+/// Serve one `GET /mcp` SSE connection until the client goes away or the
+/// session is deleted. HTTP/1.1 close-delimited stream (no Content-Length);
+/// `: connected` primes the response, `: keep-alive` comments every
+/// `heartbeat`. JSON-RPC messages arrive from the handler's [`EventHub`].
+fn write_event_stream(mut stream: TcpStream, sse: SseStream, heartbeat: Duration) -> std::io::Result<()> {
+    stream.write_all(
+        b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache\r\nConnection: close\r\nX-Accel-Buffering: no\r\n\r\n",
+    )?;
+    stream.write_all(b": connected\n\n")?;
+    stream.flush()?;
+    // Short read timeout so `peek` can notice a client-side EOF promptly (a
+    // blocking peek with a 2 ms timeout costs almost nothing; unexpected
+    // inbound bytes are never consumed).
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(2)));
+    let poll = SSE_CLOSE_POLL.min(heartbeat);
+    let mut last_write = Instant::now();
+    loop {
+        if sse.closed.load(Ordering::SeqCst) {
+            break;
+        }
+        let mut probe = [0u8; 1];
+        match stream.peek(&mut probe) {
+            Ok(0) => break, // peer closed the connection
+            Ok(_) => {}     // ignore unexpected inbound bytes
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted
+                ) => {}
+            Err(_) => break,
+        }
+        match sse.rx.recv_timeout(poll) {
+            Ok(message) => {
+                if write_sse_message(&mut stream, &message).is_err() {
+                    break;
+                }
+                last_write = Instant::now();
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                if last_write.elapsed() >= heartbeat {
+                    if stream.write_all(b": keep-alive\n\n").and_then(|_| stream.flush()).is_err() {
+                        break;
+                    }
+                    last_write = Instant::now();
+                }
+            }
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    // Order matters: detach while `sse_open` is still true, then release the
+    // slot, so a new GET can never attach between detach and clearing.
+    sse.hub.detach();
+    sse.sse_open.store(false, Ordering::SeqCst);
+    let _ = stream.shutdown(Shutdown::Both);
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
 // Routing
 // ---------------------------------------------------------------------------
 
-fn route<F, T>(req: Request, shared: &Arc<Shared<F, T>>) -> Response
+fn route<F, T>(req: Request, shared: &Arc<Shared<F, T>>) -> RouteReply
 where
     F: Fn() -> T + Send + Sync + 'static,
     T: LineHandler,
 {
     let path = req.target.split('?').next().unwrap_or("");
     if path != MCP_PATH {
-        return Response::text(404, "not found: the MCP endpoint is /mcp");
+        return Response::text(404, "not found: the MCP endpoint is /mcp").into();
     }
 
     // DNS-rebinding guard: browsers always send Origin; non-browser clients
     // (agents) normally do not. Only loopback origins are accepted.
     if let Some(origin) = req.headers.get("origin") {
         if !is_local_origin(origin) {
-            return Response::text(403, format!("forbidden Origin: {origin}"));
+            return Response::text(403, format!("forbidden Origin: {origin}")).into();
         }
     }
 
@@ -398,14 +607,15 @@ where
             let mut resp = Response::text(401, "missing or invalid bearer token");
             resp.headers
                 .push(("WWW-Authenticate".to_string(), format!("Bearer realm=\"{}\"", shared.realm)));
-            return resp;
+            return resp.into();
         }
     }
 
     match req.method.as_str() {
-        "POST" => handle_post(req, shared),
-        "DELETE" => handle_delete(&req, shared),
-        _ => method_not_allowed(),
+        "POST" => handle_post(req, shared).into(),
+        "GET" => handle_get(&req, shared),
+        "DELETE" => handle_delete(&req, shared).into(),
+        _ => method_not_allowed().into(),
     }
 }
 
@@ -438,16 +648,25 @@ where
     }
 
     let is_initialize = method == "initialize";
-    let session: Arc<Mutex<T>> = if is_initialize {
+    let session: Arc<Session<T>> = if is_initialize {
         let id = new_session_id();
         let server = Arc::new(Mutex::new((shared.factory)()));
+        // Ask the freshly created handler for its event hub before any RPC can
+        // contend on the handler lock; later GETs attach without touching it.
+        let hub = lock_server(&server).event_hub().unwrap_or_default();
+        let session = Arc::new(Session {
+            handler: server,
+            hub,
+            sse_open: Arc::new(AtomicBool::new(false)),
+            closed: Arc::new(AtomicBool::new(false)),
+        });
         shared
             .sessions
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .insert(id.clone(), server.clone());
+            .insert(id.clone(), session.clone());
         let body = String::from_utf8_lossy(&req.body).to_string();
-        let reply = lock_server(&server).rpc_line(&body);
+        let reply = lock_server(&session.handler).rpc_line(&body);
         return match reply {
             Some(resp) => Response::json(200, resp).header("Mcp-Session-Id", id),
             None => Response::empty(202).header("Mcp-Session-Id", id),
@@ -463,13 +682,13 @@ where
             .get(id)
             .cloned();
         match found {
-            Some(server) => server,
+            Some(session) => session,
             None => return Response::text(404, "session not found"),
         }
     };
 
     let body = String::from_utf8_lossy(&req.body).to_string();
-    let reply = lock_server(&session).rpc_line(&body);
+    let reply = lock_server(&session.handler).rpc_line(&body);
     match reply {
         Some(resp) => Response::json(200, resp),
         // Notification or a response to a server→client request: accepted, no body.
@@ -477,7 +696,51 @@ where
     }
 }
 
-fn handle_delete<F, T>(req: &Request, shared: &Arc<Shared<F, T>>) -> Response {
+/// `GET /mcp`: open this session's SSE stream for server-initiated messages.
+fn handle_get<F, T>(req: &Request, shared: &Arc<Shared<F, T>>) -> RouteReply
+where
+    F: Fn() -> T + Send + Sync + 'static,
+    T: LineHandler,
+{
+    let Some(id) = req.headers.get("mcp-session-id") else {
+        return Response::text(400, "bad request: Mcp-Session-Id header is required").into();
+    };
+    let accept = req.headers.get("accept").map(|v| v.to_ascii_lowercase()).unwrap_or_default();
+    let accepts_sse = accept
+        .split(',')
+        .any(|part| part.split(';').next().unwrap_or("").trim() == "text/event-stream");
+    if !accepts_sse {
+        return Response::text(406, "bad request: GET /mcp needs Accept: text/event-stream").into();
+    }
+    let session = shared
+        .sessions
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(id)
+        .cloned();
+    let Some(session) = session else {
+        return Response::text(404, "session not found").into();
+    };
+    // One SSE stream per session: MCP allows the server to answer a second
+    // concurrent GET with 409 Conflict instead of fanning out two streams.
+    if session.sse_open.swap(true, Ordering::SeqCst) {
+        return Response::text(409, "conflict: an SSE stream is already open for this session").into();
+    }
+    let (tx, rx) = mpsc::channel::<String>();
+    session.hub.attach(EventSink { tx });
+    RouteReply::Sse(SseStream {
+        rx,
+        hub: session.hub.clone(),
+        sse_open: session.sse_open.clone(),
+        closed: session.closed.clone(),
+    })
+}
+
+fn handle_delete<F, T>(req: &Request, shared: &Arc<Shared<F, T>>) -> Response
+where
+    F: Fn() -> T + Send + Sync + 'static,
+    T: LineHandler,
+{
     let Some(id) = req.headers.get("mcp-session-id") else {
         return Response::text(400, "bad request: Mcp-Session-Id header is required");
     };
@@ -487,10 +750,14 @@ fn handle_delete<F, T>(req: &Request, shared: &Arc<Shared<F, T>>) -> Response {
         .unwrap_or_else(|e| e.into_inner())
         .remove(id);
     match removed {
-        // Dropping the handler outside the map lock lets a session's cleanup
-        // (e.g. closing desktops over stdio) run without blocking other sessions.
-        Some(handler) => {
-            drop(handler);
+        // Dropping the session outside the map lock lets a session's cleanup
+        // (e.g. closing desktops over stdio) run without blocking others. The
+        // closed flag + hub detach wake an open SSE stream so it exits too;
+        // `SseStream` holds no handler reference, so the handler drops now.
+        Some(session) => {
+            session.closed.store(true, Ordering::SeqCst);
+            session.hub.detach();
+            drop(session);
             Response::empty(204)
         }
         None => Response::text(404, "session not found"),
@@ -601,6 +868,109 @@ mod tests {
         request(addr, "POST", "/mcp", headers, body)
     }
 
+    /// Handler that exposes its `EventHub` to the test so server-initiated
+    /// messages can be pushed while an SSE stream is open.
+    struct HubStub {
+        hub: EventHub,
+    }
+
+    impl LineHandler for HubStub {
+        fn rpc_line(&mut self, line: &str) -> Option<String> {
+            let v: Value = serde_json::from_str(line).ok()?;
+            let method = v.get("method")?.as_str()?;
+            let id = v.get("id")?;
+            let result = match method {
+                "initialize" => serde_json::json!({
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": { "tools": { "listChanged": false } },
+                    "serverInfo": { "name": "hub-stub", "version": "1.0" },
+                }),
+                "tools/list" => serde_json::json!({ "tools": [] }),
+                _ => return None,
+            };
+            Some(serde_json::json!({ "jsonrpc": "2.0", "id": id, "result": result }).to_string())
+        }
+        fn event_hub(&self) -> Option<EventHub> {
+            Some(self.hub.clone())
+        }
+    }
+
+    /// Minimal SSE client: parses the response head, keeps any bytes that
+    /// arrived with it, then reads incrementally (wait_for / read_to_eof).
+    struct SseConn {
+        stream: TcpStream,
+        status: u16,
+        headers: HashMap<String, String>,
+        text: String,
+    }
+
+    impl SseConn {
+        fn read_more(&mut self) -> std::io::Result<usize> {
+            let mut chunk = [0u8; 1024];
+            let n = self.stream.read(&mut chunk)?;
+            if n > 0 {
+                self.text.push_str(&String::from_utf8_lossy(&chunk[..n]));
+            }
+            Ok(n)
+        }
+        fn wait_for(&mut self, needle: &str) {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !self.text.contains(needle) {
+                if Instant::now() >= deadline {
+                    panic!("SSE stream did not contain {needle:?} in time; got: {:?}", self.text);
+                }
+                match self.read_more() {
+                    Ok(0) => panic!("SSE stream closed before {needle:?}; got: {:?}", self.text),
+                    Ok(_) => {}
+                    Err(e) => panic!("SSE read failed waiting for {needle:?}: {e}; got {:?}", self.text),
+                }
+            }
+        }
+        fn read_to_eof(&mut self) -> String {
+            self.stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            loop {
+                match self.read_more() {
+                    Ok(0) => break,
+                    Ok(_) => {}
+                    Err(e) => panic!("SSE read_to_eof failed: {e}; got {:?}", self.text),
+                }
+            }
+            self.text.clone()
+        }
+    }
+
+    fn open_sse(addr: SocketAddr, headers: &[(&str, &str)]) -> SseConn {
+        let mut stream = TcpStream::connect(addr).expect("connect");
+        stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let mut raw = format!("GET /mcp HTTP/1.1\r\nHost: {addr}\r\n");
+        for (k, v) in headers {
+            raw.push_str(&format!("{k}: {v}\r\n"));
+        }
+        raw.push_str("\r\n");
+        stream.write_all(raw.as_bytes()).expect("write GET");
+        let mut bytes: Vec<u8> = Vec::new();
+        let head_end = loop {
+            if let Some(pos) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
+                break pos;
+            }
+            let mut chunk = [0u8; 512];
+            let n = stream.read(&mut chunk).expect("read SSE head");
+            assert!(n > 0, "connection closed before SSE headers: {:?}", String::from_utf8_lossy(&bytes));
+            bytes.extend_from_slice(&chunk[..n]);
+        };
+        let head = String::from_utf8_lossy(&bytes[..head_end]).into_owned();
+        let rest = String::from_utf8_lossy(&bytes[head_end + 4..]).into_owned();
+        let mut lines = head.split("\r\n");
+        let status: u16 = lines.next().unwrap().split_whitespace().nth(1).unwrap().parse().unwrap();
+        let mut headers = HashMap::new();
+        for line in lines {
+            if let Some((k, v)) = line.split_once(':') {
+                headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+            }
+        }
+        SseConn { stream, status, headers, text: rest }
+    }
+
     #[test]
     fn initialize_session_tools_notification_and_delete() {
         let addr = start(None);
@@ -661,16 +1031,103 @@ mod tests {
         let unknown = post(addr, &[("Mcp-Session-Id", "deadbeef")], r#"{"jsonrpc":"2.0","id":6,"method":"tools/list"}"#);
         assert_eq!(unknown.status, 404);
 
-        // GET → 405 with Allow
-        let get = request(addr, "GET", "/mcp", &[("Mcp-Session-Id", sid.as_str())], "");
-        assert_eq!(get.status, 405);
-        assert_eq!(get.headers.get("allow").map(String::as_str), Some("POST, DELETE"));
+        // GET /mcp: session + Accept: text/event-stream required, then an SSE
+        // stream opens; a second concurrent GET is 409 Conflict.
+        let no_session = open_sse(addr, &[("Accept", "text/event-stream")]);
+        assert_eq!(no_session.status, 400);
+        let no_accept = open_sse(addr, &[("Mcp-Session-Id", sid.as_str())]);
+        assert_eq!(no_accept.status, 406);
+        let unknown_get = open_sse(addr, &[("Accept", "text/event-stream"), ("Mcp-Session-Id", "deadbeef")]);
+        assert_eq!(unknown_get.status, 404);
+        let mut sse = open_sse(addr, &[("Accept", "text/event-stream"), ("Mcp-Session-Id", sid.as_str())]);
+        assert_eq!(sse.status, 200);
+        assert!(
+            sse.headers.get("content-type").is_some_and(|v| v.starts_with("text/event-stream")),
+            "{:?}",
+            sse.headers
+        );
+        assert_eq!(sse.headers.get("cache-control").map(String::as_str), Some("no-cache"));
+        sse.wait_for(": connected\n\n");
+        let second = open_sse(addr, &[("Accept", "text/event-stream"), ("Mcp-Session-Id", sid.as_str())]);
+        assert_eq!(second.status, 409);
+        // POST still works on the same session while its SSE stream is open.
+        let ping = post(
+            addr,
+            &[("Mcp-Session-Id", sid.as_str())],
+            r#"{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"echo","arguments":{}}}"#,
+        );
+        assert_eq!(ping.status, 200, "{}", ping.body);
+        assert_eq!(json_body(&ping)["result"]["content"][0]["text"], "2");
 
-        // DELETE → 204, then the session is gone → 404
+        // DELETE → 204 closes the SSE stream, then the session is gone → 404
         let del = request(addr, "DELETE", "/mcp", &[("Mcp-Session-Id", sid.as_str())], "");
         assert_eq!(del.status, 204);
+        assert!(sse.read_to_eof().contains(": connected"));
         let after = post(addr, &[("Mcp-Session-Id", sid.as_str())], r#"{"jsonrpc":"2.0","id":7,"method":"tools/list"}"#);
         assert_eq!(after.status, 404);
+    }
+
+    #[test]
+    fn sse_stream_pushes_server_initiated_messages_and_heartbeats() {
+        let hub = EventHub::new();
+        let factory_hub = hub.clone();
+        let server = HttpServer::bind("127.0.0.1:0", None, "vdmcp-test", move || HubStub { hub: factory_hub.clone() })
+            .expect("bind")
+            .with_heartbeat(Duration::from_millis(40));
+        let addr = server.local_addr();
+        std::thread::spawn(move || server.run());
+
+        let init = post(addr, &[], INIT);
+        let sid = init.headers.get("mcp-session-id").cloned().unwrap();
+        // Before a GET stream attaches, pushes are dropped and report false.
+        assert!(!hub.is_attached());
+        assert!(!hub.send_notification("notifications/vdmcp/ignored", &serde_json::json!({})));
+
+        let mut sse = open_sse(addr, &[("Accept", "text/event-stream"), ("Mcp-Session-Id", sid.as_str())]);
+        assert_eq!(sse.status, 200);
+        sse.wait_for(": connected\n\n");
+        assert!(hub.is_attached(), "GET must attach the handler's EventHub");
+
+        // Server-initiated notification → SSE `event: message` + JSON data.
+        let note = serde_json::json!({
+            "jsonrpc": "2.0",
+            "method": "notifications/vdmcp/task",
+            "params": { "event": "started", "task_id": "task-1" },
+        })
+        .to_string();
+        assert!(hub.send_notification("notifications/vdmcp/task", &serde_json::json!({ "event": "started", "task_id": "task-1" })));
+        sse.wait_for(&format!("event: message\ndata: {note}\n\n"));
+
+        // Server-initiated request (id + method + params) travels the same way.
+        let req_json = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 7,
+            "method": "sampling/createMessage",
+            "params": { "n": 1 },
+        })
+        .to_string();
+        assert!(hub.send_request(serde_json::json!(7), "sampling/createMessage", &serde_json::json!({ "n": 1 })));
+        sse.wait_for(&format!("event: message\ndata: {req_json}\n\n"));
+
+        // Multi-line payloads get one `data:` line each.
+        assert!(hub.send("line-1\nline-2"));
+        sse.wait_for("event: message\ndata: line-1\ndata: line-2\n\n");
+
+        // Keep-alive comments are emitted on the configured heartbeat interval.
+        sse.wait_for(": keep-alive\n\n");
+
+        // A second GET is rejected with 409 and does not steal the stream.
+        let second = open_sse(addr, &[("Accept", "text/event-stream"), ("Mcp-Session-Id", sid.as_str())]);
+        assert_eq!(second.status, 409);
+        assert!(hub.is_attached());
+
+        // Session deletion closes the stream and detaches the hub.
+        let del = request(addr, "DELETE", "/mcp", &[("Mcp-Session-Id", sid.as_str())], "");
+        assert_eq!(del.status, 204);
+        let tail = sse.read_to_eof();
+        assert!(tail.contains(": keep-alive"));
+        assert!(!hub.is_attached(), "DELETE must detach the SSE sink");
+        assert!(!hub.send("after-delete"), "pushes after DELETE are dropped");
     }
 
     #[test]
@@ -832,9 +1289,16 @@ mod tests {
         let init = post(addr, &[], INIT);
         let sid = init.headers.get("mcp-session-id").cloned().unwrap();
         assert_eq!(ALIVE.load(Ordering::SeqCst), 1);
+        // An open SSE stream must not keep the handler alive: the stream holds
+        // only the hub/flags, so DELETE drops the handler immediately.
+        let mut sse = open_sse(addr, &[("Accept", "text/event-stream"), ("Mcp-Session-Id", sid.as_str())]);
+        assert_eq!(sse.status, 200);
+        sse.wait_for(": connected\n\n");
+        assert_eq!(ALIVE.load(Ordering::SeqCst), 1);
         let del = request(addr, "DELETE", "/mcp", &[("Mcp-Session-Id", sid.as_str())], "");
         assert_eq!(del.status, 204);
-        assert_eq!(ALIVE.load(Ordering::SeqCst), 0, "session delete must drop the handler");
+        assert_eq!(ALIVE.load(Ordering::SeqCst), 0, "session delete must drop the handler even with an open SSE stream");
+        assert!(sse.read_to_eof().contains(": connected"));
     }
 
     #[test]
