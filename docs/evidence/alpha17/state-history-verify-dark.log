@@ -1,0 +1,87 @@
+
+smoke prelude: {"ok":true,"phase":"verify-dark","restored":{"count":2,"rows":["历史 B：失败的计划task-2 · vdmcp-37936-0 · 12-24 17:34失败 · 第 2 步 expectno control shows text \"Alpha16-不存在的控件文本\"","历史 A：通过的计划task-1 · vdmcp-38136-0 · 12-24 17:34完成 3/3"],"history":["task-2|历史 B：失败的计划|失败 · 第 2 步 expect","task-1|历史 A：通过的计划|完成 3/3"],"days":["今天"],"errors":["no control shows text \"Alpha16-不存在的控件文本\""]},"failed":["历史 B：失败的计划task-2 · vdmcp-37936-0 · 12-24 17:34失败 · 第 2 步 expectno control shows text \"Alpha16-不存在的控件文本\""],"completed":["历史 A：通过的计划task-1 · vdmcp-38136-0 · 12-24 17:34完成 3/3"],"final":{"count":2,"rows":["历史 B：失败的计划task-2 · vdmcp-37936-0 · 12-24 17:34失败 · 第 2 步 expectno control shows text \"Alpha16-不存在的控件文本\"","历史 A：通过的计划task-1 · vdmcp-38136-0 · 12-24 17:34完成 3/3"],"history":["task-2|历史 B：失败的计划|失败 · 第 2 步 expect","task-1|历史 A：通过的计划|完成 3/3"],"days":["今天"],"errors":["no control shows text \"Alpha16-不存在的控件文本\""],"open":true},"steps":6}
+{
+  "ok": true,
+  "screenshot": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\docs\\evidence\\alpha17\\state-history-verify-dark.png",
+  "bytes": 193163,
+  "width": 1783,
+  "height": 1082,
+  "state": {
+    "title": "VirtualDesktopMCP · 监视台",
+    "theme": "dark",
+    "bridge": true,
+    "selected_desktop": null,
+    "attached": [],
+    "tasks": [],
+    "windows": 0,
+    "shot": null,
+    "shot_seq": 0,
+    "controls": null,
+    "task": {
+      "task_id": null,
+      "desktop": null,
+      "state": null,
+      "step_count": 0,
+      "ok_count": 0,
+      "failed_count": 0,
+      "cursor": 0,
+      "last_run": null,
+      "shot": null,
+      "running": false,
+      "current_op": null,
+      "executed": 0,
+      "total": 0,
+      "running_count": 0,
+      "max_running": 4,
+      "filter": "",
+      "filter_state": "all",
+      "only_running": false,
+      "max_draft": "4",
+      "renaming": null,
+      "history_count": 2,
+      "history_open": true,
+      "history": [
+        {
+          "id": "eb4bba8b-c935-41ff-9bb0-3d556f6788d1",
+          "task_id": "task-2",
+          "goal": "历史 B：失败的计划",
+          "desktop": "vdmcp-37936-0",
+          "ok": false,
+          "cancelled": false,
+          "executed": 2,
+          "total": 2,
+          "state": "失败 · 第 2 步 expect",
+          "failed_step": {
+            "index": 1,
+            "op": "expect",
+            "error": "no control shows text \"Alpha16-不存在的控件文本\""
+          },
+          "error": "no control shows text \"Alpha16-不存在的控件文本\"",
+          "day": "今天",
+          "recorded_at": 1798104850239
+        },
+        {
+          "id": "9944fd2c-9f72-421b-a97f-77936b089d18",
+          "task_id": "task-1",
+          "goal": "历史 A：通过的计划",
+          "desktop": "vdmcp-38136-0",
+          "ok": true,
+          "cancelled": false,
+          "executed": 3,
+          "total": 3,
+          "state": "完成 3/3",
+          "failed_step": null,
+          "error": null,
+          "day": "今天",
+          "recorded_at": 1798104847894
+        }
+      ],
+      "tasks": []
+    },
+    "panels": 0,
+    "actions_open": false,
+    "palette_open": false,
+    "live": true,
+    "version": "26.0.0-alpha.17"
+  }
+}

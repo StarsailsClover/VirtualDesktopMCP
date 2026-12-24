@@ -1,0 +1,52 @@
+
+smoke prelude: {"ok":true,"phase":"clear","restored":{"count":2,"rows":["历史 B：失败的计划task-2 · vdmcp-37936-0 · 12-24 17:34失败 · 第 2 步 expectno control shows text \"Alpha16-不存在的控件文本\"","历史 A：通过的计划task-1 · vdmcp-38136-0 · 12-24 17:34完成 3/3"],"history":["task-2|历史 B：失败的计划|失败 · 第 2 步 expect","task-1|历史 A：通过的计划|完成 3/3"],"days":["今天"],"errors":["no control shows text \"Alpha16-不存在的控件文本\""]},"after":{"count":0,"listed":0},"rows":[],"steps":2}
+{
+  "ok": true,
+  "screenshot": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\docs\\evidence\\alpha17\\state-history-clear.png",
+  "bytes": 168816,
+  "width": 1783,
+  "height": 1082,
+  "state": {
+    "title": "VirtualDesktopMCP · 监视台",
+    "theme": "light",
+    "bridge": true,
+    "selected_desktop": null,
+    "attached": [],
+    "tasks": [],
+    "windows": 0,
+    "shot": null,
+    "shot_seq": 0,
+    "controls": null,
+    "task": {
+      "task_id": null,
+      "desktop": null,
+      "state": null,
+      "step_count": 0,
+      "ok_count": 0,
+      "failed_count": 0,
+      "cursor": 0,
+      "last_run": null,
+      "shot": null,
+      "running": false,
+      "current_op": null,
+      "executed": 0,
+      "total": 0,
+      "running_count": 0,
+      "max_running": 4,
+      "filter": "",
+      "filter_state": "all",
+      "only_running": false,
+      "max_draft": "4",
+      "renaming": null,
+      "history_count": 0,
+      "history_open": true,
+      "history": [],
+      "tasks": []
+    },
+    "panels": 0,
+    "actions_open": false,
+    "palette_open": false,
+    "live": true,
+    "version": "26.0.0-alpha.17"
+  }
+}

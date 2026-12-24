@@ -221,3 +221,17 @@
 - [x] 文档：CHANGELOG、README EN/ZH、ARCHITECTURE（Alpha 16 章节 + Next layers）、`_devdocs/alpha16-task-history-persistence.md`、`docs/evidence/alpha16/README.md`、ToDo 勾选、提交推送 `v26.0` 并同步两端
 
 完成记录：`8c45d9a`（主进程存储 + 桥 + 任务台历史区 + 单测 + prelude + Linux 预置库验证证据）；Windows 真机 / 打包 / 安装证据与文档在其后一次提交。
+
+## v26.0 Alpha 17（任务历史：失败原因 + 按天分组）
+
+- [x] 版本升到 `26.0.0-alpha.17`（Cargo.toml / Cargo.lock、monitor package.json / lock、mcp-client 默认 clientVersion）
+- [x] Harness：`FailedStep` 增加 `error`（同步 `vd_task_run` 与后台 `run_plan_in_background` 两条路径都记录 `outcome.error`，trim + 按字符截 300）；`last_run.failed_step` 输出 `{index, op, error}`；`parallel_tasks.rs::status_list_exposes_last_run_and_failed_step` 断言 error 含 `unknown step op`
+- [x] 存储 `task-history.cjs`：`sanitizeFailedStep` 白名单 `error`（300 字符，非字符串 → null）；`entryKey` 保持不含 error；新增 `mergeFailedStep` 在重录同一运行时为 Alpha 16 旧记录回填 `error`（保留 id 与 recorded_at）
+- [x] `types.ts` / `TaskPanel.tsx`：`TaskFailedStep.error?`；失败历史行追加 `.task-history-error[data-history-error]`（两行截断，title 全文）；`pad2 / dayKeyOf / dayLabel / groupPastByDay` 按本地天分组（今天 / 昨天 / YYYY-MM-DD）；`visiblePast` 文本过滤匹配失败原因；`TaskSnapshot.history[]` 增加 `error / day`
+- [x] `app.css`：新增 `.task-history-group / -day / -error`（10.5px 三级墨色分组头、11px 三级墨色两行截断原因；hairline、无卡片 / 胶囊 / 彩点）
+- [x] 单测 `monitor/tests/task-history.test.mjs` 新增 1 用例（300 截断、旧记录 null、去重回填保留 id/时间、非字符串拒绝）→ `npm test` 24/24；`cargo test --workspace` 全绿（core 7、harness 8+11、http 7、mcp 10、uia 6）
+- [x] `prelude-task-history-e2e.js`：record / verify / verify-dark 断言失败原因文本 `no control shows text`、唯一 error 行、`今天` 分组；verify 新增「文本过滤失败原因 → 仅 B」步骤；返回 `days / errors`
+- [x] Linux VM：release 二进制 `26.0.0-alpha.17`；预置库（B 今天 + error / A 昨天）跑 `linux-history-verify.*` 与 `packaged-linux-history-verify.*`，`ok:true`，`days:["今天","昨天"]`、失败原因行正确；`dist:linux` 产出 AppImage 127,335,445 B、`linux-unpacked` 74 文件 / `du -sb` 291,144,794 B（file-size sum 291,128,410 B；harness 826,136 B、mcp 2,187,800 B）
+- [x] Windows 11 真机：开发版四进程 `state-history-record/verify/verify-dark/clear.*` 全部 exit 0 / `ok:true`（真实失败原因进入历史、今天分组、清空删文件）；打包 `packaged-history-record/verify/clear.*` `ok:true`；静默安装版 `installed-history-verify.*` `ok:true` 并卸载干净（目录移除、残留进程 0）；`regression-summary.json` 9 个旧 prelude 全过；`packaged-win-env.*` `appVersion 26.0.0-alpha.17`、`packaged:true`
+- [x] Windows 打包：setup `122,568,017 B`、`win-unpacked` 79 文件 / `378,690,405 B`（内置 harness 807,936 B、mcp 2,260,480 B）
+- [x] 文档：CHANGELOG、README EN/ZH、ARCHITECTURE（Alpha 17 章节 + Next layers）、`_devdocs/alpha17-history-failure-reason-day-groups.md`、`docs/evidence/alpha17/README.md`、ToDo 勾选、提交推送并同步两端

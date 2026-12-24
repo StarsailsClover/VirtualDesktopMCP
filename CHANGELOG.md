@@ -2,6 +2,18 @@
 
 <!-- GitHub@StarsailsClover -->
 
+## v26.0 Alpha 17 — 2026-12-24
+
+Task history now shows **why** a run failed and groups entries by day. Version `26.0.0-alpha.17`.
+
+- **Harness `last_run.failed_step.error`**: `FailedStep` in `crates/vdmcp-harness/src/lib.rs` now carries the failing step's error message (`{index, op, error}`), populated identically by the synchronous `vd_task_run` path and the background worker, trimmed and capped at 300 chars. `vd_task_status` / `vd_task_wait` surface it unchanged; the list-row shape is otherwise the same. New assertion in `parallel_tasks.rs::status_list_exposes_last_run_and_failed_step`.
+- **Store `task-history.cjs`**: `sanitizeFailedStep` whitelists `error` (trim, max 300 chars, non-strings → `null`). `entryKey` is unchanged (`…|index:op`) so Alpha 16 entries dedupe as the same run; a new exported `mergeFailedStep` backfills `error` onto a re-recorded legacy entry while keeping its `id` and `recorded_at`. Old files with `{index, op}` load as `error: null`.
+- **Task console**: failed history rows render a second line `.task-history-error` (plain text, 3rd ink, 2-line clamp, `title` full message). History is grouped by local calendar day — `.task-history-day` headers 今天 / 昨天 / YYYY-MM-DD, newest first (`groupPastByDay`, `dayLabel`). The text filter now also matches `failed_step.error`. `TaskSnapshot.history[]` adds `error` and `day`; no new controls, still hairline rows with no cards / pills / dots.
+- **Tests**: `monitor/tests/task-history.test.mjs` +1 case (error trim/cap 300, legacy record → `error:null`, dedupe backfill keeps id + timestamp, non-string rejected) → `npm test` **24/24**. `cargo test --workspace` green (core 7, harness 8 + 11, vdmcp-http 7, vdmcp-mcp 10, vdmcp-uia stub 6). `prelude-task-history-e2e.js` now also requires `no control shows text` on the failed row, a 今天 day header, one error line, and a text filter on the error message → only history B.
+- **Windows 11 real machine**: dev four-process E2E `state-history-record.*` → `state-history-verify.*` → `state-history-verify-dark.*` → `state-history-clear.*` all exit 0 / `ok:true` (B row shows the real error `no control shows text "Alpha16-不存在的控件文本"`, `days:["今天"]`, clear removes the store); packaged `packaged-history-record/verify/clear.*` `ok:true`; silently installed copy `installed-history-verify.*` `ok:true`, then uninstalled cleanly (directory removed, 0 residual processes); `regression-summary.json` 9/9 older preludes pass; `packaged-win-env.*` reports `appVersion 26.0.0-alpha.17`, `packaged:true`.
+- **Linux VM**: seeded two-entry store (B today + error, A yesterday) → `linux-history-verify.*` and `packaged-linux-history-verify.*` pass the full read-only `verify` phase with `days:["今天","昨天"]` and the error line.
+- **Packaging**: Windows setup 122,568,017 B; `win-unpacked` 79 files / 378,690,405 B (bundled `vdmcp-harness.exe` 807,936 B, `vdmcp-mcp.exe` 2,260,480 B). Linux AppImage 127,335,445 B; `linux-unpacked` 74 files / `du -sb` 291,144,794 B (file-size sum 291,128,410 B; `vdmcp-harness` 826,136 B, `vdmcp-mcp` 2,187,800 B). Evidence: `docs/evidence/alpha17/README.md`; design record: `_devdocs/alpha17-history-failure-reason-day-groups.md`.
+
 ## v26.0 Alpha 16 — 2026-12-24
 
 Task history now survives monitor restarts. Version `26.0.0-alpha.16`.

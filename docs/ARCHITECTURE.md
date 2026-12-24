@@ -1051,11 +1051,83 @@ hosted child (on the private desktop)
 - Design record: `_devdocs/alpha16-task-history-persistence.md`; evidence
   README: `docs/evidence/alpha16/README.md`.
 
+## Alpha 17 — history failure reasons + day grouping
+
+### Harness (`last_run.failed_step.error`)
+
+- `FailedStep` now stores `error: String` next to `index` / `op` and
+  serialises as `{index, op, error}`. Both the synchronous `vd_task_run` loop
+  and `run_plan_in_background` build it from the failing step's
+  `StepOutcome.error` via `summarize_failed_error`: trimmed and capped at
+  `MAX_FAILED_ERROR_CHARS = 300` chars (chars, not bytes). Every failed run
+  carries a non-empty reason; cancelled runs still carry no `failed_step`; a
+  later successful run clears it. `summary_json()` is unchanged otherwise, so
+  `vd_task_status` (single / list) and `vd_task_wait` expose the reason.
+
+### Store (`monitor/electron/task-history.cjs`)
+
+- `sanitizeFailedStep` returns `{index, op, error}`; `error` is
+  `cleanText(raw.error, MAX_ERROR = 300)` or `null`. Alpha 16 files that only
+  have `{index, op}` load as `error: null`.
+- `entryKey` is deliberately unchanged (still ends with `index:op`), so a
+  re-observed run maps to the same entry. New exported `mergeFailedStep(prev,
+  next)` keeps `prev` and backfills `next.error` when `index` + `op` match
+  and `error` is non-empty; `recordHistory` applies it when de-duplicating, so a
+  legacy entry gains the reason without changing its `id` or `recorded_at`.
+  `ok` / `cancelled` entries still force `failed_step: null`.
+
+### Renderer (`TaskPanel.tsx`, `types.ts`, `app.css`)
+
+- `TaskFailedStep.error?: string | null`; `TaskSnapshotHistoryItem` adds
+  `error` and `day`, filled from `e.failed_step?.error` and
+  `dayLabel(e.recorded_at)`.
+- Failed history rows append `.task-history-error[data-history-error]` under
+  the state line: plain text in the 3rd ink, 11 px, two-line clamp, `title`
+  holds the full message. `pastRowState()` text is unchanged.
+- `pad2 / dayKeyOf / dayLabel / groupPastByDay`: local-midnight difference →
+  `今天` (0) / `昨天` (1) / `YYYY-MM-DD` otherwise. `visiblePast` is grouped
+  by `dayKeyOf(recorded_at)` while preserving newest-first order. Markup:
+  `.task-history-group[role=presentation]` → `.task-history-day[role=presentation]
+  [data-history-day]` + rows. New CSS: `.task-history-group / -day /
+  -error`; still hairlines, no cards / pills / badges / dots.
+- `visiblePast` text match now includes `failed_step.error`, so typing a
+  reason fragment (e.g. `no control shows text`) filters to those failures.
+  State buckets are untouched (cancelled still counts as failed).
+
+### Tests and verification
+
+- Unit: `monitor/tests/task-history.test.mjs` 7 cases → `npm test` 24/24
+  (new: 300-char cap, legacy `{index, op}` → `error: null`, dedupe backfill
+  keeps `id` + `recorded_at`, non-string error → `null`).
+- Rust: `cargo test --workspace` green; `status_list_exposes_last_run_and_failed_step`
+  asserts `failed_step.error` contains `unknown step op` in list and sync
+  rows.
+- `prelude-task-history-e2e.js`: `record` now requires the failed row to
+  contain `no control shows text`, exactly one error line and a 今天 header;
+  `verify` / `verify-dark` assert the same from disk plus a new text-filter
+  step 「no control shows text」 → only B. Returned payload adds `days` and
+  `errors`.
+- Windows 11 real machine: dev `state-history-record/verify/verify-dark/clear.*`
+  all exit 0 / `ok:true` (real error from `expect` in the store, `days:["今天"]`,
+  clear removes the file); packaged `packaged-history-record/verify/clear.*`
+  `ok:true`; silent install `installed-history-verify.*` `ok:true` then clean
+  uninstall; `regression-summary.json` 9/9 older preludes pass;
+  `packaged-win-env.*` `appVersion 26.0.0-alpha.17`, `packaged:true`.
+- Linux VM: seeded store (B today + error, A yesterday) → both
+  `linux-history-verify.*` (dev) and `packaged-linux-history-verify.*`
+  pass `verify` with `days:["今天","昨天"]` and the error line.
+- Packaging: Windows setup 122,568,017 B; `win-unpacked` 79 files /
+  378,690,405 B (bundled `vdmcp-harness.exe` 807,936 B, `vdmcp-mcp.exe`
+  2,260,480 B). Linux AppImage 127,335,445 B; `linux-unpacked` 74 files /
+  `du -sb` 291,144,794 B (file-size sum 291,128,410 B; `vdmcp-harness`
+  826,136 B, `vdmcp-mcp` 2,187,800 B).
+- Design record: `_devdocs/alpha17-history-failure-reason-day-groups.md`;
+  evidence README: `docs/evidence/alpha17/README.md`.
+
 ## Next layers (not yet implemented)
-- Alpha 17+: SSE streaming / server-initiated messages, code signing and
-  macOS verification; optional custom name / reuse for the harness host
-  desktop; keep the failing step's `error` text in history rows and add
-  day grouping / export.
+- Alpha 18+: history export (JSON / CSV); SSE streaming / server-initiated
+  messages, code signing and macOS verification; optional custom name / reuse
+  for the harness host desktop.
 
 ## Measured quirks (Windows 11 10.0.28020, 125% scaling)
 
