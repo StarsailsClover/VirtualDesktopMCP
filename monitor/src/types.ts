@@ -191,6 +191,42 @@ export interface TaskInfo {
   history?: TaskHistoryItem[];
 }
 
+/** Alpha 16: one finished run persisted by the monitor main process. */
+export interface TaskHistoryEntry {
+  id: string;
+  task_id: string;
+  goal?: string;
+  desktop?: string;
+  ok: boolean;
+  cancelled: boolean;
+  executed: number;
+  total: number;
+  ms?: number;
+  failed_step?: TaskFailedStep | null;
+  /** When the monitor first observed the finished run (ms since epoch). */
+  recorded_at: number;
+}
+
+export interface TaskHistoryEntryInput {
+  task_id: string;
+  goal?: string;
+  desktop?: string;
+  ok: boolean;
+  cancelled?: boolean;
+  executed: number;
+  total: number;
+  ms?: number;
+  failed_step?: TaskFailedStep | null;
+}
+
+export interface TaskHistoryReply {
+  ok: boolean;
+  error?: string;
+  added?: boolean;
+  entry?: TaskHistoryEntry;
+  entries: TaskHistoryEntry[];
+}
+
 export interface TaskStatusResult {
   ok: boolean;
   tasks?: TaskInfo[];
@@ -246,6 +282,11 @@ export interface VdmcpBridge {
   call<T = unknown>(op: string, args?: Record<string, unknown>): Promise<ApiReply<T>>;
   task<T = unknown>(op: string, args?: Record<string, unknown>): Promise<ApiReply<T>>;
   env(): Promise<EnvInfo | null>;
+  history?: {
+    list(): Promise<TaskHistoryReply>;
+    record(entry: TaskHistoryEntryInput): Promise<TaskHistoryReply>;
+    clear(): Promise<TaskHistoryReply>;
+  };
 }
 
 declare global {

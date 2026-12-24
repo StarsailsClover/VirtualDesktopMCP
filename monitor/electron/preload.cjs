@@ -2,7 +2,8 @@
 // Copyright (c) 2026 StarsailsClover
 //
 // Preload: the only bridge between the sandboxed renderer and the main
-// process. Frozen, narrow: one `call(op, args)` entry plus read-only env info.
+// process. Frozen, narrow: `call`/`task` entries, read-only env info and the
+// task-history store (list / record / clear).
 
 "use strict";
 
@@ -20,6 +21,18 @@ const bridge = Object.freeze({
   env() {
     return ipcRenderer.invoke("vdmcp:env");
   },
+  /** Alpha 16: persisted task history (main-process JSON store). */
+  history: Object.freeze({
+    list() {
+      return ipcRenderer.invoke("vdmcp:history:list");
+    },
+    record(entry) {
+      return ipcRenderer.invoke("vdmcp:history:record", entry ?? {});
+    },
+    clear() {
+      return ipcRenderer.invoke("vdmcp:history:clear");
+    },
+  }),
 });
 
 contextBridge.exposeInMainWorld("vdmcp", bridge);

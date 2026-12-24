@@ -1,0 +1,81 @@
+smoke prelude: {"ok":true,"phase":"verify","restored":{"count":2,"rows":["历史 B：失败的计划task-2 · vdmcp-4242-1 · 12-24 12:22失败 · 第 2 步 expect","历史 A：通过的计划task-1 · vdmcp-4242-0 · 12-24 12:21完成 3/3"],"history":["task-2|历史 B：失败的计划|失败 · 第 2 步 expect","task-1|历史 A：通过的计划|完成 3/3"]},"failed":["历史 B：失败的计划task-2 · vdmcp-4242-1 · 12-24 12:22失败 · 第 2 步 expect"],"completed":["历史 A：通过的计划task-1 · vdmcp-4242-0 · 12-24 12:21完成 3/3"],"final":{"count":2,"rows":["历史 B：失败的计划task-2 · vdmcp-4242-1 · 12-24 12:22失败 · 第 2 步 expect","历史 A：通过的计划task-1 · vdmcp-4242-0 · 12-24 12:21完成 3/3"],"history":["task-2|历史 B：失败的计划|失败 · 第 2 步 expect","task-1|历史 A：通过的计划|完成 3/3"],"open":true},"steps":5}
+{
+  "ok": true,
+  "screenshot": "/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/docs/evidence/alpha16/linux-history-verify.png",
+  "bytes": 106126,
+  "width": 1439,
+  "height": 899,
+  "state": {
+    "title": "VirtualDesktopMCP · 监视台",
+    "theme": "light",
+    "bridge": true,
+    "selected_desktop": null,
+    "attached": [],
+    "tasks": [],
+    "windows": 0,
+    "shot": null,
+    "shot_seq": 0,
+    "controls": null,
+    "task": {
+      "task_id": null,
+      "desktop": null,
+      "state": null,
+      "step_count": 0,
+      "ok_count": 0,
+      "failed_count": 0,
+      "cursor": 0,
+      "last_run": null,
+      "shot": null,
+      "running": false,
+      "current_op": null,
+      "executed": 0,
+      "total": 0,
+      "running_count": 0,
+      "max_running": 4,
+      "filter": "",
+      "filter_state": "all",
+      "only_running": false,
+      "max_draft": "4",
+      "renaming": null,
+      "history_count": 2,
+      "history_open": true,
+      "history": [
+        {
+          "id": "seed-b",
+          "task_id": "task-2",
+          "goal": "历史 B：失败的计划",
+          "desktop": "vdmcp-4242-1",
+          "ok": false,
+          "cancelled": false,
+          "executed": 2,
+          "total": 2,
+          "state": "失败 · 第 2 步 expect",
+          "failed_step": {
+            "index": 1,
+            "op": "expect"
+          },
+          "recorded_at": 1766550120000
+        },
+        {
+          "id": "seed-a",
+          "task_id": "task-1",
+          "goal": "历史 A：通过的计划",
+          "desktop": "vdmcp-4242-0",
+          "ok": true,
+          "cancelled": false,
+          "executed": 3,
+          "total": 3,
+          "state": "完成 3/3",
+          "failed_step": null,
+          "recorded_at": 1766550060000
+        }
+      ],
+      "tasks": []
+    },
+    "panels": 0,
+    "actions_open": false,
+    "palette_open": false,
+    "live": true,
+    "version": "26.0.0-alpha.16"
+  }
+}

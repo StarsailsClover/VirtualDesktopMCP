@@ -97,7 +97,7 @@ class McpStdioClient {
     this.command = command;
     this.args = args;
     this.clientName = options.clientName || "vdmcp-monitor";
-    this.clientVersion = options.clientVersion || "26.0.0-alpha.15";
+    this.clientVersion = options.clientVersion || "26.0.0-alpha.16";
     this.timeoutMs = options.timeoutMs || DEFAULT_TIMEOUT_MS;
     this.expectedServer = options.expectedServer || "vdmcp-mcp";
     this.label = options.label || this.expectedServer;

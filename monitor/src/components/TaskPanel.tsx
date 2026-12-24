@@ -11,11 +11,18 @@
 // (`vd_task_rename`), a failed step shown right on the list row
 // (`last_run.failed_step`), and the harness concurrency cap
 // (`max_running` / `running_count`).
+// Alpha 16: persisted task history — every finished run (completed / failed /
+// cancelled) is handed to the main-process store (`window.vdmcp.history`,
+// `<userData>/task-history.json`) and listed in a collapsible 历史记录 section
+// below the live list, so closed tasks and failed steps stay readable after the
+// monitor restarts. History rows obey the same text / state filters.
 
 import { useEffect, useRef, useState } from "react";
 import {
   Camera,
   Check,
+  ChevronDown,
+  ChevronRight,
   CircleAlert,
   Info,
   ListChecks,
@@ -30,6 +37,9 @@ import { callTask, errText, hwndHex } from "../api";
 import type {
   ActivityKind,
   ShotMeta,
+  TaskFailedStep,
+  TaskHistoryEntry,
+  TaskHistoryEntryInput,
   TaskInfo,
   TaskLastRun,
   TaskRunResult,
@@ -89,6 +99,24 @@ export interface TaskSnapshot {
   max_draft: string;
   renaming: string | null;
   tasks: TaskSnapshotItem[];
+  /** Alpha 16: persisted history (filtered rows + total count + fold state). */
+  history_count: number;
+  history_open: boolean;
+  history: TaskSnapshotHistoryItem[];
+}
+
+export interface TaskSnapshotHistoryItem {
+  id: string;
+  task_id: string;
+  goal?: string;
+  desktop?: string;
+  ok: boolean;
+  cancelled: boolean;
+  executed: number;
+  total: number;
+  state: string;
+  failed_step: TaskFailedStep | null;
+  recorded_at: number;
 }
 
 const EMPTY_SNAPSHOT: TaskSnapshot = {
@@ -113,6 +141,9 @@ const EMPTY_SNAPSHOT: TaskSnapshot = {
   max_draft: "",
   renaming: null,
   tasks: [],
+  history_count: 0,
+  history_open: true,
+  history: [],
 };
 
 let taskSnapshot: TaskSnapshot = EMPTY_SNAPSHOT;
@@ -179,6 +210,28 @@ function taskRowState(t: TaskInfo): { text: string; tone: "running" | "failed" |
   return { text: t.state ?? "open", tone: "muted" };
 }
 
+/** Alpha 16: what a persisted history row shows on its right. */
+function pastRowState(e: TaskHistoryEntry): { text: string; tone: "ok" | "failed" | "muted" } {
+  if (e.ok) return { text: `完成 ${e.executed}/${e.total}`, tone: "ok" };
+  if (e.cancelled) return { text: `已取消 ${e.executed}/${e.total}`, tone: "muted" };
+  const fs = e.failed_step;
+  if (fs) return { text: `失败 · 第 ${fs.index + 1} 步 ${fs.op}`, tone: "failed" };
+  return { text: `失败 ${e.executed}/${e.total}`, tone: "failed" };
+}
+
+/** Signature of one finished run — must match `entryKey()` in task-history.cjs. */
+function pastEntryKey(e: TaskHistoryEntry): string {
+  const fs = e.failed_step ? `${e.failed_step.index}:${e.failed_step.op}` : "";
+  return [e.desktop ?? "", e.task_id, e.ms ?? 0, e.executed, e.total, e.ok ? 1 : 0, e.cancelled ? 1 : 0, fs].join("|");
+}
+
+/** `MM-DD HH:mm` in local time for a history row timestamp. */
+function fmtStamp(ts: number): string {
+  const d = new Date(ts);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 /** Single-task status → the same run summary that a sync `vd_task_run` returned. */
 function runResultFromTask(t: TaskInfo): TaskRunResult | null {
   const lr = (t as TaskStatusResult).last_run;
@@ -229,6 +282,10 @@ export function TaskPanel({
   // Alpha 15: state filter + editable concurrency cap (vd_task_set_max_running).
   const [stateFilter, setStateFilter] = useState<TaskStateFilter>("all");
   const [maxDraft, setMaxDraft] = useState("");
+  // Alpha 16: persisted history (completed / failed / cancelled runs).
+  const [past, setPast] = useState<TaskHistoryEntry[]>([]);
+  const [pastOpen, setPastOpen] = useState(true);
+  const recordedKeys = useRef<Set<string>>(new Set());
   const shotSeq = useRef(0);
   // Latest selection for async callbacks (poll / finish / detail fetch).
   const selectedRef = useRef<string | null>(null);
@@ -246,6 +303,14 @@ export function TaskPanel({
     if (!needle) return true;
     return `${t.goal ?? ""} ${t.task_id} ${t.desktop ?? ""}`.toLowerCase().includes(needle);
   });
+  const visiblePast = past.filter((e) => {
+    if (onlyRunning) return false;
+    if (stateFilter === "running" || stateFilter === "idle") return false;
+    if (stateFilter === "completed" && !e.ok) return false;
+    if (stateFilter === "failed" && e.ok) return false;
+    if (!needle) return true;
+    return `${e.goal ?? ""} ${e.task_id} ${e.desktop ?? ""}`.toLowerCase().includes(needle);
+  });
   const taskRef = useRef<TaskInfo | null>(task);
   taskRef.current = task;
 
@@ -255,6 +320,60 @@ export function TaskPanel({
     void refresh(undefined, true, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Alpha 16: load the persisted history once on mount.
+  useEffect(() => {
+    let alive = true;
+    const store = window.vdmcp?.history;
+    if (!store) return;
+    void (async () => {
+      try {
+        const r = await store.list();
+        if (alive && r?.ok && Array.isArray(r.entries)) setPast(r.entries);
+      } catch {
+        /* history is best-effort; a missing store must never block the console */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Alpha 16: persist every finished run the live list reports (completed /
+  // failed). Repeated polls see the same run again — the main store dedupes,
+  // and `recordedKeys` keeps it to one RPC per run.
+  useEffect(() => {
+    const store = window.vdmcp?.history;
+    if (!store) return;
+    for (const t of tasks) {
+      if (t.running) continue;
+      const lr = t.last_run;
+      if (!lr || lr.cancelled) continue;
+      const input: TaskHistoryEntryInput = {
+        task_id: t.task_id,
+        goal: t.goal ?? "",
+        desktop: t.desktop ?? "",
+        ok: !!lr.ok,
+        cancelled: false,
+        executed: lr.executed ?? 0,
+        total: lr.total ?? 0,
+        ms: lr.ms ?? 0,
+        failed_step: lr.ok ? null : (lr.failed_step ?? null),
+      };
+      const key = pastEntryKey({ ...input, cancelled: false, id: "", recorded_at: 0 });
+      if (recordedKeys.current.has(key)) continue;
+      recordedKeys.current.add(key);
+      void (async () => {
+        try {
+          const r = await store.record(input);
+          if (r?.ok && Array.isArray(r.entries)) setPast(r.entries);
+          else recordedKeys.current.delete(key);
+        } catch {
+          recordedKeys.current.delete(key);
+        }
+      })();
+    }
+  }, [tasks]);
 
   // Keep the cap input in sync with what the harness reports, unless the
   // user is currently typing into it.
@@ -285,6 +404,21 @@ export function TaskPanel({
       only_running: onlyRunning,
       max_draft: maxDraft,
       renaming: renamingId,
+      history_count: past.length,
+      history_open: pastOpen,
+      history: visiblePast.map((e) => ({
+        id: e.id,
+        task_id: e.task_id,
+        goal: e.goal,
+        desktop: e.desktop,
+        ok: e.ok,
+        cancelled: e.cancelled,
+        executed: e.executed,
+        total: e.total,
+        state: pastRowState(e).text,
+        failed_step: e.failed_step ?? null,
+        recorded_at: e.recorded_at,
+      })),
       tasks: tasks.map((t) => ({
         task_id: t.task_id,
         goal: t.goal,
@@ -301,7 +435,7 @@ export function TaskPanel({
         last_run: t.last_run ?? null,
       })),
     };
-  }, [task, tasks, cursor, lastRun, shot, maxRunning, filter, stateFilter, onlyRunning, maxDraft, renamingId]);
+  }, [task, tasks, cursor, lastRun, shot, maxRunning, filter, stateFilter, onlyRunning, maxDraft, renamingId, past, pastOpen]);
 
   function parsePlan(): { steps: Record<string, unknown>[] } | { error: string } {
     let parsed: unknown;
@@ -633,6 +767,31 @@ export function TaskPanel({
     }
     const cancelledRun = !!r.data?.cancelled_run;
     onLog("ok", cancelledRun ? `任务 ${id} 已取消运行并关闭，桌面里的进程已清理` : `任务 ${id} 已关闭，桌面里的进程已清理`);
+    // Alpha 16: closing a running task cancels its plan — keep that run in the
+    // persisted history too (the task leaves the live list right away).
+    if (cur.running) {
+      const store = window.vdmcp?.history;
+      if (store) {
+        const input: TaskHistoryEntryInput = {
+          task_id: id,
+          goal: cur.goal ?? "",
+          desktop: desk ?? "",
+          ok: false,
+          cancelled: true,
+          executed: cur.executed ?? 0,
+          total: cur.total ?? 0,
+          ms: 0,
+          failed_step: null,
+        };
+        recordedKeys.current.add(pastEntryKey({ ...input, cancelled: true, id: "", recorded_at: 0 }));
+        try {
+          const saved = await store.record(input);
+          if (saved?.ok && Array.isArray(saved.entries)) setPast(saved.entries);
+        } catch {
+          /* best-effort */
+        }
+      }
+    }
     prevRunning.current.delete(id);
     const rest = tasks.filter((t) => t.task_id !== id);
     setTasks(rest);
@@ -686,6 +845,27 @@ export function TaskPanel({
     onLog("ok", `任务 ${t.task_id} 已重命名为「${saved}」`);
   }
 
+  // Alpha 16: wipe the persisted history (the file itself is removed).
+  async function clearPast() {
+    const store = window.vdmcp?.history;
+    if (!store) return;
+    try {
+      const r = await store.clear();
+      if (r?.ok) {
+        setPast([]);
+        onLog("info", "已清空任务历史记录");
+      } else {
+        const msg = r?.error ?? "未知错误";
+        setError(`清空历史记录失败：${msg}`);
+        onLog("err", `清空历史记录失败：${msg}`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(`清空历史记录失败：${msg}`);
+      onLog("err", `清空历史记录失败：${msg}`);
+    }
+  }
+
   // Alpha 15: change the harness concurrency cap at runtime (1–16, no restart).
   async function applyMaxRunning() {
     const raw = maxDraft.trim();
@@ -728,7 +908,7 @@ export function TaskPanel({
 
   return (
     <div className="task-pane">
-      {tasks.length > 0 && (
+      {(tasks.length > 0 || past.length > 0) && (
         <>
           <div className="task-filter-row">
             <input
@@ -801,6 +981,7 @@ export function TaskPanel({
               </button>
             </span>
           </div>
+          {tasks.length > 0 && (
           <div className="task-list" role="group" aria-label="任务列表">
             {visibleTasks.length === 0 && <div className="task-filter-empty">没有匹配的任务</div>}
             {visibleTasks.map((t) => {
@@ -893,7 +1074,66 @@ export function TaskPanel({
               );
             })}
           </div>
+          )}
         </>
+      )}
+
+      {past.length > 0 && (
+        <div className="task-history-panel" aria-label="历史任务记录">
+          <div className="task-history-head">
+            <button
+              type="button"
+              className="task-history-toggle"
+              data-action="task-history-toggle"
+              aria-expanded={pastOpen}
+              title="展开 / 收起已保存的历史任务记录"
+              onClick={() => setPastOpen((v) => !v)}
+            >
+              {pastOpen ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
+              历史记录
+              <span className="task-history-count num">{past.length}</span>
+            </button>
+            <button
+              type="button"
+              className="task-history-clear"
+              data-action="task-history-clear"
+              title="清空本机保存的已完成 / 失败任务记录"
+              onClick={() => void clearPast()}
+            >
+              清空
+            </button>
+          </div>
+          {pastOpen && (
+            <div className="task-history-list" role="list" aria-label="已保存的历史任务">
+              {visiblePast.length === 0 && <div className="task-history-empty">没有匹配的历史记录</div>}
+              {visiblePast.map((e) => {
+                const info = pastRowState(e);
+                return (
+                  <div
+                    key={e.id}
+                    className="task-history-row"
+                    role="listitem"
+                    data-history-id={e.id}
+                    data-history-task={e.task_id}
+                  >
+                    <span className="task-history-goal">{e.goal?.trim() || "未命名任务"}</span>
+                    <span className="task-history-meta num">
+                      {e.task_id}
+                      {e.desktop ? ` · ${e.desktop}` : ""} · {fmtStamp(e.recorded_at)}
+                    </span>
+                    <span
+                      className={`task-history-state${info.tone === "failed" ? " is-failed" : ""}${
+                        info.tone === "muted" ? " is-muted" : ""
+                      }`}
+                    >
+                      {info.text}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       )}
 
       <div className="task-row">

@@ -18,6 +18,7 @@ const { app, BrowserWindow, ipcMain, nativeTheme, session, shell } = require("el
 const fs = require("node:fs");
 const path = require("node:path");
 const { McpStdioClient, resolveServerPath, resolveHarnessPath } = require("./mcp-client.cjs");
+const taskHistory = require("./task-history.cjs");
 
 const DEV_URL = process.env.VDMCP_MONITOR_DEV_URL || "";
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
@@ -119,6 +120,21 @@ function stopClients() {
   }
 }
 
+/**
+ * Alpha 16: where the persisted task history lives.
+ *  - `VDMCP_MONITOR_HISTORY_FILE` always wins (used by the two-phase E2E so
+ *    both processes share one store).
+ *  - In smoke mode each run gets its own store next to the screenshot, so
+ *    layout smoke runs never touch the user's real history.
+ *  - Otherwise `<userData>/task-history.json`.
+ */
+function historyFile() {
+  const override = process.env.VDMCP_MONITOR_HISTORY_FILE || "";
+  if (override) return path.resolve(override);
+  if (SMOKE_OUT) return SMOKE_OUT.replace(/\.png$/i, "") + ".history.json";
+  return path.join(app.getPath("userData"), "task-history.json");
+}
+
 function appUrl() {
   return DEV_URL || "file://" + INDEX_HTML.replace(/\\/g, "/");
 }
@@ -176,6 +192,22 @@ ipcMain.handle("vdmcp:env", (event) => {
     packaged: app.isPackaged,
     resourcesDir: RESOURCES_DIR,
   };
+});
+
+// Alpha 16: persisted task history (completed / failed / cancelled runs).
+ipcMain.handle("vdmcp:history:list", (event) => {
+  if (!isTrustedSender(event)) return { ok: false, error: "拒绝来自不受信任页面的调用", entries: [] };
+  return { ok: true, entries: taskHistory.loadHistory(historyFile()) };
+});
+
+ipcMain.handle("vdmcp:history:record", (event, entry) => {
+  if (!isTrustedSender(event)) return { ok: false, error: "拒绝来自不受信任页面的调用", entries: [] };
+  return taskHistory.recordHistory(historyFile(), entry);
+});
+
+ipcMain.handle("vdmcp:history:clear", (event) => {
+  if (!isTrustedSender(event)) return { ok: false, error: "拒绝来自不受信任页面的调用", entries: [] };
+  return taskHistory.clearHistory(historyFile());
 });
 
 function createWindow() {
