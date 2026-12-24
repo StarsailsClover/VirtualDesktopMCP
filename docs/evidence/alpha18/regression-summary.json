@@ -1,0 +1,65 @@
+[
+  {
+    "prelude": "prelude-e2e",
+    "exit": 0,
+    "ok_line": true,
+    "seconds": 6.8,
+    "max_running": ""
+  },
+  {
+    "prelude": "prelude-live-e2e",
+    "exit": 0,
+    "ok_line": true,
+    "seconds": 15.3,
+    "max_running": ""
+  },
+  {
+    "prelude": "prelude-attach-e2e",
+    "exit": 0,
+    "ok_line": true,
+    "seconds": 9.9,
+    "max_running": ""
+  },
+  {
+    "prelude": "prelude-palette-e2e",
+    "exit": 0,
+    "ok_line": true,
+    "seconds": 7.0,
+    "max_running": ""
+  },
+  {
+    "prelude": "prelude-task-e2e",
+    "exit": 0,
+    "ok_line": true,
+    "seconds": 8.5,
+    "max_running": ""
+  },
+  {
+    "prelude": "prelude-task-branches-e2e",
+    "exit": 0,
+    "ok_line": true,
+    "seconds": 15.8,
+    "max_running": ""
+  },
+  {
+    "prelude": "prelude-tasks-parallel-e2e",
+    "exit": 0,
+    "ok_line": true,
+    "seconds": 40.9,
+    "max_running": ""
+  },
+  {
+    "prelude": "prelude-tasks-polish-e2e",
+    "exit": 0,
+    "ok_line": true,
+    "seconds": 16.3,
+    "max_running": "2"
+  },
+  {
+    "prelude": "prelude-state-cap-e2e",
+    "exit": 0,
+    "ok_line": true,
+    "seconds": 15.0,
+    "max_running": "1"
+  }
+]

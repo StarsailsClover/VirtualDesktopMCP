@@ -1,0 +1,74 @@
+{
+  "ok": true,
+  "error": null,
+  "version": "26.0.0-alpha.18",
+  "tasksMode": true,
+  "checks": {
+    "connected": true,
+    "secondGet409": true,
+    "cap": {
+      "max_running": 1,
+      "running_count": 0
+    },
+    "started": "open",
+    "progress": [
+      {
+        "error": null,
+        "index": 0,
+        "ms": 350,
+        "ok": true,
+        "op": "sleep"
+      },
+      {
+        "error": null,
+        "index": 1,
+        "ms": 251,
+        "ok": true,
+        "op": "sleep"
+      }
+    ],
+    "finished": {
+      "executed": 2,
+      "total": 2,
+      "ok": true
+    },
+    "renamed": "Alpha18 SSE 重命名",
+    "closed": "task-1",
+    "capAfterTasks": 2,
+    "sseEofAfterDelete": true
+  },
+  "taskEvents": [
+    {
+      "event": "started",
+      "task_id": "task-1"
+    },
+    {
+      "event": "running",
+      "task_id": "task-1"
+    },
+    {
+      "event": "progress",
+      "task_id": "task-1",
+      "step": 0
+    },
+    {
+      "event": "progress",
+      "task_id": "task-1",
+      "step": 1
+    },
+    {
+      "event": "finished",
+      "task_id": "task-1"
+    },
+    {
+      "event": "renamed",
+      "task_id": "task-1"
+    },
+    {
+      "event": "closed",
+      "task_id": "task-1"
+    }
+  ],
+  "eventCount": 9,
+  "rawSsePrefix": ": connected\n\nevent: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/vdmcp/cap\",\"params\":{\"max_running\":1,\"running_count\":0}}\n\nevent: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/vdmcp/task\",\"params\":{\"event\":\"started\",\"task\":{\"current_op\":null,\"desktop\":\"vdmcp-35988-0\",\"executed\":0,\"failed_count\":0,\"goal\":\"Alpha18 SSE 验证\",\"last_run\":null,\"ok_count\":0,\"pid\":null,\"running\":false,\"st"
+}

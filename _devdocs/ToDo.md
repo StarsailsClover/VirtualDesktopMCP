@@ -238,14 +238,16 @@
 
 ## v26.0 Alpha 18（历史导出 JSON / CSV + SSE 流式主动消息）
 
-- [ ] 版本升到 `26.0.0-alpha.18`（Cargo.toml / Cargo.lock、monitor package.json / lock、mcp-client 默认 clientVersion）
-- [ ] `task-history.cjs`：`buildExport(entries, format, now)`（JSON 完整结构；CSV 带 BOM、CRLF、转义、state/day/failed_* 列）、`exportHistory(file, format, { exportDir, now })`（只接受 json/csv，文件名 `task-history-YYYYMMDD-HHmmss-SSS.<ext>`，冲突加序号）
-- [ ] 主进程 `vdmcp:history:export` IPC（受信任来源 + 格式白名单 + 导出目录 `VDMCP_MONITOR_EXPORT_DIR` / smoke 旁 `exports` / `<userData>/exports`）；preload `history.export(format)`；`types.ts` 类型
-- [ ] `TaskPanel.tsx`：历史区头部「导出 JSON / 导出 CSV」纯文字操作（hairline，无卡片/胶囊）+ 行内导出结果提示（`.task-history-export-note`，显示文件名与条数），snapshot 增加 `history_export`；`app.css` 新样式与键盘焦点
-- [ ] 单测 `task-history.test.mjs`：JSON/CSV 内容与转义、BOM、空历史、非法格式、文件名唯一、旧记录 error=null
-- [ ] `vdmcp-http`：`EventHub` / `EventSink` + `LineHandler::event_hub()`；`GET /mcp`（需 `Accept: text/event-stream`）建立每会话单条 SSE 流，`event: message` + `data: <json-rpc>`，keep-alive 注释，`DELETE` 关流，第二条 GET → 409，缺 Accept → 406，HEAD 不受影响；单元测试
-- [ ] Harness：`Server` 持有 `EventHub`，`Harness` 在 `vd_task_start` / `run(wait:true|false)` / 每步 progress / 完成 / `rename` / `close` / `set_max_running` 时发 `notifications/vdmcp/task` 与 `notifications/vdmcp/cap`；HTTP 集成测试收到 cap 事件与 SSE 生命周期
-- [ ] README EN/ZH（HTTP 文档 GET /mcp SSE、通知方法契约、历史导出位置）、ARCHITECTURE Alpha 18 章节、CHANGELOG、devdoc、`docs/evidence/alpha18/README.md`
-- [ ] Linux VM：`cargo test --workspace`、`npm test`、`npm run build`、`cargo build --workspace --release`、预置历史 + 导出/SSE 验证、`npm run dist:linux` 验证
-- [ ] Windows 真机：开发版 E2E（导出 JSON/CSV 按钮落盘校验 + 失败/完成历史、SSE 任务事件流实测）、回归、打包与打包版/静默安装验证
-- [ ] 提交（代码 + 证据 + 文档）、bundle 同步、VM 推送远端并核对两端 SHA；截图交付
+- [x] 版本升到 `26.0.0-alpha.18`（Cargo.toml / Cargo.lock、monitor package.json / lock、mcp-client 默认 clientVersion）
+- [x] `task-history.cjs`：`buildExport(entries, format, now)`（JSON 完整结构；CSV 带 BOM、CRLF、转义、state/day/failed_* 列）、`exportHistory(file, format, { exportDir, now })`（只接受 json/csv，文件名 `task-history-YYYYMMDD-HHmmss-SSS.<ext>`，冲突加序号）
+- [x] 主进程 `vdmcp:history:export` IPC（受信任来源 + 格式白名单 + 导出目录 `VDMCP_MONITOR_EXPORT_DIR` / smoke 旁 `exports` / `<userData>/exports`）；preload `history.export(format)`；`types.ts` 类型
+- [x] `TaskPanel.tsx`：历史区头部「导出 JSON / 导出 CSV」纯文字操作（hairline，无卡片/胶囊）+ 行内导出结果提示（`.task-history-export-note`，显示文件名与条数），snapshot 增加 `history_export`；`app.css` 新样式与键盘焦点
+- [x] 单测 `task-history.test.mjs`：JSON/CSV 内容与转义、BOM、空历史、非法格式、文件名唯一、旧记录 error=null
+- [x] `vdmcp-http`：`EventHub` / `EventSink` + `LineHandler::event_hub()`；`GET /mcp`（需 `Accept: text/event-stream`）建立每会话单条 SSE 流，`event: message` + `data: <json-rpc>`，keep-alive 注释，`DELETE` 关流，第二条 GET → 409，缺 Accept → 406，HEAD 不受影响；单元测试
+- [x] Harness：`Server` 持有 `EventHub`，`Harness` 在 `vd_task_start` / `run(wait:true|false)` / 每步 progress / 完成 / `rename` / `close` / `set_max_running` 时发 `notifications/vdmcp/task` 与 `notifications/vdmcp/cap`；HTTP 集成测试收到 cap 事件与 SSE 生命周期
+- [x] README EN/ZH（HTTP 文档 GET /mcp SSE、通知方法契约、历史导出位置）、ARCHITECTURE Alpha 18 章节、CHANGELOG、devdoc、`docs/evidence/alpha18/README.md`
+- [x] Linux VM：`cargo test --workspace`、`npm test`、`npm run build`、`cargo build --workspace --release`、预置历史 + 导出/SSE 验证、`npm run dist:linux` 验证
+- [x] Windows 真机：开发版 E2E（导出 JSON/CSV 按钮落盘校验 + 失败/完成历史、SSE 任务事件流实测）、回归、打包与打包版/静默安装验证
+- [x] 提交（代码 + 证据 + 文档）、bundle 同步、VM 推送远端并核对两端 SHA；截图交付
+
+完成记录：`1a74aca`（历史导出 + SSE 传输 + Harness 通知 + 单测 + Linux 证据）；Windows 真机 / 打包 / 安装证据与文档在其后一次提交。

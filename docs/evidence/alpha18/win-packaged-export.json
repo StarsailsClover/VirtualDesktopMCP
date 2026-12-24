@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "exported_at": "2026-12-24T10:07:41.939Z",
+  "count": 2,
+  "entries": [
+    {
+      "id": "b4eaa987-b7aa-4204-8ec3-583421b62bc7",
+      "task_id": "task-2",
+      "goal": "历史 B：失败的计划",
+      "desktop": "vdmcp-37176-0",
+      "ok": false,
+      "cancelled": false,
+      "executed": 2,
+      "total": 2,
+      "ms": 236,
+      "failed_step": {
+        "index": 1,
+        "op": "expect",
+        "error": "no control shows text \"Alpha16-不存在的控件文本\""
+      },
+      "recorded_at": 1798106847336
+    },
+    {
+      "id": "036ea1e8-494a-494f-a51c-ede6c10e6891",
+      "task_id": "task-1",
+      "goal": "历史 A：通过的计划",
+      "desktop": "vdmcp-4256-0",
+      "ok": true,
+      "cancelled": false,
+      "executed": 3,
+      "total": 3,
+      "ms": 948,
+      "failed_step": null,
+      "recorded_at": 1798106845026
+    }
+  ]
+}

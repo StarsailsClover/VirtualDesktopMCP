@@ -359,7 +359,7 @@ desktop without taking ownership:
   `initialize` POST → 200 JSON + `Mcp-Session-Id` (32 hex); later POSTs must
   carry the session header (request → 200 JSON, notification or client
   response → 202 empty; missing → 400, unknown/terminated → 404); `DELETE`
-  terminates (204); `GET`/others → 405 `Allow: POST, DELETE`. Session state is
+  terminates (204); `GET`/others → 405 `Allow: POST, DELETE` (Alpha 18 turns `GET /mcp` into the SSE stream; see Alpha 18). Session state is
   `Arc<Mutex<Server>>`, one thread per connection, `Connection: close`.
   Guards: local-only `Origin` (403), optional Bearer token (401 with
   `WWW-Authenticate`), `MCP-Protocol-Version` allow-list, 16 KB / 100 headers,
@@ -437,7 +437,7 @@ desktop without taking ownership:
   and guards are unchanged: `/mcp` only (query ignored), 32-hex
   `Mcp-Session-Id` (two salted `RandomState` hashes → 128 bits), `202` for
   notifications/client responses, `DELETE` → `204` (missing header `400`,
-  unknown session `404`), `GET` → `405` + `Allow: POST, DELETE`, loopback
+  unknown session `404`), `GET` → `405` + `Allow: POST, DELETE` (Alpha 18 turns `GET` into the SSE stream; see Alpha 18), loopback
   `Origin` only (`localhost`, `127.0.0.1`, `[::1]` → else `403`), optional
   Bearer token (`401` + `WWW-Authenticate: Bearer realm="<name>"`),
   `MCP-Protocol-Version` in `2025-06-18` / `2025-03-26` / `2024-11-05`,
@@ -1124,10 +1124,121 @@ hosted child (on the private desktop)
 - Design record: `_devdocs/alpha17-history-failure-reason-day-groups.md`;
   evidence README: `docs/evidence/alpha17/README.md`.
 
+## Alpha 18 — history export (JSON / CSV) + SSE server-initiated messages
+
+### History export (`monitor/electron/task-history.cjs`, `TaskPanel.tsx`)
+
+- `buildExport(entries, format, now)` / `exportHistory(file, format, {exportDir, now})`:
+  only `json` / `csv`; exports the **whole** persisted store (newest first,
+  independent of the active UI filter). JSON is `{version:1, exported_at,
+  count, entries}` (2-space pretty + trailing newline). CSV is UTF-8 with BOM,
+  CRLF rows, RFC 4180 quoting only when needed, columns `recorded_at
+  (ISO-8601), recorded_at_ms, day (local YYYY-MM-DD), state
+  (completed|cancelled|failed), task_id, goal, desktop, executed, total, ms,
+  failed_index, failed_op, failed_error`. File name
+  `task-history-YYYYMMDD-HHmmss-SSS.<ext>` (local time), collision suffixes
+  `-2`, `-3`, …; directory created recursively; empty store exports `count:0`
+  (CSV still has the header). Clearing the history deletes only the store file.
+- Main process: `historyExportDir()` → `VDMCP_MONITOR_EXPORT_DIR`, else (smoke
+  mode) `<screenshot dir>/exports`, else `<userData>/exports`; IPC
+  `vdmcp:history:export` with the trusted-sender check; preload exposes
+  `window.vdmcp.history.export(format)`.
+- Renderer: plain-text hairline buttons 「导出 JSON」 / 「导出 CSV」
+  (`data-action="task-history-export-json"` / `-csv`, disabled while a write
+  is pending) next to 清空, and one inline note `.task-history-export-note`
+  (`已导出 <filename>（N 条）`, `title` = full path). Snapshot adds
+  `history_export {format, filename, path, count} | null`; clearing resets it.
+  No card / pill / badge / toast.
+
+### SSE on `GET /mcp` (`crates/vdmcp-http/src/lib.rs`)
+
+- `LineHandler::event_hub(&self) -> Option<EventHub>` (default `None`) is read
+  once right after `initialize` creates the session handler. `EventHub` is a
+  cloneable outlet holding at most one attached `EventSink` (an
+  `mpsc::Sender<String>`), with `send`, `send_json`,
+  `send_notification(method, params)`, `send_request(id, method, params)` and
+  `is_attached()`. Pushes with no attached stream (or after the client went
+  away) return `false` and are dropped — best-effort, no replay buffer.
+- `GET /mcp` requires `Mcp-Session-Id` (missing 400, unknown 404) and
+  `Accept` containing `text/event-stream` as a media type (parameters ignored,
+  comma-separated list allowed; otherwise 406). One stream per session: a
+  concurrent second GET → 409 Conflict. Success returns `200`,
+  `Content-Type: text/event-stream; charset=utf-8`, `Cache-Control: no-cache`,
+  `Connection: close`, `X-Accel-Buffering: no`, then `: connected`.
+- Frames: `event: message` + `data: <json-rpc>` per line of the payload;
+  `: keep-alive` comment after the heartbeat interval without writes (default
+  `SSE_HEARTBEAT = 15 s`, `HttpServer::with_heartbeat` for tests). No `id:` /
+  `retry:` fields, no `Last-Event-ID` replay.
+- `Session` now owns `handler: Arc<Mutex<T>>`, the hub, the single-stream flag
+  and a closed flag; `SseStream` holds only the hub / flags / receiver, never
+  the handler. While a stream is open `POST /mcp` keeps working on the same
+  session. `DELETE /mcp` drops the session handler immediately, detaches the
+  sink and closes the socket (EOF); hub pushes return `false` afterwards. A
+  client disconnect is detected through a 2 ms read timeout + `peek`, which
+  detaches the sink and clears the single-stream flag so a later GET can
+  re-attach. `RouteReply { Response, Sse }` lets `route` return either;
+  `Allow` is now `POST, GET, DELETE`.
+- `vdmcp-mcp` does not override `event_hub` (always `None`): its SSE stream is
+  valid, writes `: connected` and heartbeats, and never carries notifications.
+
+### Harness notifications (`crates/vdmcp-harness/src/lib.rs`)
+
+- `Server` owns the `EventHub` returned from `event_hub()` and installs a clone
+  into its `Harness` (`set_event_hub`); every `TaskCell` carries a hub clone
+  so the background worker emits without borrowing the harness.
+- `notifications/vdmcp/task` params `{event, task_id, task, step?}`, with
+  `task` shaped exactly like a `vd_task_status {}` list row (`task_id, goal,
+  desktop, state, running, current_op, executed, total, pid, window,
+  step_count, ok_count, failed_count, last_run`). Events: `started`
+  (`vd_task_start`), `running` (`vd_task_run`, sync and `wait:false`),
+  `progress` (after each executed step in sync run, background worker and
+  `vd_task_step`, carrying `step: {index, op, ok, error, ms}`), `finished`
+  (run ended, success / failure / cancelled; `task.last_run` present),
+  `renamed` (`vd_task_rename`, new `task.goal`), `closed` (`vd_task_close`,
+  `task` omitted). The background worker emits `finished` before waking
+  waiters so a concurrent `vd_task_close` cannot deliver `closed` first.
+- `notifications/vdmcp/cap` params `{max_running, running_count}`, emitted
+  only after `vd_task_set_max_running` succeeds.
+- Stdio mode uses a detached hub (pushes are no-ops). Sync `vd_task_run` mirrors
+  the running state into `TaskView` and publishes after each step so the SSE
+  rows carry live counts.
+
+### Tests and verification
+
+- Unit: `npm test` **28/28** (+4 export cases). Rust: `cargo test --workspace`
+  **51** tests green — core 7, harness lib 9 (+ `http_sse_stream_receives_cap_notification`),
+  harness parallel 11, vdmcp-http 8 (+ `sse_stream_pushes_server_initiated_messages_and_heartbeats`,
+  which covers hub pushes, multi-line data framing, heartbeat, 409, DELETE
+  detach, and the existing handler-drop test now also holds an open SSE stream),
+  vdmcp-mcp 10, vdmcp-uia stub 6.
+- `monitor/scripts/verify-harness-sse.mjs`: spawns `vdmcp-harness --http
+  127.0.0.1:0 --no-private-desktop`, opens the SSE stream, checks cap on
+  `set_max_running`, 409 on a second GET, EOF after DELETE; with `--tasks`
+  runs a real background plan and asserts `started → running → progress ×2 →
+  finished → renamed → closed` plus a cap push after the lifecycle. Runs:
+  `docs/evidence/alpha18/linux-harness-sse.json`, `win-harness-sse.json`,
+  `win-packaged-harness-sse.json` (all `ok:true`, 9 SSE frames in task mode).
+- Monitor E2E `prelude-task-history-e2e.js` `verify` now clicks both export
+  buttons while a filter leaves one visible row, asserts the snapshot
+  `history_export` and inline note, and keeps the filter state; exported files
+  are validated independently (BOM, CRLF, 13 columns, 2 rows, failure reason,
+  null failed step for the ok row) on Linux dev/packaged and Windows
+  dev/packaged/installed. Windows dev four-process record → verify (light) →
+  verify-dark → clear all `ok:true`; packaged record/verify/clear and silent
+  install verify `ok:true`, uninstall clean (0 residual processes); 9/9 older
+  preludes pass.
+- Packages: Windows setup 122,602,606 B; `win-unpacked` 79 files /
+  378,817,197 B (`vdmcp-harness.exe` 882,688 B, `vdmcp-mcp.exe` 2,298,368 B).
+  Linux AppImage 127,384,743 B; `linux-unpacked` 74 files / `du -sb`
+  291,257,219 B (file-size sum 291,240,835 B; `vdmcp-harness` 892,256 B,
+  `vdmcp-mcp` 2,226,304 B).
+- Design record: `_devdocs/alpha18-history-export-sse-notifications.md`;
+  evidence README: `docs/evidence/alpha18/README.md`.
+
 ## Next layers (not yet implemented)
-- Alpha 18+: history export (JSON / CSV); SSE streaming / server-initiated
-  messages, code signing and macOS verification; optional custom name / reuse
-  for the harness host desktop.
+- Hardening, code signing and macOS verification; optional monitor consumption
+  of the harness SSE stream (the task console keeps polling `vd_task_status`);
+  optional custom name / reuse for the harness host desktop.
 
 ## Measured quirks (Windows 11 10.0.28020, 125% scaling)
 
