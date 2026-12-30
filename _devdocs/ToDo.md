@@ -265,6 +265,6 @@
 - [x] Windows 11 真机：9 个既有 prelude（main / palette / task / parallel / polish(MAX_RUNNING=2) / branches / state-cap(MAX_RUNNING=1) / live / attach）全部 exit 0、`ok:true`；真实历史 `record → verify-real → verify-dark` 全部 `ok:true`；打包 `win-unpacked` verify `ok:true`、快照 `version: 26.0.0-alpha.19`
 - [x] Windows 打包：setup 122,518,096 B；`win-unpacked` 77 文件 / 378,652,818 B（harness 882,688 B、mcp 2,298,368 B）；本轮未重复 NSIS 静默安装/卸载验证（安装配置未变，Alpha 18 已验证）
 - [x] 文档：CHANGELOG、README EN/ZH、ARCHITECTURE（Alpha 19 章节 + 布局覆盖特异性记录）、`_devdocs/alpha19-monitor-ui-redesign.md`（ByeSlop 10 条 + 六层 + 保留信息清单 + 键盘/双宽度走查）、`docs/evidence/alpha19/README.md`、ToDo 勾选
-- [ ] 提交文档与全部证据、bundle 同步 Windows、push 远端 `v26.0` 并核对两端 SHA（代码提交 `875ac48` 已同步 Windows）；截图交付
+- [x] 提交文档与全部证据（`6480aa1`）、bundle 同步 Windows、push 远端 `v26.0` 并核对两端 SHA 一致（代码 `875ac48` + 文档证据 `6480aa1`）；截图交付
 
 完成记录：代码提交 `875ac48`（tokens / app.css / App / WindowStage / Sidebar / TaskPanel / 日期单测 + 版本升至 alpha.19）；Windows 证据临时分支 `def46f3`，Linux 与 Windows 证据及文档在后续文档提交。
