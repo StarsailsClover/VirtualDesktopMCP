@@ -237,8 +237,10 @@ test("CSV export has a UTF-8 BOM, CRLF rows, header and RFC 4180 escaping", () =
   assert.equal(rows.length, 3);
   assert.deepEqual(rows[0], store.CSV_COLUMNS);
   const [b, a] = rows.slice(1);
-  assert.deepEqual(b.slice(2), [
-    store.localDay(now),
+  // The day column belongs to the entry's recorded_at, not the export timestamp:
+  // assert against the row's own timestamp so the test never depends on "today".
+  assert.equal(b[2], store.localDay(Number(b[1])));
+  assert.deepEqual(b.slice(3), [
     "failed",
     "task-2",
     '点"开始", 然后\n等待',

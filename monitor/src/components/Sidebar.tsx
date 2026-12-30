@@ -56,7 +56,7 @@ export function Sidebar(props: Props) {
     <aside className="rail sidebar" aria-label="私有桌面">
       <div className="side-brand">
         <span className="brand-mark" aria-hidden="true">
-          <Monitor size={15} strokeWidth={2} />
+          <Monitor size={15} strokeWidth={1.8} />
         </span>
         <div className="brand-text">
           <span className="brand-name">VirtualDesktopMCP</span>
@@ -162,7 +162,7 @@ export function Sidebar(props: Props) {
 
       <div className="side-foot">
         <p className="side-note" title="私有桌面只隔离窗口的输入与可见性，不是安全沙箱；不会占用你主桌面的鼠标和键盘。">
-          仅隔离输入与可见性，非安全沙箱
+          隔离输入与可见性，非安全沙箱
         </p>
         <div className="side-foot-row">
           <span className="side-status" role="status" aria-live="polite" title={error ?? status?.server ?? undefined}>

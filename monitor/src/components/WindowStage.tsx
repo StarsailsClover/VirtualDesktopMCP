@@ -164,7 +164,7 @@ export function WindowStage(props: Props) {
               <Monitor size={18} />
             </span>
             <h3 className="empty-title">还没有私有桌面</h3>
-            <p className="empty-text">新建一个独立于主桌面的 Windows 桌面，让 Agent 在其中启动程序、扫描控件并操作窗口。</p>
+            <p className="empty-text">供 Agent 启动程序并操作窗口，不占用你的主桌面。</p>
             <button type="button" className="btn btn-primary" onClick={onNewDesktop} disabled={busy === "open"}>
               {busy === "open" ? <LoaderCircle size={14} className="spin" /> : <Monitor size={14} />}
               新建私有桌面
@@ -181,7 +181,7 @@ export function WindowStage(props: Props) {
               <AppWindow size={18} />
             </span>
             <h3 className="empty-title">桌面里还没有窗口</h3>
-            <p className="empty-text">在「操作」里启动一个程序，它只会出现在当前私有桌面里，不会弹到你的屏幕上。</p>
+            <p className="empty-text">在「操作」中启动程序，窗口只会出现在这个私有桌面里。</p>
             <button type="button" className="btn" onClick={onFocusLaunch}>
               <Play size={13} />
               启动程序
@@ -193,14 +193,22 @@ export function WindowStage(props: Props) {
               <Camera size={18} />
             </span>
             <h3 className="empty-title">还没有画面</h3>
-            <p className="empty-text">点一下「截屏」，捕获这个窗口的当前画面。</p>
+            <p className="empty-text">打开实时刷新，或手动截取当前窗口。</p>
             <button type="button" className="btn btn-primary" onClick={onCapture} disabled={!hwnd || capturing}>
               {capturing ? <LoaderCircle size={14} className="spin" /> : <Camera size={14} />}
               截屏
             </button>
           </div>
         ) : (
-          <img className="shot-img" key={shot.seq} src={shot.url} alt={`桌面 ${desktop} 的窗口截图`} draggable={false} />
+          <img
+            className="shot-img"
+            key={shot.seq}
+            src={shot.url}
+            alt={`桌面 ${desktop} 的窗口截图`}
+            width={shot.meta.width}
+            height={shot.meta.height}
+            draggable={false}
+          />
         )}
       </div>
     </section>

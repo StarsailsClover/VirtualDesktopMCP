@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: LicenseRef-AGPLNC-3.0
    Copyright (c) 2026 StarsailsClover
-   VirtualDesktopMCP monitor — design tokens (Alpha 8, Sails design system).
+   VirtualDesktopMCP monitor — design tokens (Alpha 19, Sails design system).
    One ink family, one warm neutral surface scale, one accent (presence / focus only).
    Radius is concentric (r = R − p). Type: serif display + sans body + mono data. */
 
@@ -14,20 +14,24 @@
 
   /* Surfaces — warm paper, light theme. `--side` is the sidebar plane,
      `--well` the recessed preview stage. No decorative gradients or dots. */
-  --bg: #f2f1ed;
-  --side: #e9e7e1;
-  --surface-1: #fbfaf8;
-  --surface-2: #e4e1da;
-  --surface-3: #d9d6cd;
-  --well: #e2e0d9;
-  --tint-hover: rgba(24, 23, 20, 0.05);
+  --bg: #f3f2ee;
+  --side: #eceae4;
+  --surface-1: #fcfbf9;
+  --surface-2: #e7e4dd;
+  --surface-3: #dbd8d0;
+  --well: #eae8e2;
+  --tint-hover: rgba(24, 23, 20, 0.045);
   --tint-active: #fbfaf8;
-  --line: rgba(24, 23, 20, 0.08);
-  --line-strong: rgba(24, 23, 20, 0.15);
-  --ink: #1a1917;
+  --line: rgba(24, 23, 20, 0.09);
+  --line-strong: rgba(24, 23, 20, 0.16);
+  --ink: #181714;
   --ink-2: #55524b;
-  --ink-3: #8a857b;
+  --ink-3: #8b867c;
   --ink-invert: #fbfaf8;
+  /* Brand tile stays light in both themes: white tile + dark monitor glyph. */
+  --brand-bg: #ffffff;
+  --brand-ink: #1a1917;
+  --brand-line: rgba(24, 23, 20, 0.14);
 
   /* Accent: presence & focus only */
   --accent: #3557d4;
@@ -42,12 +46,12 @@
   --danger: #b33a2e;
   --danger-soft: rgba(179, 58, 46, 0.09);
 
-  /* Radii — concentric */
-  --r-xl: 16px;
-  --r-lg: 12px;
-  --r-md: 9px;
-  --r-sm: 7px;
-  --r-xs: 5px;
+  /* Radii — concentric (R − p kept in step) */
+  --r-xl: 14px;
+  --r-lg: 10px;
+  --r-md: 8px;
+  --r-sm: 6px;
+  --r-xs: 4px;
 
   --shadow-1: 0 1px 2px rgba(25, 22, 16, 0.05);
   --shadow-pop: 0 1px 2px rgba(25, 22, 16, 0.06), 0 24px 60px -28px rgba(25, 22, 16, 0.42);
@@ -64,10 +68,10 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0f1114;
-  --side: #131619;
-  --surface-1: #171a1f;
-  --surface-2: #1e2228;
+  --bg: #0e1013;
+  --side: #121518;
+  --surface-1: #15181c;
+  --surface-2: #1d2127;
   --surface-3: #272c34;
   --well: #0a0c0e;
   --tint-hover: rgba(255, 255, 255, 0.05);

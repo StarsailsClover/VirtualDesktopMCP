@@ -7,14 +7,17 @@
    warm neutrals, one accent for presence & focus.
 
    Workbench grid: 12 columns × 24 rows. Stage rows 1–15 · dock rows 16–24;
-   with the task console open the dock grows (stage 1–9 · dock 10–24). */
+   with the task console open the dock grows (stage 1–9 · dock 10–24).
+   Alpha 19: with no private desktop yet the stage collapses to a compact strip
+   so the dock (and the task console) owns the screen; the brand tile is a
+   white tile + dark monitor glyph in both themes. */
 
 /* ───────────────────────── Shell ───────────────────────── */
 
 .app {
   height: 100vh;
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-columns: 224px minmax(0, 1fr);
   background: var(--bg);
 }
 
@@ -26,25 +29,27 @@
   min-height: 0;
   background: var(--side);
   border-right: 1px solid var(--line);
-  padding: 16px 10px 10px;
+  padding: 14px 10px 10px;
 }
 
 .side-brand {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 0 8px 18px;
+  padding: 0 7px 16px;
   min-width: 0;
 }
 
 .brand-mark {
   width: 26px;
   height: 26px;
-  border-radius: 8px;
+  border-radius: 7px;
   display: grid;
   place-items: center;
-  background: var(--ink);
-  color: var(--ink-invert);
+  background: var(--brand-bg);
+  color: var(--brand-ink);
+  border: 1px solid var(--brand-line);
+  box-shadow: var(--shadow-1);
   flex: none;
 }
 
@@ -57,7 +62,7 @@
 
 .brand-name {
   font-family: var(--font-display);
-  font-size: 15.5px;
+  font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.01em;
   white-space: nowrap;
@@ -66,7 +71,7 @@
 }
 
 .brand-sub {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--ink-3);
   margin-top: 2px;
 }
@@ -128,9 +133,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
+  height: 32px;
   padding: 0 4px 0 9px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   cursor: pointer;
   color: var(--ink-2);
   transition:
@@ -146,15 +151,14 @@
 .desktop-item.is-active {
   background: var(--tint-active);
   color: var(--ink);
-  box-shadow: var(--shadow-1);
 }
 
 .desktop-item.is-active::before {
   content: "";
   position: absolute;
   left: 0;
-  top: 9px;
-  bottom: 9px;
+  top: 8px;
+  bottom: 8px;
   width: 2px;
   border-radius: 2px;
   background: var(--accent);
@@ -228,9 +232,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
+  height: 32px;
   padding: 0 2px 0 9px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   color: var(--ink-2);
 }
 
@@ -273,8 +277,8 @@
 .side-foot {
   flex: none;
   border-top: 1px solid var(--line);
-  margin-top: 10px;
-  padding: 10px 4px 0 8px;
+  margin-top: 8px;
+  padding: 9px 4px 0 8px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -282,7 +286,7 @@
 
 .side-note {
   margin: 0;
-  font-size: 10.5px;
+  font-size: 10px;
   line-height: 1.4;
   color: var(--ink-3);
   white-space: nowrap;
@@ -360,13 +364,13 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 8px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--r-sm);
   border: 1px solid var(--line-strong);
   background: transparent;
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -402,10 +406,10 @@
 }
 
 .btn-sm {
-  height: 28px;
-  padding: 0 9px;
-  font-size: 12px;
-  border-radius: 7px;
+  height: 27px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  border-radius: var(--r-sm);
 }
 
 .btn-ghost,
@@ -427,11 +431,11 @@
 }
 
 .icon-btn {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   display: inline-grid;
   place-items: center;
   background: transparent;
@@ -456,11 +460,11 @@
 .kbd-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 9px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--ink-3);
   font-size: 11.5px;
@@ -478,20 +482,25 @@
 
 .kbd-btn kbd {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   letter-spacing: 0.01em;
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--ink-3);
 }
 
 .input {
-  height: 32px;
+  height: 30px;
   min-width: 0;
   width: 100%;
-  padding: 0 10px;
-  border-radius: 8px;
+  padding: 0 9px;
+  border-radius: var(--r-sm);
   border: 1px solid var(--line-strong);
   background: var(--surface-1);
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: 12px;
   outline: none;
   transition:
     border-color var(--dur-1) var(--ease-out),
@@ -553,7 +562,7 @@ select.input {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   grid-template-rows: repeat(24, minmax(0, 1fr));
-  padding: 0 22px 14px;
+  padding: 0 20px 12px;
 }
 
 .stage {
@@ -563,19 +572,61 @@ select.input {
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  padding-top: 8px;
+  padding-top: 6px;
 }
 
 .workbench.is-tasks .stage {
   grid-row: 1 / span 9;
 }
 
+/* Alpha 19: no private desktop yet → the stage shrinks to a compact strip and
+   the dock (task console) gets the screen. */
+.workbench.no-desktop .stage,
+.workbench.is-tasks.no-desktop .stage {
+  grid-row: 1 / span 4;
+}
+
+.workbench.no-desktop .dock,
+.workbench.is-tasks.no-desktop .dock {
+  grid-row: 5 / span 20;
+}
+
+.no-desktop .stage-head {
+  align-items: center;
+  padding-bottom: 6px;
+}
+
+.no-desktop .stage-eyebrow {
+  display: none;
+}
+
+.no-desktop .window-title {
+  font-size: 18px;
+}
+
+.no-desktop .stage-actions .btn,
+.no-desktop .stage-actions .kbd-btn {
+  height: 26px;
+}
+
+.no-desktop .banner {
+  align-items: center;
+  padding: 4px 9px;
+  margin-bottom: 6px;
+  border-radius: var(--r-sm);
+  font-size: 11.5px;
+}
+
+.no-desktop .banner svg {
+  margin-top: 0;
+}
+
 .stage-head {
   flex: none;
   display: flex;
   align-items: flex-end;
-  gap: 18px;
-  padding: 0 2px 12px;
+  gap: 16px;
+  padding: 0 2px 10px;
   min-width: 0;
 }
 
@@ -589,7 +640,7 @@ select.input {
 }
 
 .stage-eyebrow {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--ink-3);
   white-space: nowrap;
   overflow: hidden;
@@ -599,7 +650,7 @@ select.input {
 
 .window-title {
   font-family: var(--font-display);
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.012em;
   line-height: 1.2;
@@ -627,13 +678,13 @@ select.input {
 
 .win-tab {
   position: relative;
-  height: 28px;
+  height: 26px;
   padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--ink-3);
-  font-size: 12.5px;
+  font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
   max-width: 160px;
@@ -667,8 +718,9 @@ select.input {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
   flex: none;
+  padding-bottom: 1px;
 }
 
 .banner {
@@ -676,11 +728,11 @@ select.input {
   display: flex;
   gap: 7px;
   align-items: flex-start;
-  padding: 9px 12px;
-  border-radius: 10px;
-  font-size: 12.5px;
+  padding: 7px 10px;
+  border-radius: var(--r-md);
+  font-size: 12px;
   line-height: 1.45;
-  margin: 0 0 10px;
+  margin: 0 0 8px;
 }
 
 .banner svg {
@@ -704,17 +756,67 @@ select.input {
   min-height: 0;
   border-radius: var(--r-xl);
   background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--line);
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
+/* No desktop: one horizontal strip instead of a giant empty card. */
+.no-desktop .viewport {
+  flex: 1 1 auto;
+  min-height: 44px;
+  border-radius: var(--r-md);
+}
+
+.no-desktop .empty {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 10px;
+  max-width: none;
+  width: 100%;
+  height: 100%;
+  padding: 0 14px;
+}
+
+.no-desktop .empty-icon {
+  display: none;
+}
+
+.no-desktop .empty-title {
+  flex: none;
+  font-size: 15px;
+  line-height: 1.2;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.no-desktop .empty-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.no-desktop .empty .btn {
+  flex: none;
+  margin-top: 0;
+  height: 28px;
+}
+
 .shot-img {
   max-width: calc(100% - 56px);
   max-height: calc(100% - 44px);
   display: block;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   box-shadow: var(--shadow-shot);
   object-fit: contain;
   user-select: none;
@@ -739,26 +841,21 @@ select.input {
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 8px;
-  padding: 24px;
-  max-width: 400px;
+  gap: 6px;
+  padding: 20px;
+  max-width: 380px;
 }
 
 .empty-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
   display: grid;
   place-items: center;
-  background: var(--surface-1);
-  color: var(--ink-2);
-  margin-bottom: 4px;
-  box-shadow: var(--shadow-1);
+  color: var(--ink-3);
+  margin-bottom: 2px;
 }
 
 .empty-title {
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.01em;
   margin: 0;
@@ -767,12 +864,12 @@ select.input {
 .empty-text {
   margin: 0;
   color: var(--ink-2);
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: 12.5px;
+  line-height: 1.55;
 }
 
 .empty .btn {
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 /* ───────────────────────── Dock ───────────────────────── */
@@ -785,7 +882,7 @@ select.input {
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--line);
-  padding-top: 4px;
+  padding-top: 2px;
 }
 
 .workbench.is-tasks .dock {
@@ -796,8 +893,8 @@ select.input {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 12px;
-  height: 40px;
+  gap: 10px;
+  height: 36px;
   padding: 0 2px;
   min-width: 0;
 }
@@ -820,7 +917,7 @@ select.input {
   border: 0;
   background: transparent;
   color: var(--ink-3);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -880,14 +977,14 @@ select.input {
 
 /* Live refresh toggle: plain text, accent only while it is on (presence). */
 .tool-toggle {
-  height: 30px;
+  height: 28px;
   padding: 0 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--ink-3);
   font-size: 11.5px;
-  line-height: 30px;
+  line-height: 28px;
   cursor: pointer;
   flex: none;
   transition:
@@ -1074,10 +1171,10 @@ select.input {
 
 .drawer.inspector {
   position: absolute;
-  top: 10px;
-  right: 16px;
-  bottom: 16px;
-  width: 368px;
+  top: 8px;
+  right: 14px;
+  bottom: 14px;
+  width: 356px;
   max-width: calc(100% - 32px);
   z-index: 40;
   display: flex;
@@ -1107,7 +1204,7 @@ select.input {
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  padding: 16px 12px 10px 18px;
+  padding: 13px 10px 8px 16px;
 }
 
 .drawer-heading {
@@ -1127,7 +1224,7 @@ select.input {
 
 .drawer-title {
   font-family: var(--font-display);
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.25;
@@ -1138,10 +1235,10 @@ select.input {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 18px 16px;
+  padding: 2px 16px 14px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
 }
 
 .section {
@@ -1151,7 +1248,7 @@ select.input {
 }
 
 .section + .section {
-  padding-top: 18px;
+  padding-top: 14px;
   border-top: 1px solid var(--line);
 }
 
@@ -1186,8 +1283,7 @@ select.input {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 2px 0 2px 10px;
-  border-left: 2px solid var(--line-strong);
+  padding: 2px 0;
   animation: card-in var(--dur-2) var(--ease-out) both;
 }
 
@@ -1258,7 +1354,7 @@ select.input {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 18px;
+  padding: 9px 16px;
   border-top: 1px solid var(--line);
   color: var(--ink-3);
   font-family: var(--font-mono);
@@ -1269,28 +1365,43 @@ select.input {
 
 /* ───────────────────────── Task console ───────────────────────── */
 
+/* Alpha 19: two-pane task console — tasks + history on the left, composer and
+   current-task detail on the right. Hairlines, no cards / badges / pills;
+   accent only marks selection, focus and progress. */
 .task-pane {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 4px 4px 16px;
+  gap: 12px;
+  padding: 6px 2px 16px;
 }
 
-/* Alpha 13: parallel task list — hairline rows, accent only as the selection
-   mark on the left edge. No cards, badges, pills or coloured dots. */
-.task-filter-row {
+.task-toolbar {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 6px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
 }
 
 .task-filter-input {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 220px;
+  max-width: 340px;
+  min-width: 150px;
   height: 28px;
-  padding: 0 8px;
+  padding: 0 10px;
   font-size: 12px;
+}
+
+.task-filter-select {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 116px;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  cursor: pointer;
 }
 
 .task-filter-toggle {
@@ -1298,7 +1409,7 @@ select.input {
   height: 28px;
   padding: 0 8px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--ink-3);
   font: inherit;
@@ -1325,27 +1436,6 @@ select.input {
   outline-offset: 1px;
 }
 
-.task-filter-row-sub {
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: -2px;
-}
-
-/* Alpha 15: state filter select + runtime concurrency cap control. Quiet
-   hairline controls, no pills; accent stays reserved for on/selected/focus.
-   `.input` sets width:100%, so the select and the cap input opt back out —
-   otherwise the select fills the row and shoves the cap control off-screen. */
-.task-filter-select {
-  flex: 0 1 auto;
-  width: auto;
-  max-width: 116px;
-  height: 28px;
-  padding: 0 4px 0 8px;
-  font-size: 11.5px;
-  color: var(--ink-2);
-  cursor: pointer;
-}
-
 .task-cap-group {
   margin-left: auto;
   flex: none;
@@ -1362,11 +1452,13 @@ select.input {
 }
 
 .task-cap-input {
-  width: 46px;
+  width: 44px;
   height: 28px;
   padding: 0 4px;
   font-size: 12px;
   text-align: center;
+  background: transparent;
+  border-color: var(--line);
   -moz-appearance: textfield;
 }
 
@@ -1379,8 +1471,8 @@ select.input {
   flex: none;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
+  border: 0;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--ink-2);
   font: inherit;
@@ -1389,8 +1481,7 @@ select.input {
   cursor: pointer;
   transition:
     color var(--dur-1) var(--ease-out),
-    background-color var(--dur-1) var(--ease-out),
-    border-color var(--dur-1) var(--ease-out);
+    background-color var(--dur-1) var(--ease-out);
 }
 
 .task-cap-apply:hover:not(:disabled) {
@@ -1408,9 +1499,58 @@ select.input {
   outline-offset: 1px;
 }
 
+.task-grid {
+  display: grid;
+  grid-template-columns: minmax(256px, 316px) minmax(0, 1fr);
+  column-gap: 24px;
+  align-items: start;
+  min-width: 0;
+}
+
+.task-grid.is-bare {
+  grid-template-columns: minmax(0, 720px);
+}
+
+.task-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding-right: 22px;
+  border-right: 1px solid var(--line);
+}
+
+.task-list-section,
+.task-history-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.task-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 26px;
+  min-width: 0;
+}
+
+.task-section-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  letter-spacing: 0.04em;
+}
+
+.task-section-count {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
 .task-filter-empty {
-  padding: 10px;
-  border-bottom: 1px solid var(--line);
+  padding: 10px 8px;
   font-size: 12px;
   color: var(--ink-3);
 }
@@ -1419,7 +1559,6 @@ select.input {
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--line);
-  margin-bottom: 2px;
 }
 
 .task-item-wrap {
@@ -1437,7 +1576,7 @@ select.input {
 
 .task-item-wrap.is-active {
   border-left-color: var(--accent);
-  background: var(--tint-active);
+  background: var(--tint-hover);
   color: var(--ink);
 }
 
@@ -1447,12 +1586,12 @@ select.input {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
-    "goal state"
+    "goal goal"
     "meta state";
-  column-gap: 14px;
-  row-gap: 1px;
+  column-gap: 12px;
+  row-gap: 2px;
   align-items: center;
-  padding: 7px 6px 7px 10px;
+  padding: 7px 4px 7px 9px;
   border: 0;
   background: transparent;
   color: inherit;
@@ -1492,7 +1631,7 @@ select.input {
   height: 26px;
   padding: 0 6px;
   border: 1px solid var(--accent-line);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--surface-1);
   color: var(--ink);
   font: inherit;
@@ -1509,9 +1648,9 @@ select.input {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
+  width: 26px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--ink-3);
   cursor: pointer;
@@ -1562,7 +1701,7 @@ select.input {
 .task-item-meta {
   grid-area: meta;
   min-width: 0;
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--ink-3);
   white-space: nowrap;
   overflow: hidden;
@@ -1593,36 +1732,44 @@ select.input {
   font-weight: 500;
 }
 
-.task-status-count {
-  color: var(--ink-3);
-  font-weight: 400;
-}
-
-.task-status-count.is-cap {
-  color: var(--danger);
-}
-
-/* Indeterminate-feeling only in content; linear easing is reserved for progress. */
-.task-progress {
+/* New-task composer + current-task detail: one right-hand column. */
+.task-main {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  width: 100%;
+  max-width: 920px;
+}
+
+.task-composer {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
-  margin-top: 4px;
+  min-width: 0;
 }
 
-.task-progress-track {
-  flex: 1;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--surface-2);
-  overflow: hidden;
+.task-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
 }
 
-.task-progress-fill {
-  height: 100%;
-  border-radius: 2px;
-  background: var(--accent);
-  transition: width var(--dur-2) linear;
+.task-field-label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.task-field-hint {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--ink-3);
 }
 
 .task-row {
@@ -1633,57 +1780,35 @@ select.input {
 
 .task-row .input {
   flex: 1;
+  height: 30px;
 }
 
 .task-row .btn {
   flex: none;
+  height: 30px;
 }
 
 .task-plan {
-  min-height: 84px;
-  max-height: 220px;
+  min-height: 88px;
+  max-height: 200px;
   resize: vertical;
   padding: 8px 10px;
   line-height: 1.55;
 }
 
-.task-actions {
+.task-detail {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.task-actions .btn {
-  flex: none;
-}
-
-.task-actions .push-right {
-  margin-left: auto;
-}
-
-.task-error {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  color: var(--danger);
-  font-size: 12.5px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.task-error svg {
-  flex: none;
-  margin-top: 2px;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
 }
 
 .task-status {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 10px 0;
+  gap: 4px;
+  padding: 9px 0 0;
   border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
   font-size: 12px;
   color: var(--ink-2);
 }
@@ -1702,10 +1827,84 @@ select.input {
   color: var(--ink-3);
 }
 
+.task-status-count {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+.task-status-count.is-cap {
+  color: var(--danger);
+}
+
 .task-status-meta {
   color: var(--ink-3);
   font-size: 11.5px;
   line-height: 1.55;
+}
+
+/* Linear easing is reserved for progress. */
+.task-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.task-progress-track {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.task-progress-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width var(--dur-2) linear;
+}
+
+.task-progress-text {
+  flex: none;
+  color: var(--ink-2);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.task-actions .btn {
+  flex: none;
+  height: 28px;
+}
+
+.task-actions .push-right {
+  margin-left: auto;
+}
+
+.task-actions .btn-ghost {
+  padding: 0 7px;
+}
+
+.task-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.task-error svg {
+  flex: none;
+  margin-top: 2px;
 }
 
 .task-runline {
@@ -1746,7 +1945,7 @@ select.input {
   display: block;
   max-width: 220px;
   max-height: 140px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   box-shadow: var(--shadow-1), 0 0 0 1px var(--line);
 }
 
@@ -1756,13 +1955,12 @@ select.input {
   overflow-wrap: anywhere;
 }
 
-/* Alpha 16: persisted task history — collapsible, read-only hairline rows
-   below the live list. Same type scale as .task-item; emphasis only on the
-   failed step text (danger), no cards / badges / coloured dots. */
+/* Persisted task history — read-only hairline rows, goal and state on one
+   line; day groups and the failing step's message carry the context. */
 .task-history-panel {
   display: flex;
   flex-direction: column;
-  margin-bottom: 2px;
+  min-width: 0;
 }
 
 .task-history-head {
@@ -1783,7 +1981,8 @@ select.input {
   background: transparent;
   color: var(--ink-2);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
+  font-weight: 500;
   cursor: pointer;
 }
 
@@ -1800,7 +1999,9 @@ select.input {
 
 .task-history-count {
   color: var(--ink-3);
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 400;
 }
 
 .task-history-actions {
@@ -1817,7 +2018,7 @@ select.input {
   background: transparent;
   color: var(--ink-3);
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 11px;
   cursor: pointer;
 }
 
@@ -1833,12 +2034,10 @@ select.input {
   cursor: default;
 }
 
-/* Alpha 18: inline result of the last export — plain 3rd-ink text, no toast
-   card, no badge; the full path lives in `title` (and the activity log). */
 .task-history-export-note {
-  padding: 4px 2px 6px;
+  padding: 2px 2px 6px;
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: 10.5px;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -1855,53 +2054,53 @@ select.input {
   color: var(--ink-3);
 }
 
-/* Alpha 17: day groups (今天 / 昨天 / YYYY-MM-DD) and the failing step's
-   error message — still hairline rows, still no cards / badges / colour dots. */
 .task-history-group {
   display: flex;
   flex-direction: column;
 }
 
 .task-history-day {
-  padding: 7px 2px 3px;
+  padding: 8px 2px 2px;
   color: var(--ink-3);
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
-}
-
-.task-history-day + .task-history-row {
-  padding-top: 4px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
 }
 
 .task-history-row {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 7px 2px 7px 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  row-gap: 1px;
+  align-items: baseline;
+  padding: 8px 2px 9px;
   border-bottom: 1px solid var(--line);
   color: var(--ink-2);
   font-size: 12px;
 }
 
-.task-history-goal {
-  color: var(--ink);
-  font-size: 12.5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.task-history-day + .task-history-row {
+  padding-top: 5px;
 }
 
-.task-history-meta {
-  color: var(--ink-3);
-  font-size: 10.5px;
+.task-history-goal {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 450;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .task-history-state {
-  font-size: 11.5px;
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
   color: var(--ink-2);
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 
 .task-history-state.is-failed {
@@ -1912,7 +2111,21 @@ select.input {
   color: var(--ink-3);
 }
 
+.task-history-meta {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
+  color: var(--ink-3);
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .task-history-error {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  margin-top: 2px;
   color: var(--ink-3);
   font-size: 11px;
   line-height: 1.45;
@@ -1926,6 +2139,8 @@ select.input {
 .task-history {
   display: flex;
   flex-direction: column;
+  margin-top: 2px;
+  border-top: 1px solid var(--line);
 }
 
 .task-hist-row {
@@ -1965,12 +2180,6 @@ select.input {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.task-empty {
-  padding: 4px;
-  justify-content: flex-start;
-  text-align: left;
 }
 
 /* ───────────────────────── Command palette ───────────────────────── */
@@ -2029,6 +2238,11 @@ select.input {
   padding: 0 16px;
   border-bottom: 1px solid var(--line);
   color: var(--ink-3);
+}
+
+.palette-input:focus-within {
+  border-bottom-color: var(--accent);
+  box-shadow: inset 0 -1px 0 var(--accent);
 }
 
 .palette-input input {
@@ -2176,6 +2390,20 @@ select.input {
 
 /* ───────────────────────── Responsive ───────────────────────── */
 
+@media (max-width: 1024px) {
+  .task-grid {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 16px;
+  }
+  .task-side {
+    padding-right: 0;
+    border-right: 0;
+  }
+  .task-main {
+    max-width: none;
+  }
+}
+
 @media (max-width: 1180px) {
   .app {
     grid-template-columns: 204px minmax(0, 1fr);
@@ -2190,6 +2418,19 @@ select.input {
     width: 340px;
     right: 12px;
     bottom: 12px;
+  }
+  .window-title {
+    font-size: 18px;
+  }
+  .no-desktop .empty-text {
+    display: none;
+  }
+  .task-grid {
+    grid-template-columns: minmax(220px, 250px) minmax(0, 1fr);
+    column-gap: 18px;
+  }
+  .task-side {
+    padding-right: 16px;
   }
 }
 

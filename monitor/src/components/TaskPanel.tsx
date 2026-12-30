@@ -28,7 +28,6 @@ import {
   ChevronDown,
   ChevronRight,
   CircleAlert,
-  Info,
   ListChecks,
   LoaderCircle,
   Pencil,
@@ -189,13 +188,7 @@ interface TaskShot {
   saved?: string;
 }
 
-const PLAN_PLACEHOLDER = `计划（JSON 步骤数组），例如：
-[
-  {"op":"launch","path":"C:\\\\path\\\\to\\\\vdmcp-target.exe"},
-  {"op":"scan"},
-  {"op":"act","query":"Increment"},
-  {"op":"expect","kind":"text","text":"Count: 1"}
-]`;
+const PLAN_PLACEHOLDER = '例如：[{"op":"launch","path":"C:\\\\path\\\\to\\\\app.exe"},{"op":"scan"}]';
 
 /** Tool errors from vd_task_run / vd_task_step carry the JSON payload as text. */
 function parseToolPayload(message: string): Record<string, unknown> | null {
@@ -997,472 +990,497 @@ export function TaskPanel({
   return (
     <div className="task-pane">
       {(tasks.length > 0 || past.length > 0) && (
-        <>
-          <div className="task-filter-row">
+        <div className="task-toolbar" role="search" aria-label="筛选任务">
+          <input
+            id="vdmcp-task-filter"
+            className="input task-filter-input"
+            type="search"
+            placeholder="筛选任务（目标 / ID / 桌面）"
+            aria-label="过滤任务"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            autoComplete="off"
+          />
+          <select
+            id="vdmcp-task-filter-state"
+            className="input task-filter-select"
+            aria-label="按状态过滤任务"
+            data-action="task-filter-state"
+            value={stateFilter}
+            onChange={(e) => setStateFilter(e.target.value as TaskStateFilter)}
+          >
+            <option value="all">全部状态</option>
+            <option value="running">运行中</option>
+            <option value="completed">已完成</option>
+            <option value="failed">失败</option>
+            <option value="idle">未运行</option>
+          </select>
+          <button
+            type="button"
+            className={`task-filter-toggle${onlyRunning ? " is-on" : ""}`}
+            data-action="task-filter-running"
+            aria-pressed={onlyRunning}
+            title="只显示正在后台运行的任务"
+            onClick={() => setOnlyRunning((v) => !v)}
+          >
+            只看运行中
+          </button>
+          <span className="task-cap-group" title="同时运行的计划上限（1–16），立即生效，无需重启 Harness">
+            <label className="task-cap-label" htmlFor="vdmcp-max-running">
+              并发上限
+            </label>
             <input
-              id="vdmcp-task-filter"
-              className="input task-filter-input"
-              type="search"
-              placeholder="过滤任务（目标 / ID / 桌面）"
-              aria-label="过滤任务"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              autoComplete="off"
+              id="vdmcp-max-running"
+              className="input task-cap-input num"
+              type="number"
+              min={1}
+              max={16}
+              step={1}
+              inputMode="numeric"
+              aria-label="并发上限（1–16）"
+              value={maxDraft}
+              disabled={!!busy}
+              onChange={(e) => setMaxDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void applyMaxRunning();
+                }
+              }}
             />
-          </div>
-          <div className="task-filter-row task-filter-row-sub">
-            <select
-              id="vdmcp-task-filter-state"
-              className="input task-filter-select"
-              aria-label="按状态过滤任务"
-              data-action="task-filter-state"
-              value={stateFilter}
-              onChange={(e) => setStateFilter(e.target.value as TaskStateFilter)}
-            >
-              <option value="all">全部状态</option>
-              <option value="running">运行中</option>
-              <option value="completed">已完成</option>
-              <option value="failed">失败</option>
-              <option value="idle">未运行</option>
-            </select>
             <button
               type="button"
-              className={`task-filter-toggle${onlyRunning ? " is-on" : ""}`}
-              data-action="task-filter-running"
-              aria-pressed={onlyRunning}
-              title="只显示正在后台运行的任务"
-              onClick={() => setOnlyRunning((v) => !v)}
+              className="task-cap-apply"
+              data-action="task-apply-max"
+              disabled={!!busy}
+              onClick={() => void applyMaxRunning()}
             >
-              只看运行中
+              应用
             </button>
-            <span className="task-cap-group" title="同时运行的计划上限（1–16），立即生效，无需重启 Harness">
-              <label className="task-cap-label" htmlFor="vdmcp-max-running">
-                并发上限
-              </label>
-              <input
-                id="vdmcp-max-running"
-                className="input task-cap-input num"
-                type="number"
-                min={1}
-                max={16}
-                step={1}
-                inputMode="numeric"
-                aria-label="并发上限（1–16）"
-                value={maxDraft}
-                disabled={!!busy}
-                onChange={(e) => setMaxDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    void applyMaxRunning();
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className="task-cap-apply"
-                data-action="task-apply-max"
-                disabled={!!busy}
-                onClick={() => void applyMaxRunning()}
-              >
-                应用
-              </button>
-            </span>
-          </div>
-          {tasks.length > 0 && (
-          <div className="task-list" role="group" aria-label="任务列表">
-            {visibleTasks.length === 0 && <div className="task-filter-empty">没有匹配的任务</div>}
-            {visibleTasks.map((t) => {
-              const active = t.task_id === selectedId;
-              const info = taskRowState(t);
-              if (renamingId === t.task_id) {
-                return (
-                  <div key={t.task_id} className="task-item-wrap is-active">
-                    <div className="task-item is-active task-item-edit">
-                      <input
-                        className="task-rename-input"
-                        data-action="task-rename-input"
-                        value={renameDraft}
-                        onChange={(e) => setRenameDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            void commitRename(t);
-                          } else if (e.key === "Escape") {
-                            e.preventDefault();
-                            setRenamingId(null);
-                          }
-                        }}
-                        aria-label={`重命名任务 ${t.task_id}`}
-                        autoFocus
-                        spellCheck={false}
-                        autoComplete="off"
-                      />
-                      <button
-                        type="button"
-                        className="task-rename-btn"
-                        data-action="task-rename-save"
-                        title="保存任务名（Enter）"
-                        aria-label="保存任务名"
-                        onClick={() => void commitRename(t)}
-                        disabled={!!busy}
-                      >
-                        <Check size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className="task-rename-btn"
-                        data-action="task-rename-cancel"
-                        title="取消（Esc）"
-                        aria-label="取消重命名"
-                        onClick={() => setRenamingId(null)}
-                      >
-                        <X size={13} />
-                      </button>
-                    </div>
-                  </div>
-                );
-              }
-              return (
-                <div key={t.task_id} className={`task-item-wrap${active ? " is-active" : ""}`}>
-                  <button
-                    type="button"
-                    className={`task-item${active ? " is-active" : ""}`}
-                    data-action="task-select"
-                    data-task-id={t.task_id}
-                    aria-pressed={active}
-                    title={t.goal ? `${t.goal} · ${t.task_id}` : t.task_id}
-                    onClick={() => selectTask(t)}
-                  >
-                    <span className="task-item-goal">{t.goal?.trim() || "未命名任务"}</span>
-                    <span className="task-item-meta num">
-                      {t.task_id}
-                      {t.desktop ? ` · ${t.desktop}` : ""} · {t.step_count ?? 0} 步
-                    </span>
-                    <span
-                      className={`task-item-state${info.tone === "running" ? " is-running" : ""}${
-                        info.tone === "failed" ? " is-failed" : ""
-                      }`}
-                    >
-                      {info.text}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="task-rename-btn task-rename-trigger"
-                    data-action="task-rename"
-                    data-task-id={t.task_id}
-                    title="重命名任务"
-                    aria-label={`重命名任务 ${t.task_id}`}
-                    onClick={() => startRename(t)}
-                  >
-                    <Pencil size={13} />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-          )}
-        </>
-      )}
-
-      {past.length > 0 && (
-        <div className="task-history-panel" aria-label="历史任务记录">
-          <div className="task-history-head">
-            <button
-              type="button"
-              className="task-history-toggle"
-              data-action="task-history-toggle"
-              aria-expanded={pastOpen}
-              title="展开 / 收起已保存的历史任务记录"
-              onClick={() => setPastOpen((v) => !v)}
-            >
-              {pastOpen ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
-              历史记录
-              <span className="task-history-count num">{past.length}</span>
-            </button>
-            <div className="task-history-actions">
-              <button
-                type="button"
-                className="task-history-export"
-                data-action="task-history-export-json"
-                title="把全部历史记录导出为 JSON 文件（不受当前筛选影响）"
-                disabled={!!exporting}
-                onClick={() => void exportPast("json")}
-              >
-                导出 JSON
-              </button>
-              <button
-                type="button"
-                className="task-history-export"
-                data-action="task-history-export-csv"
-                title="把全部历史记录导出为 CSV 表格（UTF-8，含失败原因）"
-                disabled={!!exporting}
-                onClick={() => void exportPast("csv")}
-              >
-                导出 CSV
-              </button>
-              <button
-                type="button"
-                className="task-history-clear"
-                data-action="task-history-clear"
-                title="清空本机保存的已完成 / 失败任务记录"
-                onClick={() => void clearPast()}
-              >
-                清空
-              </button>
-            </div>
-          </div>
-          {lastExport && (
-            <div className="task-history-export-note" data-history-export-note title={lastExport.path}>
-              已导出 <span className="num">{lastExport.filename}</span>（{lastExport.count} 条）
-            </div>
-          )}
-          {pastOpen && (
-            <div className="task-history-list" role="list" aria-label="已保存的历史任务">
-              {visiblePast.length === 0 && <div className="task-history-empty">没有匹配的历史记录</div>}
-              {pastGroups.map((group) => (
-                <div key={group.key} className="task-history-group" role="presentation">
-                  <div className="task-history-day" role="presentation" data-history-day={group.key}>
-                    {group.label}
-                  </div>
-                  {group.items.map((e) => {
-                    const info = pastRowState(e);
-                    const reason = e.failed_step?.error?.trim() || "";
-                    return (
-                      <div
-                        key={e.id}
-                        className="task-history-row"
-                        role="listitem"
-                        data-history-id={e.id}
-                        data-history-task={e.task_id}
-                      >
-                        <span className="task-history-goal">{e.goal?.trim() || "未命名任务"}</span>
-                        <span className="task-history-meta num">
-                          {e.task_id}
-                          {e.desktop ? ` · ${e.desktop}` : ""} · {fmtStamp(e.recorded_at)}
-                        </span>
-                        <span
-                          className={`task-history-state${info.tone === "failed" ? " is-failed" : ""}${
-                            info.tone === "muted" ? " is-muted" : ""
-                          }`}
-                        >
-                          {info.text}
-                        </span>
-                        {info.tone === "failed" && reason && (
-                          <span className="task-history-error" title={reason} data-history-error>
-                            {reason}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="task-row">
-        <input
-          id="vdmcp-task-goal"
-          className="input"
-          type="text"
-          placeholder="任务目标（可选），例如：点击 Increment 并确认 Count 变为 1"
-          value={goal}
-          onChange={(e) => setGoal(e.target.value)}
-          autoComplete="off"
-        />
-        <button
-          type="button"
-          className="btn btn-primary"
-          data-action="task-start"
-          onClick={() => void handleStart()}
-          disabled={!!busy}
-          title="让内嵌 Harness 新建一个私有桌面并开始新任务（可同时存在多个任务）"
-        >
-          {busy === "start" ? <LoaderCircle size={13} className="spin" /> : <Play size={13} />}
-          开始任务
-        </button>
-      </div>
-
-      <textarea
-        id="vdmcp-task-plan"
-        className="input mono task-plan"
-        rows={4}
-        spellCheck={false}
-        placeholder={PLAN_PLACEHOLDER}
-        value={planText}
-        onChange={(e) => setPlanText(e.target.value)}
-        aria-label="任务计划（JSON 步骤数组）"
-      />
-
-      <div className="task-actions">
-        <button
-          type="button"
-          className="btn btn-sm"
-          data-action="task-run"
-          onClick={() => void handleRun()}
-          disabled={!task || locked || atCap}
-          title={
-            running
-              ? "计划正在后台运行，等待完成或取消关闭"
-              : atCap
-                ? `已达并发上限（${maxRunning} 个任务同时运行），等待完成或取消一个后再运行`
-                : "在后台运行计划（wait:false），任务台自动刷新进度"
-          }
-        >
-          {busy === "run" ? <LoaderCircle size={13} className="spin" /> : <Play size={13} />}
-          运行计划
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          data-action="task-step"
-          onClick={() => void handleStep()}
-          disabled={!task || locked}
-          title="执行计划里的下一步"
-        >
-          {busy === "step" ? <LoaderCircle size={13} className="spin" /> : <SkipForward size={13} />}
-          下一步
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm btn-ghost"
-          data-action="task-status"
-          onClick={() => void refresh(undefined, false, true)}
-          disabled={!!busy}
-        >
-          <RefreshCw size={13} />
-          刷新状态
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm btn-ghost"
-          data-action="task-shot"
-          onClick={() => void handleScreenshot()}
-          disabled={!task || locked}
-        >
-          {busy === "shot" ? <LoaderCircle size={13} className="spin" /> : <Camera size={13} />}
-          任务截屏
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm btn-ghost btn-quiet-danger push-right"
-          data-action="task-close"
-          onClick={() => void handleClose()}
-          disabled={!task || !!busy}
-          title={running ? "取消运行中的计划并关闭任务" : "关闭当前任务"}
-        >
-          {busy === "close" ? <LoaderCircle size={13} className="spin" /> : <X size={13} />}
-          {running ? "取消并关闭" : "关闭任务"}
-        </button>
-      </div>
-
-      {error && (
-        <div className="task-error" role="alert">
-          <CircleAlert size={13} />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {task ? (
-        <div className="task-status">
-          <div className="task-status-main">
-            <ListChecks size={13} aria-hidden="true" />
-            <span className="mono">{task.task_id}</span>
-            <span>· {task.state ?? "open"}</span>
-            {tasks.length > 1 && <span className="task-status-count">· 共 {tasks.length} 个任务</span>}
-            {maxRunning != null && (
-              <span className={`task-status-count${atCap ? " is-cap" : ""}`}>
-                · 运行中 {runningCount}/{maxRunning}
-                {atCap ? " · 已达并发上限" : ""}
-              </span>
-            )}
-          </div>
-          <div className="task-status-meta">
-            桌面 <span className="mono">{task.desktop ?? "—"}</span> · 步骤 <span className="num">{task.step_count ?? 0}</span> · 成功{" "}
-            <span className="num">{task.ok_count ?? 0}</span> · 失败 <span className="num">{task.failed_count ?? 0}</span>
-            {task.pid ? (
-              <>
-                {" "}
-                · pid <span className="num">{task.pid}</span>
-              </>
-            ) : null}
-            {task.window ? (
-              <>
-                {" "}
-                · 窗口 <span className="mono">{hwndHex(task.window)}</span>
-              </>
-            ) : null}
-          </div>
-          {running && (
-            <div className="task-progress">
-              <div
-                className="task-progress-track"
-                role="progressbar"
-                aria-label="后台计划进度"
-                aria-valuemin={0}
-                aria-valuemax={total}
-                aria-valuenow={executed}
-              >
-                <div className="task-progress-fill" style={{ width: `${pct}%` }} />
-              </div>
-              <span className="task-progress-text num">
-                {executed}/{total}
-                {task.current_op ? ` · ${task.current_op}` : ""}
-              </span>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="dock-empty task-empty">
-          <Info size={14} />
-          任务台由内嵌 Harness 执行计划：开始任务会新建一个独立私有桌面；可以同时开多个任务，计划在后台运行，进度与取消都留在这里。
-        </div>
-      )}
-
-      {lastRun && (
-        <div className={`task-runline${lastRun.ok ? " is-ok" : " is-err"}`}>
-          {lastRun.ok ? <Check size={13} /> : <CircleAlert size={13} />}
-          {lastRun.ok
-            ? `上次运行 ${lastRun.executed}/${lastRun.total} 步 · 全部通过`
-            : `上次运行止于 #${(lastFailed?.index ?? Math.max(0, lastRun.executed - 1)) + 1}/${lastRun.total} 步 · ${
-                lastFailed?.op ?? "?"
-              }${lastFailed?.error ? `：${lastFailed.error}` : ""}`}
-        </div>
-      )}
-      {lastStep && !lastRun && (
-        <div className={`task-runline${lastStep.ok ? " is-ok" : " is-err"}`}>
-          {lastStep.ok ? <Check size={13} /> : <CircleAlert size={13} />}
-          上一步 #{typeof lastStep.index === "number" ? lastStep.index + 1 : cursor} {lastStep.op} · {lastStep.ok ? "成功" : lastStep.error || "失败"}
-          {typeof lastStep.ms === "number" ? `（${lastStep.ms} ms）` : ""}
-        </div>
-      )}
-
-      {shot && (
-        <div className="task-shot">
-          <img key={shot.seq} src={shot.url} alt="任务截屏" draggable={false} />
-          <span className="task-shot-meta num">
-            任务截屏 · {shot.width}×{shot.height}
-            {shot.saved ? ` · 已存 ${shot.saved}` : ""}
           </span>
         </div>
       )}
 
-      {history.length > 0 && (
-        <div className="task-history" aria-label="任务步骤历史">
-          {history.map((h) => (
-            <div key={h.index} className={`task-hist-row${h.ok ? "" : " is-err"}`}>
-              <span className="mono">#{h.index + 1}</span>
-              <span className="task-hist-op">{h.op || "—"}</span>
-              <span className="task-hist-ms num">{h.ms} ms</span>
-              <span className="task-hist-ok">{h.ok ? "成功" : h.error || "失败"}</span>
+      <div className={`task-grid${tasks.length > 0 || past.length > 0 ? "" : " is-bare"}`}>
+        {(tasks.length > 0 || past.length > 0) && (
+          <div className="task-side">
+            {tasks.length > 0 && (
+              <section className="task-list-section" aria-label="活动任务">
+                <div className="task-section-head">
+                  <span className="task-section-title">活动任务</span>
+                  <span className="task-section-count num">{tasks.length}</span>
+                </div>
+                <div className="task-list" role="group" aria-label="任务列表">
+                  {visibleTasks.length === 0 && <div className="task-filter-empty">没有匹配的任务</div>}
+                  {visibleTasks.map((t) => {
+                    const active = t.task_id === selectedId;
+                    const info = taskRowState(t);
+                    if (renamingId === t.task_id) {
+                      return (
+                        <div key={t.task_id} className="task-item-wrap is-active">
+                          <div className="task-item is-active task-item-edit">
+                            <input
+                              className="task-rename-input"
+                              data-action="task-rename-input"
+                              value={renameDraft}
+                              onChange={(e) => setRenameDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  void commitRename(t);
+                                } else if (e.key === "Escape") {
+                                  e.preventDefault();
+                                  setRenamingId(null);
+                                }
+                              }}
+                              aria-label={`重命名任务 ${t.task_id}`}
+                              autoFocus
+                              spellCheck={false}
+                              autoComplete="off"
+                            />
+                            <button
+                              type="button"
+                              className="task-rename-btn"
+                              data-action="task-rename-save"
+                              title="保存任务名（Enter）"
+                              aria-label="保存任务名"
+                              onClick={() => void commitRename(t)}
+                              disabled={!!busy}
+                            >
+                              <Check size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="task-rename-btn"
+                              data-action="task-rename-cancel"
+                              title="取消（Esc）"
+                              aria-label="取消重命名"
+                              onClick={() => setRenamingId(null)}
+                            >
+                              <X size={13} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div key={t.task_id} className={`task-item-wrap${active ? " is-active" : ""}`}>
+                        <button
+                          type="button"
+                          className={`task-item${active ? " is-active" : ""}`}
+                          data-action="task-select"
+                          data-task-id={t.task_id}
+                          aria-pressed={active}
+                          title={t.goal ? `${t.goal} · ${t.task_id}` : t.task_id}
+                          onClick={() => selectTask(t)}
+                        >
+                          <span className="task-item-goal">{t.goal?.trim() || "未命名任务"}</span>
+                          <span className="task-item-meta num">
+                            {t.task_id}
+                            {t.desktop ? ` · ${t.desktop}` : ""} · {t.step_count ?? 0} 步
+                          </span>
+                          <span
+                            className={`task-item-state${info.tone === "running" ? " is-running" : ""}${
+                              info.tone === "failed" ? " is-failed" : ""
+                            }`}
+                          >
+                            {info.text}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className="task-rename-btn task-rename-trigger"
+                          data-action="task-rename"
+                          data-task-id={t.task_id}
+                          title="重命名任务"
+                          aria-label={`重命名任务 ${t.task_id}`}
+                          onClick={() => startRename(t)}
+                        >
+                          <Pencil size={13} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {past.length > 0 && (
+              <section className="task-history-panel" aria-label="历史任务记录">
+                <div className="task-history-head">
+                  <button
+                    type="button"
+                    className="task-history-toggle"
+                    data-action="task-history-toggle"
+                    aria-expanded={pastOpen}
+                    title="展开 / 收起已保存的历史任务记录"
+                    onClick={() => setPastOpen((v) => !v)}
+                  >
+                    {pastOpen ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
+                    历史记录
+                    <span className="task-history-count num">{past.length}</span>
+                  </button>
+                  <div className="task-history-actions">
+                    <button
+                      type="button"
+                      className="task-history-export"
+                      data-action="task-history-export-json"
+                      title="把全部历史记录导出为 JSON 文件（不受当前筛选影响）"
+                      disabled={!!exporting}
+                      onClick={() => void exportPast("json")}
+                    >
+                      导出 JSON
+                    </button>
+                    <button
+                      type="button"
+                      className="task-history-export"
+                      data-action="task-history-export-csv"
+                      title="把全部历史记录导出为 CSV 表格（UTF-8，含失败原因）"
+                      disabled={!!exporting}
+                      onClick={() => void exportPast("csv")}
+                    >
+                      导出 CSV
+                    </button>
+                    <button
+                      type="button"
+                      className="task-history-clear"
+                      data-action="task-history-clear"
+                      title="清空本机保存的已完成 / 失败任务记录"
+                      onClick={() => void clearPast()}
+                    >
+                      清空
+                    </button>
+                  </div>
+                </div>
+                {lastExport && (
+                  <div className="task-history-export-note" data-history-export-note title={lastExport.path}>
+                    已导出 <span className="num">{lastExport.filename}</span>（{lastExport.count} 条）
+                  </div>
+                )}
+                {pastOpen && (
+                  <div className="task-history-list" role="list" aria-label="已保存的历史任务">
+                    {visiblePast.length === 0 && <div className="task-history-empty">没有匹配的历史记录</div>}
+                    {pastGroups.map((group) => (
+                      <div key={group.key} className="task-history-group" role="presentation">
+                        <div className="task-history-day" role="presentation" data-history-day={group.key}>
+                          {group.label}
+                        </div>
+                        {group.items.map((e) => {
+                          const info = pastRowState(e);
+                          const reason = e.failed_step?.error?.trim() || "";
+                          return (
+                            <div
+                              key={e.id}
+                              className="task-history-row"
+                              role="listitem"
+                              data-history-id={e.id}
+                              data-history-task={e.task_id}
+                            >
+                              <span className="task-history-goal">{e.goal?.trim() || "未命名任务"}</span>
+                              <span className="task-history-meta num">
+                                {e.task_id}
+                                {e.desktop ? ` · ${e.desktop}` : ""} · {fmtStamp(e.recorded_at)}
+                              </span>
+                              <span
+                                className={`task-history-state${info.tone === "failed" ? " is-failed" : ""}${
+                                  info.tone === "muted" ? " is-muted" : ""
+                                }`}
+                              >
+                                {info.text}
+                              </span>
+                              {info.tone === "failed" && reason && (
+                                <span className="task-history-error" title={reason} data-history-error>
+                                  {reason}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+        )}
+
+        <div className="task-main">
+          <section className="task-composer" aria-label="新建任务">
+            <div className="task-section-head">
+              <span className="task-section-title">新建任务</span>
             </div>
-          ))}
+            <div className="task-field">
+              <label className="task-field-label" htmlFor="vdmcp-task-goal">
+                任务目标
+              </label>
+              <div className="task-row">
+                <input
+                  id="vdmcp-task-goal"
+                  className="input"
+                  type="text"
+                  placeholder="可选，例如：点击 Increment 并确认 Count 变为 1"
+                  value={goal}
+                  onChange={(e) => setGoal(e.target.value)}
+                  autoComplete="off"
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  data-action="task-start"
+                  onClick={() => void handleStart()}
+                  disabled={!!busy}
+                  title="让内嵌 Harness 新建一个私有桌面并开始新任务（可同时存在多个任务）"
+                >
+                  {busy === "start" ? <LoaderCircle size={13} className="spin" /> : <Play size={13} />}
+                  开始任务
+                </button>
+              </div>
+            </div>
+            <div className="task-field">
+              <label className="task-field-label" htmlFor="vdmcp-task-plan">
+                计划<span className="task-field-hint">JSON 步骤数组</span>
+              </label>
+              <textarea
+                id="vdmcp-task-plan"
+                className="input mono task-plan"
+                rows={4}
+                spellCheck={false}
+                placeholder={PLAN_PLACEHOLDER}
+                value={planText}
+                onChange={(e) => setPlanText(e.target.value)}
+                aria-label="任务计划（JSON 步骤数组）"
+              />
+            </div>
+          </section>
+
+          {error && (
+            <div className="task-error" role="alert">
+              <CircleAlert size={13} />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {task && (
+            <section className="task-detail" aria-label="当前任务">
+              <div className="task-section-head">
+                <span className="task-section-title">当前任务</span>
+              </div>
+              <div className="task-status">
+                <div className="task-status-main">
+                  <ListChecks size={13} aria-hidden="true" />
+                  <span className="mono">{task.task_id}</span>
+                  <span>· {task.state ?? "open"}</span>
+                  {tasks.length > 1 && <span className="task-status-count">· 共 {tasks.length} 个任务</span>}
+                  {maxRunning != null && (
+                    <span className={`task-status-count${atCap ? " is-cap" : ""}`}>
+                      · 运行中 {runningCount}/{maxRunning}
+                      {atCap ? " · 已达并发上限" : ""}
+                    </span>
+                  )}
+                </div>
+                <div className="task-status-meta">
+                  桌面 <span className="mono">{task.desktop ?? "—"}</span> · 步骤 <span className="num">{task.step_count ?? 0}</span> · 成功{" "}
+                  <span className="num">{task.ok_count ?? 0}</span> · 失败 <span className="num">{task.failed_count ?? 0}</span>
+                  {task.pid ? (
+                    <>
+                      {" "}
+                      · pid <span className="num">{task.pid}</span>
+                    </>
+                  ) : null}
+                  {task.window ? (
+                    <>
+                      {" "}
+                      · 窗口 <span className="mono">{hwndHex(task.window)}</span>
+                    </>
+                  ) : null}
+                </div>
+                {running && (
+                  <div className="task-progress">
+                    <div
+                      className="task-progress-track"
+                      role="progressbar"
+                      aria-label="后台计划进度"
+                      aria-valuemin={0}
+                      aria-valuemax={total}
+                      aria-valuenow={executed}
+                    >
+                      <div className="task-progress-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                    <span className="task-progress-text num">
+                      {executed}/{total}
+                      {task.current_op ? ` · ${task.current_op}` : ""}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="task-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  data-action="task-run"
+                  onClick={() => void handleRun()}
+                  disabled={!task || locked || atCap}
+                  title={
+                    running
+                      ? "计划正在后台运行，等待完成或取消关闭"
+                      : atCap
+                        ? `已达并发上限（${maxRunning} 个任务同时运行），等待完成或取消一个后再运行`
+                        : "在后台运行计划（wait:false），任务台自动刷新进度"
+                  }
+                >
+                  {busy === "run" ? <LoaderCircle size={13} className="spin" /> : <Play size={13} />}
+                  运行计划
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  data-action="task-step"
+                  onClick={() => void handleStep()}
+                  disabled={!task || locked}
+                  title="执行计划里的下一步"
+                >
+                  {busy === "step" ? <LoaderCircle size={13} className="spin" /> : <SkipForward size={13} />}
+                  下一步
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  data-action="task-status"
+                  onClick={() => void refresh(undefined, false, true)}
+                  disabled={!!busy}
+                >
+                  <RefreshCw size={13} />
+                  刷新状态
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  data-action="task-shot"
+                  onClick={() => void handleScreenshot()}
+                  disabled={!task || locked}
+                >
+                  {busy === "shot" ? <LoaderCircle size={13} className="spin" /> : <Camera size={13} />}
+                  任务截屏
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost btn-quiet-danger push-right"
+                  data-action="task-close"
+                  onClick={() => void handleClose()}
+                  disabled={!task || !!busy}
+                  title={running ? "取消运行中的计划并关闭任务" : "关闭当前任务"}
+                >
+                  {busy === "close" ? <LoaderCircle size={13} className="spin" /> : <X size={13} />}
+                  {running ? "取消并关闭" : "关闭任务"}
+                </button>
+              </div>
+
+              {lastRun && (
+                <div className={`task-runline${lastRun.ok ? " is-ok" : " is-err"}`}>
+                  {lastRun.ok ? <Check size={13} /> : <CircleAlert size={13} />}
+                  {lastRun.ok
+                    ? `上次运行 ${lastRun.executed}/${lastRun.total} 步 · 全部通过`
+                    : `上次运行止于 #${(lastFailed?.index ?? Math.max(0, lastRun.executed - 1)) + 1}/${lastRun.total} 步 · ${
+                        lastFailed?.op ?? "?"
+                      }${lastFailed?.error ? `：${lastFailed.error}` : ""}`}
+                </div>
+              )}
+              {lastStep && !lastRun && (
+                <div className={`task-runline${lastStep.ok ? " is-ok" : " is-err"}`}>
+                  {lastStep.ok ? <Check size={13} /> : <CircleAlert size={13} />}
+                  上一步 #{typeof lastStep.index === "number" ? lastStep.index + 1 : cursor} {lastStep.op} · {lastStep.ok ? "成功" : lastStep.error || "失败"}
+                  {typeof lastStep.ms === "number" ? `（${lastStep.ms} ms）` : ""}
+                </div>
+              )}
+
+              {shot && (
+                <div className="task-shot">
+                  <img key={shot.seq} src={shot.url} alt="任务截屏" width={shot.width} height={shot.height} draggable={false} />
+                  <span className="task-shot-meta num">
+                    任务截屏 · {shot.width}×{shot.height}
+                    {shot.saved ? ` · 已存 ${shot.saved}` : ""}
+                  </span>
+                </div>
+              )}
+
+              {history.length > 0 && (
+                <div className="task-history" aria-label="任务步骤历史">
+                  {history.map((h) => (
+                    <div key={h.index} className={`task-hist-row${h.ok ? "" : " is-err"}`}>
+                      <span className="mono">#{h.index + 1}</span>
+                      <span className="task-hist-op">{h.op || "—"}</span>
+                      <span className="task-hist-ms num">{h.ms} ms</span>
+                      <span className="task-hist-ok">{h.ok ? "成功" : h.error || "失败"}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

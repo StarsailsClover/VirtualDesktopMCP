@@ -112,6 +112,18 @@ export default function App() {
   const [actionsOpen, setActionsOpen] = useState(false);
   const [actionsFocus, setActionsFocus] = useState<ActionsFocus | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const paletteReturn = useRef<HTMLElement | null>(null);
+  const openPalette = () => {
+    const active = document.activeElement;
+    paletteReturn.current = active instanceof HTMLElement && active !== document.body ? active : null;
+    setPaletteOpen(true);
+  };
+  const closePalette = () => {
+    setPaletteOpen(false);
+    const prev = paletteReturn.current;
+    paletteReturn.current = null;
+    if (prev) requestAnimationFrame(() => { if (prev.isConnected) prev.focus(); });
+  };
 
   const logId = useRef(0);
   const shotSeq = useRef(0);
@@ -162,13 +174,14 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setPaletteOpen((o) => !o);
+        if (paletteOpen) closePalette();
+        else openPalette();
         return;
       }
       if (e.key === "Escape") {
         if (paletteOpen) {
           e.preventDefault();
-          setPaletteOpen(false);
+          closePalette();
         } else if (actionsOpen) {
           e.preventDefault();
           setActionsOpen(false);
@@ -791,7 +804,7 @@ export default function App() {
         onToggleTheme={() => applyTheme(theme === "dark" ? "light" : "dark")}
       />
 
-      <main className={`workbench${tab === "task" ? " is-tasks" : ""}`}>
+      <main className={`workbench${tab === "task" ? " is-tasks" : ""}${desktop ? "" : " no-desktop"}`}>
         <WindowStage
           desktop={desktop}
           desktopInfo={selectedDesktop}
@@ -809,7 +822,7 @@ export default function App() {
           onNewDesktop={() => void handleNewDesktop()}
           onFocusLaunch={() => openActions("launch")}
           onOpenActions={openActions}
-          onOpenPalette={() => setPaletteOpen(true)}
+          onOpenPalette={openPalette}
         />
 
         <Dock
@@ -853,7 +866,7 @@ export default function App() {
         )}
       </main>
 
-      {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
+      {paletteOpen && <CommandPalette commands={commands} onClose={closePalette} />}
     </div>
   );
 }
