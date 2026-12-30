@@ -1235,6 +1235,55 @@ hosted child (on the private desktop)
 - Design record: `_devdocs/alpha18-history-export-sse-notifications.md`;
   evidence README: `docs/evidence/alpha18/README.md`.
 
+## Alpha 19 — monitor UI redesign (ByeSlop + Sails)
+
+Version `26.0.0-alpha.19`; no Rust behaviour changed. The monitor keeps every
+Alpha 1–18 feature and test hook, and reworks how the existing information is
+laid out and styled.
+
+- **Tokens**: `tokens.css` uses tighter radii `14/10/8/6/4`, warm paper light
+  surfaces (`#f3f2ee` shell, `#eceae4` sidebar, `#fcfbf9` inputs) and deep cool
+  dark surfaces (`#0e1013` / `#121518` / `#15181c`). `--brand-bg:#ffffff` and
+  `--brand-ink:#1a1917` keep the 26px brand tile white with a dark Lucide
+  `monitor` in both themes. `--accent` is reserved for selection (2px left bar,
+  active task row), focus rings and the 3px progress fill.
+- **Stage collapse without a desktop**: `App.tsx` adds `is-tasks` and
+  `no-desktop` classes to `.workbench`. In `app.css`, `.workbench.no-desktop
+  .stage` and `.workbench.is-tasks.no-desktop .stage` span rows 1–4, while
+  `.workbench.no-desktop .dock` (placed after `.workbench.is-tasks .dock` to
+  win the cascade) spans rows 5–24. The no-desktop empty state becomes a short
+  horizontal banner: the `.empty-icon` tile is hidden, the title is 15px
+  single-line, `.empty-text` ellipsizes (hidden ≤1180px) and the action sits
+  at the right. The regular `.empty` no longer draws an icon tile; `.shot-img`
+  and task screenshot `<img>` elements carry intrinsic `width`/`height`.
+- **Task console**: `TaskPanel.tsx` returns a toolbar + `.task-grid`
+  (`minmax(256px,316px) minmax(0,1fr)`, 24px column gap). Left `.task-side`:
+  `活动任务` list (whole-row buttons, inline rename trigger, two-row grid
+  `goal goal / meta state`) and the existing collapsible 历史记录 section
+  (header buttons 导出 JSON/CSV/清空, export note, day headers, two-column rows
+  with error line spanning both columns). Right `.task-main`: 新建任务
+  (goal input + 开始任务, plan textarea with a single-line example) and, only
+  when a task is selected, 当前任务 (status/progress, action row, run/step
+  verdicts, screenshot, step history). `.task-grid.is-bare` is a single
+  `minmax(0,720px)` column. The old `.task-empty` block and its copy are gone.
+  ≤1024px the grid becomes one column; ≤1180px the sidebar column narrows to
+  220–250px. `.dock-body` remains the only scroll container (no nested task
+  scrollbars). All `data-action` attributes, ids and the historical class names
+  used by `monitor/scripts/prelude-*.js` are unchanged.
+- **Inspector / palette / controls**: `.drawer.inspector` is 356px wide with
+  8/14/14px insets and 16px body padding; `.result-card` lost its decorative
+  left border. Buttons and inputs are 30px (smalls 27px), `icon-btn` 28px;
+  the header `Ctrl K` control is a borderless ghost button wrapping a hairline
+  `<kbd>`. `App.tsx` captures the active element before opening the palette and
+  restores it with `requestAnimationFrame` on close (`Esc`, `Ctrl K` or a
+  command); `.palette-input:focus-within` draws an accent underline.
+- **Verification**: same `prelude-*.js` scripts run unchanged; `xdotool`
+  keyboard pass on Linux (43 focus events, 24 controls, all `:focus-visible`,
+  `Esc` focus return); Linux seeded-history light/dark/1120 and packaged
+  verify; Windows 11 nine preludes + real history record/verify/dark + packaged
+  verify. See `docs/evidence/alpha19/README.md` and
+  `_devdocs/alpha19-monitor-ui-redesign.md`.
+
 ## Next layers (not yet implemented)
 - Hardening, code signing and macOS verification; optional monitor consumption
   of the harness SSE stream (the task console keeps polling `vd_task_status`);
@@ -1250,6 +1299,9 @@ hosted child (on the private desktop)
 - `.input { width: 100% }` is global; a compact custom control that reuses the
   `input` class (such as the task state `select`) must override `width: auto`
   and `max-width`, or it stretches its flex row and pushes siblings off-screen.
+- The `no-desktop` grid overrides must come after `.workbench.is-tasks .dock`
+  in `app.css`: same specificity (three classes) would otherwise let the
+  two-column task rule win and leave the stage at rows 1–9.
 - `EnumDesktopsW` in a PowerShell helper must use a Unicode-delegated
   callback (otherwise names come back truncated to their first character).
 

@@ -1,0 +1,187 @@
+
+smoke prelude: {"ok":true,"steps":["click:start:A","click:start:B","tasks:task-1,task-2","click:run:A","click:run:B","both-running:[\"1/6@sleep\",\"0/6@launch\"]","both-finished:6/6+6/6","shot:A:480x320:5786","shot:B:480x320:5786","click:start:D","click:cancel-close:D","cancelled:D:81ms","click:start:C"],"taskA":"task-1","taskB":"task-2","desktopA":"vdmcp-35580-0","desktopB":"vdmcp-24512-0","pidA":null,"seenA":{"running":true,"current_op":null},"bothRunning":[{"task_id":"task-1","running":true,"executed":1,"total":6,"current_op":"sleep"},{"task_id":"task-2","running":true,"executed":0,"total":6,"current_op":"launch"}],"disabledWhileRunning":{"step":true,"shot":true,"close":true},"listText":["任务 A：点击 Increment → Count: 1task-1 · vdmcp-35580-0 · 1 步运行中 1/6 · sleep","任务 B：并行跑同一计划task-2 · vdmcp-24512-0 · 0 步运行中 0/6 · launch"],"finishedTasks":[{"task_id":"task-1","state":"open","running":false,"step_count":6,"failed_count":0},{"task_id":"task-2","state":"open","running":false,"step_count":6,"failed_count":0}],"progressTextD":"0/1 · sleep","cancelMs":81,"finalProgress":"1/2 · sleep","finalItems":3,"finalRunning":1,"finalSelected":"task-4","state":{"task_id":"task-4","desktop":"vdmcp-2524-0","state":"running","step_count":1,"ok_count":1,"failed_count":0,"cursor":0,"last_run":null,"shot":null,"running":true,"current_op":"sleep","executed":1,"total":2,"running_count":1,"max_running":4,"filter":"","filter_state":"all","only_running":false,"max_draft":"4","renaming":null,"history_count":3,"history_open":true,"history":[{"id":"21095190-e22b-476e-b995-f88bce5cc74b","task_id":"task-3","goal":"任务 D：长 sleep，将被取消","desktop":"vdmcp-24668-0","ok":false,"cancelled":true,"executed":0,"total":1,"state":"已取消 0/1","failed_step":null,"error":null,"day":"今天","recorded_at":1798623667500},{"id":"9dcadc03-549a-4239-b1b2-4205c4fa2e59","task_id":"task-2","goal":"任务 B：并行跑同一计划","desktop":"vdmcp-24512-0","ok":true,"cancelled":false,"executed":6,"total":6,"state":"完成 6/6","failed_step":null,"error":null,"day":"今天","recorded_at":1798623665390},{"id":"4fe001ce-ab9b-4dc5-ae74-1097d533d869","task_id":"task-1","goal":"任务 A：点击 Increment → Count: 1","desktop":"vdmcp-35580-0","ok":true,"cancelled":false,"executed":6,"total":6,"state":"完成 6/6","failed_step":null,"error":null,"day":"今天","recorded_at":1798623665091}],"history_export":null,"tasks":[{"task_id":"task-1","goal":"任务 A：点击 Increment → Count: 1","desktop":"vdmcp-35580-0","state":"open","running":false,"current_op":null,"executed":0,"total":0,"step_count":6,"failed_count":0,"pid":24672,"window":1379216,"last_run":{"cancelled":false,"executed":6,"failed_step":null,"ms":3496,"ok":true,"total":6}},{"task_id":"task-2","goal":"任务 B：并行跑同一计划","desktop":"vdmcp-24512-0","state":"open","running":false,"current_op":null,"executed":0,"total":0,"step_count":6,"failed_count":0,"pid":4792,"window":199618,"last_run":{"cancelled":false,"executed":6,"failed_step":null,"ms":3466,"ok":true,"total":6}},{"task_id":"task-4","goal":"任务 C：后台运行中（演示进度）","desktop":"vdmcp-2524-0","state":"running","running":true,"current_op":"sleep","executed":1,"total":2,"step_count":1,"failed_count":0,"pid":35752,"window":199678,"last_run":null}]}}
+{
+  "ok": true,
+  "screenshot": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\docs\\evidence\\alpha19\\win-tasks-parallel.png",
+  "bytes": 266293,
+  "width": 1783,
+  "height": 1082,
+  "state": {
+    "title": "VirtualDesktopMCP · 监视台",
+    "theme": "light",
+    "bridge": true,
+    "selected_desktop": null,
+    "attached": [],
+    "tasks": [
+      {
+        "task_id": "task-1",
+        "desktop": "vdmcp-35580-0",
+        "state": "open",
+        "running": false,
+        "current_op": null,
+        "executed": 0,
+        "total": 0
+      },
+      {
+        "task_id": "task-2",
+        "desktop": "vdmcp-24512-0",
+        "state": "open",
+        "running": false,
+        "current_op": null,
+        "executed": 0,
+        "total": 0
+      },
+      {
+        "task_id": "task-4",
+        "desktop": "vdmcp-2524-0",
+        "state": "open",
+        "running": false,
+        "current_op": null,
+        "executed": 0,
+        "total": 0
+      }
+    ],
+    "windows": 0,
+    "shot": null,
+    "shot_seq": 0,
+    "controls": null,
+    "task": {
+      "task_id": "task-4",
+      "desktop": "vdmcp-2524-0",
+      "state": "running",
+      "step_count": 1,
+      "ok_count": 1,
+      "failed_count": 0,
+      "cursor": 0,
+      "last_run": null,
+      "shot": null,
+      "running": true,
+      "current_op": "sleep",
+      "executed": 1,
+      "total": 2,
+      "running_count": 1,
+      "max_running": 4,
+      "filter": "",
+      "filter_state": "all",
+      "only_running": false,
+      "max_draft": "4",
+      "renaming": null,
+      "history_count": 3,
+      "history_open": true,
+      "history": [
+        {
+          "id": "21095190-e22b-476e-b995-f88bce5cc74b",
+          "task_id": "task-3",
+          "goal": "任务 D：长 sleep，将被取消",
+          "desktop": "vdmcp-24668-0",
+          "ok": false,
+          "cancelled": true,
+          "executed": 0,
+          "total": 1,
+          "state": "已取消 0/1",
+          "failed_step": null,
+          "error": null,
+          "day": "今天",
+          "recorded_at": 1798623667500
+        },
+        {
+          "id": "9dcadc03-549a-4239-b1b2-4205c4fa2e59",
+          "task_id": "task-2",
+          "goal": "任务 B：并行跑同一计划",
+          "desktop": "vdmcp-24512-0",
+          "ok": true,
+          "cancelled": false,
+          "executed": 6,
+          "total": 6,
+          "state": "完成 6/6",
+          "failed_step": null,
+          "error": null,
+          "day": "今天",
+          "recorded_at": 1798623665390
+        },
+        {
+          "id": "4fe001ce-ab9b-4dc5-ae74-1097d533d869",
+          "task_id": "task-1",
+          "goal": "任务 A：点击 Increment → Count: 1",
+          "desktop": "vdmcp-35580-0",
+          "ok": true,
+          "cancelled": false,
+          "executed": 6,
+          "total": 6,
+          "state": "完成 6/6",
+          "failed_step": null,
+          "error": null,
+          "day": "今天",
+          "recorded_at": 1798623665091
+        }
+      ],
+      "history_export": null,
+      "tasks": [
+        {
+          "task_id": "task-1",
+          "goal": "任务 A：点击 Increment → Count: 1",
+          "desktop": "vdmcp-35580-0",
+          "state": "open",
+          "running": false,
+          "current_op": null,
+          "executed": 0,
+          "total": 0,
+          "step_count": 6,
+          "failed_count": 0,
+          "pid": 24672,
+          "window": 1379216,
+          "last_run": {
+            "cancelled": false,
+            "executed": 6,
+            "failed_step": null,
+            "ms": 3496,
+            "ok": true,
+            "total": 6
+          }
+        },
+        {
+          "task_id": "task-2",
+          "goal": "任务 B：并行跑同一计划",
+          "desktop": "vdmcp-24512-0",
+          "state": "open",
+          "running": false,
+          "current_op": null,
+          "executed": 0,
+          "total": 0,
+          "step_count": 6,
+          "failed_count": 0,
+          "pid": 4792,
+          "window": 199618,
+          "last_run": {
+            "cancelled": false,
+            "executed": 6,
+            "failed_step": null,
+            "ms": 3466,
+            "ok": true,
+            "total": 6
+          }
+        },
+        {
+          "task_id": "task-4",
+          "goal": "任务 C：后台运行中（演示进度）",
+          "desktop": "vdmcp-2524-0",
+          "state": "running",
+          "running": true,
+          "current_op": "sleep",
+          "executed": 1,
+          "total": 2,
+          "step_count": 1,
+          "failed_count": 0,
+          "pid": 35752,
+          "window": 199678,
+          "last_run": null
+        }
+      ]
+    },
+    "panels": 0,
+    "actions_open": false,
+    "palette_open": false,
+    "live": true,
+    "version": "26.0.0-alpha.19"
+  }
+}

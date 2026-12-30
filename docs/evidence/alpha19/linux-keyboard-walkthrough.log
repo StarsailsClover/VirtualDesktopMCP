@@ -1,0 +1,87 @@
+smoke prelude: {"ok":true,"steps":[{"tag":"button","action":"new-desktop","label":"新建私有桌面","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"refresh","label":"刷新状态","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"theme","label":"切换到深色","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"open-palette","label":"打开命令面板","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"open-actions","label":"操作","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"","label":"新建私有桌面","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"tab-controls","label":"控件","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"tab-activity","label":"活动","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"tab-task","label":"任务","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"toggle-live","label":"实时","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"input","action":"vdmcp-task-filter","label":"过滤任务","focusVisible":true,"outline":"none 3px rgb(24, 23, 20)","shadow":true},{"tag":"select","action":"task-filter-state","label":"按状态过滤任务","focusVisible":true,"outline":"none 3px rgb(85, 82, 75)","shadow":true},{"tag":"button","action":"task-filter-running","label":"只看运行中","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"input","action":"vdmcp-max-running","label":"并发上限（1–16）","focusVisible":true,"outline":"none 3px rgb(24, 23, 20)","shadow":true},{"tag":"button","action":"task-apply-max","label":"应用","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"task-history-toggle","label":"历史记录2","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"task-history-export-json","label":"导出 JSON","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"task-history-export-csv","label":"导出 CSV","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"task-history-clear","label":"清空","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"input","action":"vdmcp-task-goal","label":"可选，例如：点击 Increment 并确认 Cou","focusVisible":true,"outline":"none 3px rgb(24, 23, 20)","shadow":true},{"tag":"button","action":"task-start","label":"开始任务","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"textarea","action":"vdmcp-task-plan","label":"任务计划（JSON 步骤数组）","focusVisible":true,"outline":"none 3px rgb(24, 23, 20)","shadow":true},{"tag":"button","action":"new-desktop","label":"新建私有桌面","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"refresh","label":"刷新状态","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"theme","label":"切换到深色","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"open-palette","label":"打开命令面板","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"open-actions","label":"操作","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"","label":"新建私有桌面","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"tab-controls","label":"控件","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"tab-activity","label":"活动","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"tab-task","label":"任务","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"toggle-live","label":"实时","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"input","action":"vdmcp-task-filter","label":"过滤任务","focusVisible":true,"outline":"none 3px rgb(24, 23, 20)","shadow":true},{"tag":"select","action":"task-filter-state","label":"按状态过滤任务","focusVisible":true,"outline":"none 3px rgb(85, 82, 75)","shadow":true},{"tag":"button","action":"task-filter-running","label":"只看运行中","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"input","action":"vdmcp-max-running","label":"并发上限（1–16）","focusVisible":true,"outline":"none 3px rgb(24, 23, 20)","shadow":true},{"tag":"button","action":"task-filter-running","label":"只看运行中","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"select","action":"task-filter-state","label":"按状态过滤任务","focusVisible":true,"outline":"none 3px rgb(85, 82, 75)","shadow":true},{"tag":"input","action":"","label":"搜索命令","focusVisible":true,"outline":"none 3px rgb(24, 23, 20)","shadow":false},{"tag":"button","action":"option","label":"新建私有桌面","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"option","label":"刷新状态","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"button","action":"option","label":"扫描控件先选择窗口","focusVisible":true,"outline":"solid 2px rgb(53, 87, 212)","shadow":false},{"tag":"select","action":"task-filter-state","label":"按状态过滤任务","focusVisible":true,"outline":"none 3px rgb(85, 82, 75)","shadow":true}]}
+{
+  "ok": true,
+  "screenshot": "/tmp/vdmcp-ui/keyboard.png",
+  "bytes": 85991,
+  "width": 1439,
+  "height": 899,
+  "state": {
+    "title": "VirtualDesktopMCP · 监视台",
+    "theme": "light",
+    "bridge": true,
+    "selected_desktop": null,
+    "attached": [],
+    "tasks": [],
+    "windows": 0,
+    "shot": null,
+    "shot_seq": 0,
+    "controls": null,
+    "task": {
+      "task_id": null,
+      "desktop": null,
+      "state": null,
+      "step_count": 0,
+      "ok_count": 0,
+      "failed_count": 0,
+      "cursor": 0,
+      "last_run": null,
+      "shot": null,
+      "running": false,
+      "current_op": null,
+      "executed": 0,
+      "total": 0,
+      "running_count": 0,
+      "max_running": 4,
+      "filter": "",
+      "filter_state": "all",
+      "only_running": false,
+      "max_draft": "4",
+      "renaming": null,
+      "history_count": 2,
+      "history_open": true,
+      "history": [
+        {
+          "id": "seed-b",
+          "task_id": "task-2",
+          "goal": "历史 B：失败的计划",
+          "desktop": "vdmcp-37204-0",
+          "ok": false,
+          "cancelled": false,
+          "executed": 2,
+          "total": 2,
+          "state": "失败 · 第 2 步 expect",
+          "failed_step": {
+            "index": 1,
+            "op": "expect",
+            "error": "no control shows text \"Alpha16-不存在的控件文本\""
+          },
+          "error": "no control shows text \"Alpha16-不存在的控件文本\"",
+          "day": "今天",
+          "recorded_at": 1798623007186
+        },
+        {
+          "id": "seed-a",
+          "task_id": "task-1",
+          "goal": "历史 A：通过的计划",
+          "desktop": "vdmcp-14504-0",
+          "ok": true,
+          "cancelled": false,
+          "executed": 3,
+          "total": 3,
+          "state": "完成 3/3",
+          "failed_step": null,
+          "error": null,
+          "day": "昨天",
+          "recorded_at": 1798536667186
+        }
+      ],
+      "history_export": null,
+      "tasks": []
+    },
+    "panels": 0,
+    "actions_open": false,
+    "palette_open": false,
+    "live": true,
+    "version": "26.0.0-alpha.19"
+  }
+}
