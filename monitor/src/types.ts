@@ -290,10 +290,38 @@ export interface TaskRunResult {
 
 export type TaskTab = "controls" | "activity" | "task";
 
+/** Alpha 20: monitor main-process → renderer harness push events (SSE). */
+export type HarnessLinkState = "connecting" | "connected" | "reconnecting" | "down";
+
+export interface HarnessTaskEvent {
+  kind: "task";
+  event: string;
+  task_id: string;
+  task?: TaskInfo;
+  step?: { index?: number; op?: string; ok?: boolean; error?: string | null; ms?: number };
+}
+
+export interface HarnessCapEvent {
+  kind: "cap";
+  max_running: number;
+  running_count: number;
+}
+
+export interface HarnessLinkEvent {
+  kind: "link";
+  state: HarnessLinkState;
+}
+
+export type HarnessEvent = HarnessTaskEvent | HarnessCapEvent | HarnessLinkEvent;
+
 export interface VdmcpBridge {
   call<T = unknown>(op: string, args?: Record<string, unknown>): Promise<ApiReply<T>>;
   task<T = unknown>(op: string, args?: Record<string, unknown>): Promise<ApiReply<T>>;
   env(): Promise<EnvInfo | null>;
+  harness?: {
+    subscribe(listener: (event: HarnessEvent) => void): () => void;
+    state(): Promise<HarnessLinkState | "unknown">;
+  };
   history?: {
     list(): Promise<TaskHistoryReply>;
     record(entry: TaskHistoryEntryInput): Promise<TaskHistoryReply>;

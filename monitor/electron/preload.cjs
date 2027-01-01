@@ -21,6 +21,24 @@ const bridge = Object.freeze({
   env() {
     return ipcRenderer.invoke("vdmcp:env");
   },
+  /**
+   * Alpha 20: main-process push channel for harness SSE events
+   * (`task` / `cap` / `link`). Returns an unsubscribe function.
+   */
+  harness: Object.freeze({
+    subscribe(listener) {
+      if (typeof listener !== "function") return () => {};
+      const handler = (_event, payload) => listener(payload);
+      ipcRenderer.on("vdmcp:harness:event", handler);
+      return () => {
+        ipcRenderer.removeListener("vdmcp:harness:event", handler);
+      };
+    },
+    /** Current transport state at subscribe time (link events are not replayed). */
+    state() {
+      return ipcRenderer.invoke("vdmcp:harness:state");
+    },
+  }),
   /** Alpha 16: persisted task history (main-process JSON store). */
   history: Object.freeze({
     list() {

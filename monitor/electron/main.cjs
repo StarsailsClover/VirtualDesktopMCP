@@ -18,6 +18,7 @@ const { app, BrowserWindow, ipcMain, nativeTheme, session, shell } = require("el
 const fs = require("node:fs");
 const path = require("node:path");
 const { McpStdioClient, resolveServerPath, resolveHarnessPath } = require("./mcp-client.cjs");
+const { HarnessHttpClient } = require("./harness-http.cjs");
 const taskHistory = require("./task-history.cjs");
 
 const DEV_URL = process.env.VDMCP_MONITOR_DEV_URL || "";
@@ -90,6 +91,12 @@ function getClient() {
   return client;
 }
 
+/** Alpha 20: forward one sanitised harness event to the renderer. */
+function sendHarnessEvent(payload) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send("vdmcp:harness:event", payload);
+}
+
 function getHarness() {
   if (harness) return harness;
   const harnessPath = resolveHarnessPath(BINARY_LOOKUP);
@@ -101,10 +108,34 @@ function getHarness() {
   // Pin the inner server to the same vdmcp-mcp binary the shell resolved.
   const serverPath = resolveServerPath(BINARY_LOOKUP);
   const args = serverPath ? ["--server", serverPath] : [];
-  harness = new McpStdioClient(harnessPath, args, {
+  // Alpha 20: run the harness over Streamable HTTP on an ephemeral loopback
+  // port (random bearer token in env) so the monitor can keep the session's
+  // SSE stream open and receive task/cap notifications instead of polling.
+  harness = new HarnessHttpClient(harnessPath, args, {
     expectedServer: "vdmcp-harness",
     label: "vdmcp-harness",
     clientVersion: app.getVersion(),
+    onNotification(method, params) {
+      if (method === "notifications/vdmcp/task") {
+        const evt = {
+          kind: "task",
+          event: typeof params.event === "string" ? params.event : "",
+          task_id: typeof params.task_id === "string" ? params.task_id : "",
+        };
+        if (params.task && typeof params.task === "object") evt.task = params.task;
+        if (params.step && typeof params.step === "object") evt.step = params.step;
+        sendHarnessEvent(evt);
+      } else if (method === "notifications/vdmcp/cap") {
+        sendHarnessEvent({
+          kind: "cap",
+          max_running: Number(params.max_running) || 0,
+          running_count: Number(params.running_count) || 0,
+        });
+      }
+    },
+    onState(state) {
+      sendHarnessEvent({ kind: "link", state });
+    },
   });
   return harness;
 }
@@ -190,6 +221,14 @@ ipcMain.handle("vdmcp:task", async (event, op, args) => {
   } catch (err) {
     return { ok: false, error: err && err.message ? err.message : String(err) };
   }
+});
+
+// Alpha 20: the renderer may mount after the harness link is already up
+// (first task-tab click triggers the status call). Let it read the current
+// transport state once instead of waiting for a link event that already fired.
+ipcMain.handle("vdmcp:harness:state", (event) => {
+  if (!isTrustedSender(event)) return "unknown";
+  return harness ? harness.sseState : "unknown";
 });
 
 ipcMain.handle("vdmcp:env", (event) => {

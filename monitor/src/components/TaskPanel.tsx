@@ -39,6 +39,8 @@ import {
 import { callTask, errText, hwndHex } from "../api";
 import type {
   ActivityKind,
+  HarnessEvent,
+  HarnessLinkState,
   ShotMeta,
   TaskFailedStep,
   TaskHistoryEntry,
@@ -50,8 +52,12 @@ import type {
   TaskStepResult,
 } from "../types";
 
-/** Alpha 13: how often the task console polls `vd_task_status {}` while a plan runs. */
+/** Alpha 13: how often the task console polls `vd_task_status {}` while a plan runs (SSE fallback). */
 const POLL_INTERVAL_MS = 300;
+/** Alpha 20: safety reconciliation cadence while the harness SSE stream is connected. */
+const RECONCILE_INTERVAL_MS = 5000;
+/** Alpha 20: idle cadence when SSE is down and no plan is running. */
+const POLL_FALLBACK_IDLE_MS = 1500;
 
 /** Alpha 15: state filter of the task list (combined with the text filter and 「只看运行中」). */
 export type TaskStateFilter = "all" | "running" | "completed" | "failed" | "idle";
@@ -108,6 +114,10 @@ export interface TaskSnapshot {
   history: TaskSnapshotHistoryItem[];
   /** Alpha 18: last successful JSON / CSV export, or null. */
   history_export: TaskHistoryExportInfo | null;
+  /** Alpha 20: harness SSE link state and event/reconciliation counters for smoke assertions. */
+  sse_state: HarnessLinkState | "unknown";
+  sse_events: number;
+  reconcile_count: number;
 }
 
 export interface TaskHistoryExportInfo {
@@ -161,6 +171,9 @@ const EMPTY_SNAPSHOT: TaskSnapshot = {
   history_open: true,
   history: [],
   history_export: null,
+  sse_state: "unknown",
+  sse_events: 0,
+  reconcile_count: 0,
 };
 
 let taskSnapshot: TaskSnapshot = EMPTY_SNAPSHOT;
@@ -335,6 +348,15 @@ export function TaskPanel({
   const selectedRef = useRef<string | null>(null);
   // Tasks we have seen running in the background: id → true until a poll sees them idle.
   const prevRunning = useRef<Map<string, boolean>>(new Map());
+  // Alpha 20: harness SSE link state + push counters (also surfaced in the smoke snapshot).
+  const [sseState, setSseState] = useState<HarnessLinkState | "unknown">("unknown");
+  const [sseEventCount, setSseEventCount] = useState(0);
+  const [reconcileCount, setReconcileCount] = useState(0);
+  const sseStateRef = useRef<HarnessLinkState | "unknown">("unknown");
+  const harnessEventHandlerRef = useRef<(evt: HarnessEvent) => void>(() => {});
+  const closingIdsRef = useRef<Set<string>>(new Set());
+  // Dedupes concurrent settle calls (SSE "finished" vs fallback poll) per run.
+  const settledRunsRef = useRef<Map<string, string>>(new Map());
 
   const task = tasks.find((t) => t.task_id === selectedId) ?? null;
   const anyRunning = tasks.some((t) => !!t.running);
@@ -358,6 +380,34 @@ export function TaskPanel({
   const pastGroups = groupPastByDay(visiblePast);
   const taskRef = useRef<TaskInfo | null>(task);
   taskRef.current = task;
+
+  // Alpha 20: subscribe to main-process harness SSE events before the first
+  // hydrate so no `running` / `progress` / `finished` push is missed.
+  useEffect(() => {
+    const bus = window.vdmcp?.harness;
+    if (!bus) return;
+    let alive = true;
+    const off = bus.subscribe((evt) => {
+      harnessEventHandlerRef.current(evt);
+    });
+    // Link events are not replayed: if the harness connected before this
+    // panel subscribed (first task-tab click starts the status call), seed the
+    // current state once so the console does not stay on "unknown".
+    if (typeof bus.state === "function") {
+      void Promise.resolve(bus.state())
+        .then((state) => {
+          if (!alive || sseStateRef.current !== "unknown") return;
+          if (state === "connected" || state === "connecting" || state === "reconnecting") {
+            harnessEventHandlerRef.current({ kind: "link", state });
+          }
+        })
+        .catch(() => {});
+    }
+    return () => {
+      alive = false;
+      off?.();
+    };
+  }, []);
 
   // Hydrate from the harness on mount: switching dock tabs unmounts this
   // panel while tasks keep running inside vdmcp-harness.
@@ -467,6 +517,9 @@ export function TaskPanel({
         recorded_at: e.recorded_at,
       })),
       history_export: lastExport ? { ...lastExport } : null,
+      sse_state: sseState,
+      sse_events: sseEventCount,
+      reconcile_count: reconcileCount,
       tasks: tasks.map((t) => ({
         task_id: t.task_id,
         goal: t.goal,
@@ -483,7 +536,7 @@ export function TaskPanel({
         last_run: t.last_run ?? null,
       })),
     };
-  }, [task, tasks, cursor, lastRun, shot, maxRunning, filter, stateFilter, onlyRunning, maxDraft, renamingId, past, pastOpen, lastExport]);
+  }, [task, tasks, cursor, lastRun, shot, maxRunning, filter, stateFilter, onlyRunning, maxDraft, renamingId, past, pastOpen, lastExport, sseState, sseEventCount, reconcileCount]);
 
   function parsePlan(): { steps: Record<string, unknown>[] } | { error: string } {
     let parsed: unknown;
@@ -560,6 +613,9 @@ export function TaskPanel({
     selectedRef.current = id;
     setSelectedId(id);
     setTasks(list);
+    for (const t of list) {
+      if (t.running) prevRunning.current.set(t.task_id, true);
+    }
     if (!id) return null;
     let detail: TaskInfo | null = list.find((t) => t.task_id === id) ?? null;
     const d = await callTask<TaskStatusResult>("status", { task_id: id });
@@ -599,8 +655,67 @@ export function TaskPanel({
     onTasksChanged();
   }
 
-  /** Settle a task whose background plan just ended (detected by the poll loop). */
+  /** Merge a live status row into the local task list, keeping fetched detail fields. */
+  function mergeTaskRow(row: TaskInfo) {
+    setTasks((prev) => {
+      const i = prev.findIndex((t) => t.task_id === row.task_id);
+      if (i < 0) return [...prev, row];
+      const old = prev[i];
+      if (!old) return [...prev, row];
+      const merged: TaskInfo = { ...old, ...row };
+      if (old.history && !row.history) merged.history = old.history;
+      const next = prev.slice();
+      next[i] = merged;
+      return next;
+    });
+  }
+
+  /**
+   * Alpha 20: one full status reconciliation. While SSE is connected this runs
+   * as a low-frequency safety net (and immediately after a reconnect); when
+   * SSE is down it falls back to the Alpha 13 300 ms cadence.
+   */
+  async function reconcileOnce() {
+    const r = await callTask<TaskStatusResult>("status", {});
+    if (!r.ok || !r.data || !Array.isArray(r.data.tasks)) return;
+    setReconcileCount((n) => n + 1);
+    if (typeof r.data.max_running === "number") setMaxRunning(r.data.max_running);
+    const list = r.data.tasks;
+    for (const t of list) {
+      if (t.running) prevRunning.current.set(t.task_id, true);
+    }
+    setTasks((prev) => {
+      const byId = new Map(prev.map((p) => [p.task_id, p] as const));
+      return list.map((t) => {
+        const old = byId.get(t.task_id);
+        if (!old) return t;
+        const merged: TaskInfo = { ...old, ...t };
+        if (old.history && !t.history) merged.history = old.history;
+        return merged;
+      });
+    });
+    const finished: TaskInfo[] = [];
+    for (const t of list) {
+      if (t.running) continue;
+      if (prevRunning.current.get(t.task_id)) {
+        prevRunning.current.delete(t.task_id);
+        finished.push(t);
+      }
+    }
+    for (const id of [...prevRunning.current.keys()]) {
+      if (!list.some((t) => t.task_id === id)) prevRunning.current.delete(id);
+    }
+    for (const f of finished) await settleFinished(f);
+  }
+
+  /** Settle a task whose background plan just ended (SSE `finished` or fallback poll). */
   async function settleFinished(f: TaskInfo) {
+    const hint = (f as TaskStatusResult).last_run;
+    const hintSig = hint
+      ? `${hint.ms ?? ""}|${hint.ok}|${hint.cancelled ? 1 : 0}|${hint.executed}/${hint.total}|${hint.failed_step?.error ?? ""}`
+      : "";
+    if (hintSig && settledRunsRef.current.get(f.task_id) === hintSig) return;
+    if (hintSig) settledRunsRef.current.set(f.task_id, hintSig);
     let detail: TaskInfo = f;
     const d = await callTask<TaskStatusResult>("status", { task_id: f.task_id });
     if (d.ok && d.data?.task_id) {
@@ -608,7 +723,10 @@ export function TaskPanel({
       adoptDetail(detail);
     }
     const lr = (detail as TaskStatusResult).last_run;
-    if (!lr) return;
+    if (!lr) {
+      if (hintSig) settledRunsRef.current.delete(f.task_id);
+      return;
+    }
     const res = runResultFromTask(detail);
     if (res && selectedRef.current === f.task_id) {
       setLastRun(res);
@@ -635,48 +753,94 @@ export function TaskPanel({
     onTasksChanged();
   }
 
-  // Background poll (Alpha 13): while any task is running, read `vd_task_status {}`
-  // every 300 ms for progress, then fetch the detail of tasks that just finished.
+  // Alpha 20: apply one server push to the task list / cap. Authoritative
+  // snapshots still come from `vd_task_status` during reconciliation.
+  function handleHarnessEvent(evt: HarnessEvent) {
+    if (evt.kind === "link") {
+      const prev = sseStateRef.current;
+      sseStateRef.current = evt.state;
+      setSseState(evt.state);
+      if (evt.state === "connected" && prev !== "connected") {
+        // Reconnected (or first attach): drop any missed window immediately.
+        void reconcileOnce();
+      }
+      return;
+    }
+    setSseEventCount((n) => n + 1);
+    if (evt.kind === "cap") {
+      if (Number.isFinite(evt.max_running) && evt.max_running > 0) setMaxRunning(evt.max_running);
+      return;
+    }
+    const id = evt.task_id;
+    if (!id) return;
+    if (evt.event === "closed") {
+      if (closingIdsRef.current.has(id)) return;
+      const wasSelected = selectedRef.current === id;
+      prevRunning.current.delete(id);
+      settledRunsRef.current.delete(id);
+      setTasks((prev) => prev.filter((t) => t.task_id !== id));
+      if (wasSelected) {
+        selectedRef.current = null;
+        setSelectedId(null);
+        setLastRun(null);
+        setLastStep(null);
+        setShot(null);
+        setCursor(0);
+        setError(null);
+        void refresh(undefined, true, false);
+      }
+      onTasksChanged();
+      return;
+    }
+    const row = evt.task;
+    if (!row || row.task_id !== id) return;
+    if (evt.event === "finished") {
+      if (row.running) prevRunning.current.set(id, true);
+      else prevRunning.current.delete(id);
+      mergeTaskRow(row);
+      void settleFinished(row);
+      return;
+    }
+    if (row.running) prevRunning.current.set(id, true);
+    mergeTaskRow(row);
+    if (evt.event === "started" && !selectedRef.current) {
+      selectedRef.current = id;
+      setSelectedId(id);
+    }
+  }
+  harnessEventHandlerRef.current = handleHarnessEvent;
+
+  // Alpha 20: push-first task updates, with fallback polling. Connected: a
+  // 5 s reconciliation runs only while a plan is running. Disconnected: the
+  // Alpha 13 300 ms poll returns while running (1.5 s when idle) until the
+  // transport reconnects and does one immediate full reconciliation.
   useEffect(() => {
-    if (!anyRunning) return;
+    const connected = sseState === "connected";
+    const needFallback = !connected && sseState !== "unknown";
+    if (!anyRunning && !needFallback) return;
     let cancelled = false;
     let inflight = false;
+    const interval = connected
+      ? RECONCILE_INTERVAL_MS
+      : anyRunning
+        ? POLL_INTERVAL_MS
+        : POLL_FALLBACK_IDLE_MS;
     const tick = async () => {
       if (inflight) return;
       inflight = true;
       try {
-        const r = await callTask<TaskStatusResult>("status", {});
-        if (cancelled || !r.ok || !r.data || !Array.isArray(r.data.tasks)) return;
-        if (typeof r.data.max_running === "number") setMaxRunning(r.data.max_running);
-        const list = r.data.tasks;
-        setTasks((prev) =>
-          list.map((t) => {
-            const old = prev.find((p) => p.task_id === t.task_id);
-            return old ? { ...old, ...t } : t;
-          }),
-        );
-        const finished: TaskInfo[] = [];
-        for (const t of list) {
-          if (prevRunning.current.get(t.task_id) && !t.running) {
-            prevRunning.current.delete(t.task_id);
-            finished.push(t);
-          }
-        }
-        for (const id of [...prevRunning.current.keys()]) {
-          if (!list.some((t) => t.task_id === id)) prevRunning.current.delete(id);
-        }
-        for (const f of finished) await settleFinished(f);
+        if (!cancelled) await reconcileOnce();
       } finally {
         inflight = false;
       }
     };
-    const timer = window.setInterval(() => void tick(), POLL_INTERVAL_MS);
+    const timer = window.setInterval(() => void tick(), interval);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anyRunning]);
+  }, [anyRunning, sseState]);
 
   async function handleRun() {
     const cur = taskRef.current;
@@ -700,6 +864,7 @@ export function TaskPanel({
     setShot(null);
     setCursor(0);
     const id = cur.task_id;
+    settledRunsRef.current.delete(id);
     const r = await callTask<TaskRunResult>("run", { task_id: id, plan: parsed.steps, wait: false });
     setBusy(null);
     if (r.ok && r.data) {
@@ -709,7 +874,14 @@ export function TaskPanel({
       setTasks((prev) =>
         prev.map((t) =>
           t.task_id === id
-            ? { ...t, running: true, state: "running", executed: data.executed ?? 0, total, current_op: null }
+            ? {
+                ...t,
+                running: true,
+                state: "running",
+                executed: Math.max(t.executed ?? 0, data.executed ?? 0),
+                total,
+                current_op: t.running ? (t.current_op ?? null) : null,
+              }
             : t,
         ),
       );
@@ -803,9 +975,11 @@ export function TaskPanel({
     setError(null);
     const id = cur.task_id;
     const desk = cur.desktop ?? null;
+    // SSE `closed` for this id is handled locally below (avoids double selection churn).
+    closingIdsRef.current.add(id);
     const r = await callTask<{ task_id: string; desktop: string; steps?: number; cancelled_run?: boolean }>("close", {
       task_id: id,
-    });
+    }).finally(() => closingIdsRef.current.delete(id));
     setBusy(null);
     if (!r.ok) {
       const msg = errText(r);
@@ -841,6 +1015,7 @@ export function TaskPanel({
       }
     }
     prevRunning.current.delete(id);
+    settledRunsRef.current.delete(id);
     const rest = tasks.filter((t) => t.task_id !== id);
     setTasks(rest);
     setLastRun(null);
