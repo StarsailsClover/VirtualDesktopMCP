@@ -1284,10 +1284,83 @@ laid out and styled.
   verify. See `docs/evidence/alpha19/README.md` and
   `_devdocs/alpha19-monitor-ui-redesign.md`.
 
+## Alpha 20 — monitor consumes harness SSE
+
+Version `26.0.0-alpha.20`; Rust crates are unchanged (the Alpha 18 `GET /mcp`
+notification contract is reused as-is). The monitor's task console moves from
+300 ms polling to a push-first model with polling only as a fallback.
+
+- **Transport (`monitor/electron/harness-http.cjs`)**: `HarnessHttpClient`
+  replaces `McpStdioClient` for `vdmcp-harness` only; the monitor's own
+  `vdmcp-mcp` session stays stdio. It spawns the harness with `--http
+  127.0.0.1:0` plus a random 24-byte `VDMCP_HARNESS_HTTP_TOKEN` in the child
+  environment, and parses `Streamable HTTP listening on http://127.0.0.1:<port>/mcp`
+  from stderr (only `http:` loopback origins accepted). Requests are
+  Streamable HTTP: `POST /mcp` `initialize` stores `Mcp-Session-Id` after
+  checking `serverInfo.name === "vdmcp-harness"`, then
+  `notifications/initialized` (202) and `tools/call` (200 JSON, tool errors
+  reject). A single `GET /mcp` (`Accept: text/event-stream` + session header +
+  bearer) stays open; frames are parsed as event blocks, and JSON-RPC
+  messages without an `id` are dispatched to `onNotification`. Transport state
+  is `connecting | connected | reconnecting | down`.
+- **SSE lifecycle**: when the stream closes unexpectedly the client keeps the
+  process, session id and tasks, emits `reconnecting`, and retries on the same
+  session with 100 ms → 2 s exponential backoff (reset to 100 ms on success).
+  `400` / `404` on the stream are treated as a dead session (`down`, cleared
+  session/serverInfo); `409` and other statuses retry. Child exit rejects all
+  pending calls, emits `down`, and clears runtime fields; the next `callTool`
+  spawns a fresh process/session. `stop()` kills the child, clears timers and
+  rejects pending calls; `callTool` after `stop()` restarts. Startup or
+  handshake failures (timeout, wrong identity, bad ready line) kill the child
+  so no half-initialised harness leaks.
+- **Main → preload → renderer**: `main.cjs` `getHarness()` constructs the HTTP
+  client with `onNotification` / `onState`; `sendHarnessEvent` sends sanitised
+  payloads over `vdmcp:harness:event` (`kind: task` only when `task_id` is a
+  string, optional `task` / `step` objects; `kind: cap` with coerced numbers;
+  `kind: link` with the state string). Preload exposes a frozen
+  `window.vdmcp.harness.subscribe(listener)` (returns unsubscribe) and
+  `harness.state()` → trusted IPC `vdmcp:harness:state` returning the current
+  `harness.sseState` or `unknown`.
+- **Late-mount race**: clicking the 任务 tab calls `vd_task_status` on mount,
+  which starts the harness handshake; the renderer's `contextBridge`
+  subscription is delivered a moment later, so the first `connecting` /
+  `connected` link events can have no listener. `TaskPanel` now subscribes
+  first, then calls `harness.state()` and seeds a single `link` event only if
+  its local `sseStateRef` is still `unknown`. Events that arrive after the
+  subscription take precedence; the seed never overwrites a live state.
+- **TaskPanel (`monitor/src/components/TaskPanel.tsx`)**: link `connected`
+  from any non-connected state triggers one immediate full reconciliation
+  (`status {}`), merging rows by `task_id` while keeping local step history.
+  Task pushes merge rows directly (`started` also selects when nothing is
+  selected); `finished` merges and calls `settleFinished`, which dedupes by a
+  per-run signature (`ms|ok|cancelled|executed/total|failed_error`) so an SSE
+  `finished` and a reconciliation (or the fallback poll) cannot double-write
+  history or double-log. External `closed` removes the row and re-selects;
+  local close adds the id to `closingIdsRef` so its own `closed` push is
+  ignored. `cap` updates `maxRunning`. `handleRun` clears the settled
+  signature and preserves SSE-advanced `executed` / `current_op` when the
+  submit reply arrives. Polling effect depends on `[anyRunning, sseState]`:
+  connected + running → 5 s reconciliation; disconnected → 300 ms running /
+  1.5 s idle; `unknown` + idle → no timer. Snapshot exposes `sse_state`,
+  `sse_events`, `reconcile_count`.
+- **Verification**: Node tests `monitor/tests/harness-http.test.mjs` (7 cases
+  against fake HTTP harness fixtures) → `npm test` 35/35. New
+  `monitor/scripts/prelude-sse-e2e.js` proves on Windows 11 dev and packaged
+  builds that a real background task's progress arrives while `reconcile_count`
+  stays at 1 (`sse_events` 1 → 3 → 6, `delta 5`) and that `cap` pushes update
+  `max_running` with no reconciliation; Linux dev/packaged connect/cap smoke
+  passes in light/dark. Nine older preludes pass regression. See
+  `docs/evidence/alpha20/README.md` and `_devdocs/alpha20-monitor-sse.md`.
+
 ## Next layers (not yet implemented)
-- Hardening, code signing and macOS verification; optional monitor consumption
-  of the harness SSE stream (the task console keeps polling `vd_task_status`);
-  optional custom name / reuse for the harness host desktop.
+- Alpha 21: stability and security hardening (resource bounds, process
+  lifecycle, Electron hardening, CI).
+- Alpha 22: release finish (silent-install smoke, Windows Authenticode
+  certificate, final release notes).
+- macOS desktop backend (Accessibility / CGEvent / screen capture) and
+  verification on real hardware.
+- Optional: custom name / reuse for the harness host desktop, diagnostics
+  bundle, per-step history rerun, EN/ZH UI switch.
 
 ## Measured quirks (Windows 11 10.0.28020, 125% scaling)
 

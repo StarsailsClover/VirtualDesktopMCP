@@ -268,3 +268,18 @@
 - [x] 提交文档与全部证据（`6480aa1`）、bundle 同步 Windows、push 远端 `v26.0` 并核对两端 SHA 一致（代码 `875ac48` + 文档证据 `6480aa1`）；截图交付
 
 完成记录：代码提交 `875ac48`（tokens / app.css / App / WindowStage / Sidebar / TaskPanel / 日期单测 + 版本升至 alpha.19）；Windows 证据临时分支 `def46f3`，Linux 与 Windows 证据及文档在后续文档提交。
+
+## v26.0 Alpha 20（监视台接入 Harness SSE 实时推送）
+
+- [x] 版本升到 `26.0.0-alpha.20`（Cargo.toml / Cargo.lock、monitor package.json / lock、`mcp-client.cjs` 与 `harness-http.cjs` 默认 clientVersion）
+- [x] `monitor/electron/harness-http.cjs`：以 `--http 127.0.0.1:0` + 环境变量随机 Bearer token 启动 `vdmcp-harness`，解析就绪端口（仅回环 http）；实现 Streamable HTTP（initialize / notifications/initialized / Mcp-Session-Id / tools/call）、SSE `GET /mcp` 增量解析与同会话断线重连（100 ms → 2 s 退避、400/404 清会话、409 重试）、启动/握手失败清理子进程、子进程退出拒绝 pending 并在下次调用重启、`stop()` 收尾（拒绝 pending、杀子进程、可重启）
+- [x] `main.cjs` / `preload.cjs` / `types.ts`：`getHarness()` 改用 `HarnessHttpClient`（`client` 仍 stdio）；`sendHarnessEvent` 白名单转发 `task` / `cap` / `link` 到 `vdmcp:harness:event`；冻结 `window.vdmcp.harness.subscribe(listener)` + `harness.state()`（受信任 IPC `vdmcp:harness:state`），修复实测发现的晚挂载丢 link 事件竞态
+- [x] `TaskPanel.tsx`：订阅先于 hydrate，`unknown` 时用 `harness.state()` 补齐链路；推送直接合并任务行 / cap / 关闭（`closingIdsRef` 忽略本地关闭回声）；`finished` 经 `settleFinished` 签名（`ms|ok|cancelled|executed/total|failed_error`）与轮询去重；`connected` 转换立即对账；connected 且运行中 5 s 对账，断线回退 300 ms（空闲 1.5 s），`unknown` 空闲不轮询；`handleRun` 清除签名且不回退 SSE 已推进的 `executed/current_op`；snapshot 增加 `sse_state / sse_events / reconcile_count`
+- [x] 单测 `monitor/tests/harness-http.test.mjs`（7 用例：回环 URL / 握手与会话复用 + task/cap 通知 / JSON-RPC 与工具错误 / SSE 断开重连同会话 / 身份不符清理 / 子进程死亡拒单并重启 / `stop()` 拒单与可重启 / 启动超时清理）+ fake fixture（`fake-harness-http.cjs`、`fake-harness-hang.cjs`）→ Linux 与 Windows `npm test` 均 **35/35**
+- [x] 新 E2E `monitor/scripts/prelude-sse-e2e.js`：Windows `verify` / `verify-dark` 真实 `launch + sleep 1400 + scan` 任务全程推送驱动（`mid: executed 1/3, sse_events 3, reconcile_count 1` → `after: 3/3 ok, sse_events 6, reconcile_count 1, history 1, delta 5`；cap 3→4 后 `sse_events` 8，reconcile 仍为 1）；Linux `connect` / `connect-dark` 验证 SSE 连接 + 两次 cap 推送且 reconcile 不变
+- [x] Linux VM：`npm run build`、`npm test` 35/35、`cargo test --workspace` 51 绿、`cargo build --workspace --release`（`vdmcp-harness 26.0.0-alpha.20`）；开发版 `linux-dev-connect-light/dark.*` 与打包版 `linux-packaged-sse-light/dark.*` 全 `ok:true`（1440×900）；`npm run dist:linux` 产出 AppImage 127,388,891 B、`linux-unpacked` 74 文件 / `du -sb` 291,287,145 B（file-size sum 291,270,761 B；harness 892,240 B、mcp 2,226,304 B）
+- [x] Windows 11 真机：`npm test` 35/35、release 构建 `26.0.0-alpha.20`；开发版 `win-sse-verify-light/dark.*` 与打包 `win-unpacked` 的 `win-packaged-sse-verify.*` 全 exit 0 / `ok:true`（打包快照 `version: 26.0.0-alpha.20`）；9 个旧 prelude 回归 exit 0 / `ok:true`（`win-regression-summary.json`）
+- [x] Windows 打包：`npm run dist:win` 产出 setup `122,522,809 B`、`win-unpacked` 76 文件 / `378,678,705 B`；本轮未重复 NSIS 静默安装/卸载（安装配置自 Alpha 18 起未变）
+- [x] 文档：CHANGELOG、README EN/ZH、ARCHITECTURE（Alpha 20 章节 + Next layers 改为 Alpha 21/22 路线）、`_devdocs/alpha20-monitor-sse.md`、`docs/evidence/alpha20/README.md`、ToDo 勾选；提交、bundle 同步两端、push 并核对 SHA；交付截图
+
+完成记录：代码提交 `2236cb6`（HarnessHttpClient / 主进程与 preload 接入 / TaskPanel 推送优先 / 单测 + fixture / prelude / 版本升至 alpha.20；含 `harness.state` 晚挂载竞态修复）；文档与全部证据在其后一次提交。

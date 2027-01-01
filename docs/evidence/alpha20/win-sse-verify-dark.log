@@ -1,0 +1,109 @@
+
+smoke prelude: {"ok":true,"phase":"verify","mode":"verify-dark","theme":"dark","baseline":{"sse_state":"connected","sse_events":0,"reconcile_count":1},"before_run":{"events":1,"reconcile":1,"history":0},"mid":{"running":true,"executed":1,"total":3,"sse_events":3,"reconcile_count":1},"after_run":{"running":false,"last_run":{"executed":3,"total":3,"ok":true},"sse_events":6,"reconcile_count":1,"sse_state":"connected","history_count":1,"delta_sse_events":5},"task_rows":["SSE 深色任务：启动、等待并扫描task-1 · vdmcp-45068-0 · 3 步完成 3/3"],"history_rows":["SSE 深色任务：启动、等待并扫描task-1 · vdmcp-45068-0 · 01-02 04:45完成 3/3"],"caps":[{"value":3,"before":{"events":6,"reconcile":1},"after":{"events":7,"reconcile":1,"max_running":3}},{"value":4,"before":{"events":7,"reconcile":1},"after":{"events":8,"reconcile":1,"max_running":4}}],"steps":9}
+{
+  "ok": true,
+  "screenshot": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\docs\\evidence\\alpha20\\win-sse-verify-dark.png",
+  "bytes": 226353,
+  "width": 1783,
+  "height": 1082,
+  "state": {
+    "title": "VirtualDesktopMCP · 监视台",
+    "theme": "dark",
+    "bridge": true,
+    "selected_desktop": null,
+    "attached": [],
+    "tasks": [
+      {
+        "task_id": "task-1",
+        "desktop": "vdmcp-45068-0",
+        "state": "open",
+        "running": false,
+        "current_op": null,
+        "executed": 0,
+        "total": 0
+      }
+    ],
+    "windows": 0,
+    "shot": null,
+    "shot_seq": 0,
+    "controls": null,
+    "task": {
+      "task_id": "task-1",
+      "desktop": "vdmcp-45068-0",
+      "state": "open",
+      "step_count": 3,
+      "ok_count": 3,
+      "failed_count": 0,
+      "cursor": 3,
+      "last_run": {
+        "executed": 3,
+        "total": 3,
+        "ok": true
+      },
+      "shot": null,
+      "running": false,
+      "current_op": null,
+      "executed": 0,
+      "total": 0,
+      "running_count": 0,
+      "max_running": 4,
+      "filter": "",
+      "filter_state": "all",
+      "only_running": false,
+      "max_draft": "4",
+      "renaming": null,
+      "history_count": 1,
+      "history_open": true,
+      "history": [
+        {
+          "id": "342c092f-6f76-412e-b905-79c47b753786",
+          "task_id": "task-1",
+          "goal": "SSE 深色任务：启动、等待并扫描",
+          "desktop": "vdmcp-45068-0",
+          "ok": true,
+          "cancelled": false,
+          "executed": 3,
+          "total": 3,
+          "state": "完成 3/3",
+          "failed_step": null,
+          "error": null,
+          "day": "今天",
+          "recorded_at": 1798836305441
+        }
+      ],
+      "history_export": null,
+      "sse_state": "connected",
+      "sse_events": 8,
+      "reconcile_count": 1,
+      "tasks": [
+        {
+          "task_id": "task-1",
+          "goal": "SSE 深色任务：启动、等待并扫描",
+          "desktop": "vdmcp-45068-0",
+          "state": "open",
+          "running": false,
+          "current_op": null,
+          "executed": 0,
+          "total": 0,
+          "step_count": 3,
+          "failed_count": 0,
+          "pid": 44588,
+          "window": 1314316,
+          "last_run": {
+            "cancelled": false,
+            "executed": 3,
+            "failed_step": null,
+            "ms": 1637,
+            "ok": true,
+            "total": 3
+          }
+        }
+      ]
+    },
+    "panels": 0,
+    "actions_open": false,
+    "palette_open": false,
+    "live": true,
+    "version": "26.0.0-alpha.20"
+  }
+}

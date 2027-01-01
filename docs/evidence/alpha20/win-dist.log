@@ -1,0 +1,27 @@
+
+> vdmcp-monitor@26.0.0-alpha.20 dist:win
+> electron-builder --win
+
+  • electron-builder  version=26.18.0 os=10.0.28020
+  • loaded configuration  file=package.json ("build" field)
+  • executing @electron/rebuild  electronVersion=45.8.2 arch=x64 buildFromSource=false workspaceRoot=D:\Workspace\01-Active\Domain-Projects\VirtualDesktopMCP\monitor projectDir=./ appDir=./
+  • installing native dependencies  arch=x64
+  • completed installing native dependencies
+  • packaging       platform=win32 arch=x64 electron=45.8.2 appOutDir=release\win-unpacked
+  • downloaded      label=electron progress=100%
+  • downloaded electron zip extracted successfully  output=D:\Workspace\01-Active\Domain-Projects\VirtualDesktopMCP\monitor\release\win-unpacked
+  • searching for node modules  pm=npm searchDir=D:\Workspace\01-Active\Domain-Projects\VirtualDesktopMCP\monitor
+  • no node modules found in collection, trying next search directory  pm=npm searchDir=D:\Workspace\01-Active\Domain-Projects\VirtualDesktopMCP\monitor
+  • searching for node modules  pm=traversal searchDir=D:\Workspace\01-Active\Domain-Projects\VirtualDesktopMCP\monitor
+  • using manual traversal of node_modules to build dependency tree
+  • no node modules found in collection, trying next search directory  pm=traversal searchDir=D:\Workspace\01-Active\Domain-Projects\VirtualDesktopMCP\monitor
+  • no node modules returned while searching directories  searchDirectories=[""]
+  • updating asar integrity executable resource  executablePath=release\win-unpacked\VirtualDesktopMCP.exe
+  • no code signing certificate configured, signing is skipped  path=release\win-unpacked\resources\bin\vdmcp-harness.exe
+  • no code signing certificate configured, signing is skipped  path=release\win-unpacked\resources\bin\vdmcp-mcp.exe
+  • no code signing certificate configured, signing is skipped  path=release\win-unpacked\VirtualDesktopMCP.exe
+  • building        target=nsis file=release\VirtualDesktopMCP-26.0.0-alpha.20-win-x64-setup.exe archs=x64 oneClick=false perMachine=false
+  • no code signing certificate configured, signing is skipped  path=C:\Users\Sails\AppData\Local\Temp\t-fmWEJ5\elevate-staging-1\resources\elevate.exe
+  • no code signing certificate configured, signing is skipped  path=release\VirtualDesktopMCP-26.0.0-alpha.20-win-x64-setup.__uninstaller.exe
+  • no code signing certificate configured, signing is skipped  path=release\VirtualDesktopMCP-26.0.0-alpha.20-win-x64-setup.exe
+  • building block map  blockMapFile=release\VirtualDesktopMCP-26.0.0-alpha.20-win-x64-setup.exe.blockmap
