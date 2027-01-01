@@ -1,0 +1,10 @@
+[4409:0102/051430.390567:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[4409:0102/051430.391585:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[4409:0102/051430.613532:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[4409:0102/051430.614550:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[4409:0102/051430.689703:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[4409:0102/051430.702299:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[4409:0102/051430.703039:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[4409:0102/051430.712074:ERROR:dbus/object_proxy.cc:589] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[4437:0102/051430.908991:ERROR:net/socket/ssl_client_socket_impl.cc:949] handshake failed; returned -1, SSL error code 1, net_error -202
+smoke prelude: {"ok":true,"phase":"connect","mode":"connect-dark","theme":"dark","baseline":{"sse_state":"connected","sse_events":0,"reconcile_count":1},"caps":[{"value":3,"before":{"events":0,"reconcile":1},"after":{"events":1,"reconcile":1,"max_running":3}},{"value":4,"before":{"events":1,"reconcile":1},"after":{"events":2,"reconcile":1,"max_running":4}}],"final":{"sse_state":"connected","sse_events":2,"reconcile_count":1,"max_running":4},"steps":4}

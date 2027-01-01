@@ -1,0 +1,1235 @@
+{
+  "version": "26.0.0-alpha.21",
+  "ran_at": "2027-01-02T05:19:46.9174697+08:00",
+  "mode": "light",
+  "window": "1440x900",
+  "target": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\target\\release\\vdmcp-target.exe",
+  "preludes": [
+    {
+      "prelude": "prelude-e2e",
+      "exit": 0,
+      "ok": true,
+      "bytes": 195166,
+      "result": {
+        "ok": true,
+        "steps": [
+          "theme:light",
+          "click:new-desktop",
+          "click:open-actions",
+          "click:launch",
+          "window-captured",
+          "drawer-closed",
+          "click:scan",
+          "controls-scanned",
+          "click:control-row",
+          "click:find",
+          "found",
+          "click:invoke",
+          "invoked"
+        ],
+        "note": "invoke · 界面已变化",
+        "state": {
+          "title": "VirtualDesktopMCP · 监视台",
+          "theme": "light",
+          "bridge": true,
+          "selected_desktop": "vdmcp-26732-0",
+          "attached": [],
+          "tasks": [],
+          "windows": 1,
+          "shot": {
+            "width": 480,
+            "height": 320
+          },
+          "shot_seq": 4,
+          "controls": 4,
+          "task": {
+            "task_id": null,
+            "desktop": null,
+            "state": null,
+            "step_count": 0,
+            "ok_count": 0,
+            "failed_count": 0,
+            "cursor": 0,
+            "last_run": null,
+            "shot": null,
+            "running": false,
+            "current_op": null,
+            "executed": 0,
+            "total": 0,
+            "running_count": 0,
+            "max_running": null,
+            "filter": "",
+            "filter_state": "all",
+            "only_running": false,
+            "max_draft": "",
+            "renaming": null,
+            "tasks": [],
+            "history_count": 0,
+            "history_open": true,
+            "history": [],
+            "history_export": null,
+            "sse_state": "unknown",
+            "sse_events": 0,
+            "reconcile_count": 0
+          },
+          "panels": 0,
+          "actions_open": true,
+          "palette_open": false,
+          "live": true,
+          "version": "26.0.0-alpha.21"
+        }
+      }
+    },
+    {
+      "prelude": "prelude-palette-e2e",
+      "exit": 0,
+      "ok": true,
+      "bytes": 156081,
+      "result": {
+        "ok": true,
+        "steps": [
+          "ctrl-k:palette-open",
+          "palette-filter:新建私有桌面",
+          "palette:new-desktop:vdmcp-4592-0",
+          "palette:launch-drawer-focused",
+          "click:launch",
+          "window-captured",
+          "esc:drawer-closed",
+          "controls-scanned",
+          "row:drawer-opened",
+          "invoke:invoke · 界面已变化",
+          "palette:reopened:14"
+        ],
+        "note": "invoke · 界面已变化",
+        "state": {
+          "title": "VirtualDesktopMCP · 监视台",
+          "theme": "light",
+          "bridge": true,
+          "selected_desktop": "vdmcp-4592-0",
+          "attached": [],
+          "tasks": [],
+          "windows": 1,
+          "shot": {
+            "width": 480,
+            "height": 320
+          },
+          "shot_seq": 3,
+          "controls": 4,
+          "task": {
+            "task_id": null,
+            "desktop": null,
+            "state": null,
+            "step_count": 0,
+            "ok_count": 0,
+            "failed_count": 0,
+            "cursor": 0,
+            "last_run": null,
+            "shot": null,
+            "running": false,
+            "current_op": null,
+            "executed": 0,
+            "total": 0,
+            "running_count": 0,
+            "max_running": null,
+            "filter": "",
+            "filter_state": "all",
+            "only_running": false,
+            "max_draft": "",
+            "renaming": null,
+            "tasks": [],
+            "history_count": 0,
+            "history_open": true,
+            "history": [],
+            "history_export": null,
+            "sse_state": "unknown",
+            "sse_events": 0,
+            "reconcile_count": 0
+          },
+          "panels": 0,
+          "actions_open": false,
+          "palette_open": true,
+          "live": true,
+          "version": "26.0.0-alpha.21"
+        }
+      }
+    },
+    {
+      "prelude": "prelude-task-e2e",
+      "exit": 0,
+      "ok": true,
+      "bytes": 220473,
+      "result": {
+        "ok": true,
+        "steps": [
+          "tab:task",
+          "click:task-start",
+          "task-started",
+          "click:task-run",
+          "task-run:6/6:ok",
+          "click:task-shot",
+          "task-shot"
+        ],
+        "runline": "上次运行 6/6 步 · 全部通过",
+        "state": {
+          "title": "VirtualDesktopMCP · 监视台",
+          "theme": "light",
+          "bridge": true,
+          "selected_desktop": null,
+          "attached": [],
+          "tasks": [
+            {
+              "task_id": "task-1",
+              "desktop": "vdmcp-2824-0",
+              "state": "open",
+              "running": false,
+              "current_op": null,
+              "executed": 0,
+              "total": 0
+            }
+          ],
+          "windows": 0,
+          "shot": null,
+          "shot_seq": 0,
+          "controls": null,
+          "task": {
+            "task_id": "task-1",
+            "desktop": "vdmcp-2824-0",
+            "state": "open",
+            "step_count": 6,
+            "ok_count": 6,
+            "failed_count": 0,
+            "cursor": 6,
+            "last_run": {
+              "executed": 6,
+              "total": 6,
+              "ok": true
+            },
+            "shot": {
+              "width": 480,
+              "height": 320
+            },
+            "running": false,
+            "current_op": null,
+            "executed": 0,
+            "total": 0,
+            "running_count": 0,
+            "max_running": 4,
+            "filter": "",
+            "filter_state": "all",
+            "only_running": false,
+            "max_draft": "4",
+            "renaming": null,
+            "history_count": 1,
+            "history_open": true,
+            "history": [
+              {
+                "id": "3cf8e592-2bf4-4d42-8fd9-f0a221bf44f0",
+                "task_id": "task-1",
+                "goal": "E2E：启动 vdmcp-target.exe，点击 Increment 并确认 Count: 1",
+                "desktop": "vdmcp-2824-0",
+                "ok": true,
+                "cancelled": false,
+                "executed": 6,
+                "total": 6,
+                "state": "完成 6/6",
+                "failed_step": null,
+                "error": null,
+                "day": "今天",
+                "recorded_at": 1798838294102
+              }
+            ],
+            "history_export": null,
+            "sse_state": "connected",
+            "sse_events": 9,
+            "reconcile_count": 1,
+            "tasks": [
+              {
+                "task_id": "task-1",
+                "goal": "E2E：启动 vdmcp-target.exe，点击 Increment 并确认 Count: 1",
+                "desktop": "vdmcp-2824-0",
+                "state": "open",
+                "running": false,
+                "current_op": null,
+                "executed": 0,
+                "total": 0,
+                "step_count": 6,
+                "failed_count": 0,
+                "pid": 47324,
+                "window": 790534,
+                "last_run": {
+                  "cancelled": false,
+                  "executed": 6,
+                  "failed_step": null,
+                  "ms": 2829,
+                  "ok": true,
+                  "total": 6
+                }
+              }
+            ]
+          },
+          "panels": 0,
+          "actions_open": false,
+          "palette_open": false,
+          "live": true,
+          "version": "26.0.0-alpha.21"
+        }
+      }
+    },
+    {
+      "prelude": "prelude-tasks-parallel-e2e",
+      "exit": 0,
+      "ok": true,
+      "bytes": 267209,
+      "result": {
+        "ok": true,
+        "steps": [
+          "click:start:A",
+          "click:start:B",
+          "tasks:task-1,task-2",
+          "click:run:A",
+          "click:run:B",
+          "both-running:[\"1/6\",\"0/6@launch\"]",
+          "both-finished:6/6+6/6",
+          "shot:A:480x320:5786",
+          "shot:B:480x320:5786",
+          "click:start:D",
+          "click:cancel-close:D",
+          "cancelled:D:84ms",
+          "click:start:C"
+        ],
+        "taskA": "task-1",
+        "taskB": "task-2",
+        "desktopA": "vdmcp-10428-0",
+        "desktopB": "vdmcp-26468-0",
+        "pidA": null,
+        "seenA": {
+          "running": true,
+          "current_op": "launch"
+        },
+        "bothRunning": [
+          {
+            "task_id": "task-1",
+            "running": true,
+            "executed": 1,
+            "total": 6,
+            "current_op": null
+          },
+          {
+            "task_id": "task-2",
+            "running": true,
+            "executed": 0,
+            "total": 6,
+            "current_op": "launch"
+          }
+        ],
+        "disabledWhileRunning": {
+          "step": true,
+          "shot": true,
+          "close": true
+        },
+        "listText": [
+          "任务 A：点击 Increment → Count: 1task-1 · vdmcp-10428-0 · 1 步运行中 1/6",
+          "任务 B：并行跑同一计划task-2 · vdmcp-26468-0 · 0 步运行中 0/6 · launch"
+        ],
+        "finishedTasks": [
+          {
+            "task_id": "task-1",
+            "state": "open",
+            "running": false,
+            "step_count": 6,
+            "failed_count": 0
+          },
+          {
+            "task_id": "task-2",
+            "state": "open",
+            "running": false,
+            "step_count": 6,
+            "failed_count": 0
+          }
+        ],
+        "progressTextD": "0/1 · sleep",
+        "cancelMs": 84,
+        "finalProgress": "1/2 · sleep",
+        "finalItems": 3,
+        "finalRunning": 1,
+        "finalSelected": "task-4",
+        "state": {
+          "task_id": "task-4",
+          "desktop": "vdmcp-37396-0",
+          "state": "running",
+          "step_count": 1,
+          "ok_count": 1,
+          "failed_count": 0,
+          "cursor": 0,
+          "last_run": null,
+          "shot": null,
+          "running": true,
+          "current_op": "sleep",
+          "executed": 1,
+          "total": 2,
+          "running_count": 1,
+          "max_running": 4,
+          "filter": "",
+          "filter_state": "all",
+          "only_running": false,
+          "max_draft": "4",
+          "renaming": null,
+          "history_count": 3,
+          "history_open": true,
+          "history": [
+            {
+              "id": "707aec90-956c-48f5-aa3e-d86800810c56",
+              "task_id": "task-3",
+              "goal": "任务 D：长 sleep，将被取消",
+              "desktop": "vdmcp-2500-0",
+              "ok": false,
+              "cancelled": true,
+              "executed": 0,
+              "total": 1,
+              "state": "已取消 0/1",
+              "failed_step": null,
+              "error": null,
+              "day": "今天",
+              "recorded_at": 1798838305622
+            },
+            {
+              "id": "441d9140-4c6b-4923-b4cc-fa55bf92ac66",
+              "task_id": "task-2",
+              "goal": "任务 B：并行跑同一计划",
+              "desktop": "vdmcp-26468-0",
+              "ok": true,
+              "cancelled": false,
+              "executed": 6,
+              "total": 6,
+              "state": "完成 6/6",
+              "failed_step": null,
+              "error": null,
+              "day": "今天",
+              "recorded_at": 1798838303734
+            },
+            {
+              "id": "ce8eab28-5633-4ae5-aae2-8a78479a618d",
+              "task_id": "task-1",
+              "goal": "任务 A：点击 Increment → Count: 1",
+              "desktop": "vdmcp-10428-0",
+              "ok": true,
+              "cancelled": false,
+              "executed": 6,
+              "total": 6,
+              "state": "完成 6/6",
+              "failed_step": null,
+              "error": null,
+              "day": "今天",
+              "recorded_at": 1798838303407
+            }
+          ],
+          "history_export": null,
+          "sse_state": "connected",
+          "sse_events": 3,
+          "reconcile_count": 2,
+          "tasks": [
+            {
+              "task_id": "task-1",
+              "goal": "任务 A：点击 Increment → Count: 1",
+              "desktop": "vdmcp-10428-0",
+              "state": "open",
+              "running": false,
+              "current_op": null,
+              "executed": 0,
+              "total": 0,
+              "step_count": 6,
+              "failed_count": 0,
+              "pid": 28820,
+              "window": 6096040,
+              "last_run": {
+                "cancelled": false,
+                "executed": 6,
+                "failed_step": null,
+                "ms": 3455,
+                "ok": true,
+                "total": 6
+              }
+            },
+            {
+              "task_id": "task-2",
+              "goal": "任务 B：并行跑同一计划",
+              "desktop": "vdmcp-26468-0",
+              "state": "open",
+              "running": false,
+              "current_op": null,
+              "executed": 0,
+              "total": 0,
+              "step_count": 6,
+              "failed_count": 0,
+              "pid": 45432,
+              "window": 2559106,
+              "last_run": {
+                "cancelled": false,
+                "executed": 6,
+                "failed_step": null,
+                "ms": 3470,
+                "ok": true,
+                "total": 6
+              }
+            },
+            {
+              "task_id": "task-4",
+              "goal": "任务 C：后台运行中（演示进度）",
+              "desktop": "vdmcp-37396-0",
+              "state": "running",
+              "running": true,
+              "current_op": "sleep",
+              "executed": 1,
+              "total": 2,
+              "step_count": 1,
+              "failed_count": 0,
+              "pid": 43880,
+              "window": 5442706,
+              "last_run": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "prelude": "prelude-tasks-polish-e2e",
+      "exit": 0,
+      "ok": true,
+      "bytes": 305783,
+      "result": {
+        "ok": true,
+        "steps": [
+          "click:start:A",
+          "click:start:B",
+          "click:start:C",
+          "max_running:2",
+          "click:run:A",
+          "click:run:B",
+          "cap-blocked:C",
+          "rows-complete:6/6",
+          "click:run:C",
+          "failed-step-inline:C:2:expect",
+          "rename:A",
+          "rename:B:validation",
+          "close:B",
+          "filter:ok",
+          "click:start:D",
+          "click:run:D",
+          "click:start:E",
+          "click:run:E"
+        ],
+        "A": "task-1",
+        "B": "task-2",
+        "C": "task-3",
+        "D": "task-4",
+        "E": "task-5",
+        "capState": {
+          "runDisabled": true,
+          "runTitle": "已达并发上限（2 个任务同时运行），等待完成或取消一个后再运行",
+          "statusText": "task-3· open· 共 3 个任务· 运行中 2/2 · 已达并发上限"
+        },
+        "doneRows": {
+          "a": "任务 A：点击 Increment → Count: 1task-1 · vdmcp-48228-0 · 6 步完成 6/6",
+          "b": "任务 B：并行跑同一计划task-2 · vdmcp-3844-0 · 6 步完成 6/6"
+        },
+        "cRow": {
+          "text": "任务 C：失败计划（行内失败步）task-3 · vdmcp-33880-0 · 2 步失败 · 第 2 步 expect",
+          "failedClass": true,
+          "last_run": {
+            "cancelled": false,
+            "executed": 2,
+            "failed_step": {
+              "error": "no control shows text \"Alpha14-不存在的控件文本\"",
+              "index": 1,
+              "op": "expect"
+            },
+            "ms": 237,
+            "ok": false,
+            "total": 2
+          }
+        },
+        "renamedA": "任务 A：点击 Increment → Count: 1（已重命名）",
+        "renamedB": "任务 B：已改名",
+        "final": {
+          "items": 4,
+          "running_count": 2,
+          "max_running": 2,
+          "selected": "task-4",
+          "selected_running": true,
+          "selected_progress": "1/2 · sleep",
+          "status_main": "task-4· running· 共 4 个任务· 运行中 2/2 · 已达并发上限",
+          "progress_text": "1/2 · sleep",
+          "rows": [
+            "任务 A：点击 Increment → Count: 1（已重命名）task-1 · vdmcp-48228-0 · 6 步完成 6/6",
+            "任务 C：失败计划（行内失败步）task-3 · vdmcp-33880-0 · 2 步失败 · 第 2 步 expect",
+            "任务 D：后台演示进度task-4 · vdmcp-41892-0 · 1 步运行中 1/2 · sleep",
+            "任务 E：占满并发上限task-5 · vdmcp-45948-0 · 1 步运行中 1/2 · sleep"
+          ],
+          "tasks": [
+            {
+              "task_id": "task-1",
+              "goal": "任务 A：点击 Increment → Count: 1（已重命名）",
+              "desktop": "vdmcp-48228-0",
+              "state": "open",
+              "running": false,
+              "current_op": null,
+              "executed": 0,
+              "total": 0,
+              "step_count": 6,
+              "failed_count": 0,
+              "pid": 48532,
+              "window": 3475706,
+              "last_run": {
+                "cancelled": false,
+                "executed": 6,
+                "failed_step": null,
+                "ms": 3481,
+                "ok": true,
+                "total": 6
+              }
+            },
+            {
+              "task_id": "task-3",
+              "goal": "任务 C：失败计划（行内失败步）",
+              "desktop": "vdmcp-33880-0",
+              "state": "open",
+              "running": false,
+              "current_op": null,
+              "executed": 0,
+              "total": 0,
+              "step_count": 2,
+              "failed_count": 1,
+              "pid": 39128,
+              "window": 10619396,
+              "last_run": {
+                "cancelled": false,
+                "executed": 2,
+                "failed_step": {
+                  "error": "no control shows text \"Alpha14-不存在的控件文本\"",
+                  "index": 1,
+                  "op": "expect"
+                },
+                "ms": 237,
+                "ok": false,
+                "total": 2
+              }
+            },
+            {
+              "task_id": "task-4",
+              "goal": "任务 D：后台演示进度",
+              "desktop": "vdmcp-41892-0",
+              "state": "running",
+              "running": true,
+              "current_op": "sleep",
+              "executed": 1,
+              "total": 2,
+              "step_count": 1,
+              "failed_count": 0,
+              "pid": 35964,
+              "window": 27525882,
+              "last_run": null
+            },
+            {
+              "task_id": "task-5",
+              "goal": "任务 E：占满并发上限",
+              "desktop": "vdmcp-45948-0",
+              "state": "running",
+              "running": true,
+              "current_op": "sleep",
+              "executed": 1,
+              "total": 2,
+              "step_count": 1,
+              "failed_count": 0,
+              "pid": 38416,
+              "window": 5375700,
+              "last_run": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "prelude": "prelude-task-branches-e2e",
+      "exit": 0,
+      "ok": true,
+      "bytes": 222321,
+      "result": {
+        "ok": true,
+        "phase": 2,
+        "steps": [
+          "tab:task",
+          "click:task-status",
+          "task-status:recovered",
+          "click:task-close",
+          "task-closed",
+          "click:task-start-2",
+          "task-started-2",
+          "click:task-step-1",
+          "task-step:1",
+          "click:task-step-2",
+          "task-step:2",
+          "click:task-step-3",
+          "task-step:3",
+          "click:task-shot",
+          "task-shot"
+        ],
+        "recovered": {
+          "task_id": "task-1",
+          "desktop": "vdmcp-48620-0",
+          "state": "open",
+          "step_count": 4,
+          "ok_count": 3,
+          "failed_count": 1,
+          "cursor": 4,
+          "last_run": {
+            "executed": 4,
+            "total": 4,
+            "ok": false
+          },
+          "shot": null,
+          "running": false,
+          "current_op": null,
+          "executed": 0,
+          "total": 0,
+          "running_count": 0,
+          "max_running": 4,
+          "filter": "",
+          "filter_state": "all",
+          "only_running": false,
+          "max_draft": "4",
+          "renaming": null,
+          "history_count": 1,
+          "history_open": true,
+          "history": [
+            {
+              "id": "176df31f-0847-4e1a-9e97-b7de13bcb724",
+              "task_id": "task-1",
+              "goal": "E2E：失败分支与刷新恢复",
+              "desktop": "vdmcp-48620-0",
+              "ok": false,
+              "cancelled": false,
+              "executed": 4,
+              "total": 4,
+              "state": "失败 · 第 4 步 expect",
+              "failed_step": {
+                "index": 3,
+                "op": "expect",
+                "error": "no control shows text \"Count: 2\""
+              },
+              "error": "no control shows text \"Count: 2\"",
+              "day": "今天",
+              "recorded_at": 1798838337858
+            }
+          ],
+          "history_export": null,
+          "sse_state": "connected",
+          "sse_events": 0,
+          "reconcile_count": 1,
+          "tasks": [
+            {
+              "task_id": "task-1",
+              "goal": "E2E：失败分支与刷新恢复",
+              "desktop": "vdmcp-48620-0",
+              "state": "open",
+              "running": false,
+              "current_op": null,
+              "executed": 0,
+              "total": 0,
+              "step_count": 4,
+              "failed_count": 1,
+              "pid": 41108,
+              "window": 1970218,
+              "last_run": {
+                "cancelled": false,
+                "executed": 4,
+                "failed_step": {
+                  "error": "no control shows text \"Count: 2\"",
+                  "index": 3,
+                  "op": "expect"
+                },
+                "ms": 2777,
+                "ok": false,
+                "total": 4
+              }
+            }
+          ]
+        },
+        "recoveredStatus": "task-1· open· 运行中 0/4桌面 vdmcp-48620-0 · 步骤 4 · 成功 3 · 失败 1 · pid 41108 · 窗口 0x001E102A",
+        "histRows": [
+          "#1launch211 ms成功",
+          "#2scan32 ms成功",
+          "#3act2526 ms成功",
+          "#4expect5 msno control shows text \"Count: 2\""
+        ],
+        "stepLines": [
+          "上一步 #1 launch · 成功（208 ms）",
+          "上一步 #2 scan · 成功（29 ms）",
+          "上一步 #3 act · 成功（2554 ms）"
+        ],
+        "finalRunline": "上一步 #3 act · 成功（2554 ms）",
+        "state": {
+          "title": "VirtualDesktopMCP · 监视台",
+          "theme": "light",
+          "bridge": true,
+          "selected_desktop": null,
+          "attached": [],
+          "tasks": [
+            {
+              "task_id": "task-2",
+              "desktop": "vdmcp-38712-0",
+              "state": "open",
+              "running": false,
+              "current_op": null,
+              "executed": 0,
+              "total": 0
+            }
+          ],
+          "windows": 0,
+          "shot": null,
+          "shot_seq": 0,
+          "controls": null,
+          "task": {
+            "task_id": "task-2",
+            "desktop": "vdmcp-38712-0",
+            "state": "open",
+            "step_count": 3,
+            "ok_count": 3,
+            "failed_count": 0,
+            "cursor": 3,
+            "last_run": null,
+            "shot": {
+              "width": 480,
+              "height": 320
+            },
+            "running": false,
+            "current_op": null,
+            "executed": 0,
+            "total": 0,
+            "running_count": 0,
+            "max_running": 4,
+            "filter": "",
+            "filter_state": "all",
+            "only_running": false,
+            "max_draft": "4",
+            "renaming": null,
+            "history_count": 1,
+            "history_open": true,
+            "history": [
+              {
+                "id": "176df31f-0847-4e1a-9e97-b7de13bcb724",
+                "task_id": "task-1",
+                "goal": "E2E：失败分支与刷新恢复",
+                "desktop": "vdmcp-48620-0",
+                "ok": false,
+                "cancelled": false,
+                "executed": 4,
+                "total": 4,
+                "state": "失败 · 第 4 步 expect",
+                "failed_step": {
+                  "index": 3,
+                  "op": "expect",
+                  "error": "no control shows text \"Count: 2\""
+                },
+                "error": "no control shows text \"Count: 2\"",
+                "day": "今天",
+                "recorded_at": 1798838337858
+              }
+            ],
+            "history_export": null,
+            "sse_state": "connected",
+            "sse_events": 5,
+            "reconcile_count": 1,
+            "tasks": [
+              {
+                "task_id": "task-2",
+                "goal": "E2E：下一步单步执行",
+                "desktop": "vdmcp-38712-0",
+                "state": "open",
+                "running": false,
+                "current_op": null,
+                "executed": 0,
+                "total": 0,
+                "step_count": 3,
+                "failed_count": 0,
+                "pid": 40904,
+                "window": 1641970,
+                "last_run": null
+              }
+            ]
+          },
+          "panels": 0,
+          "actions_open": false,
+          "palette_open": false,
+          "live": true,
+          "version": "26.0.0-alpha.21"
+        }
+      }
+    },
+    {
+      "prelude": "prelude-state-cap-e2e",
+      "exit": 0,
+      "ok": true,
+      "bytes": 260858,
+      "result": {
+        "ok": true,
+        "steps": [
+          "click:start:A",
+          "click:start:B",
+          "click:start:C",
+          "cap-initial:1",
+          "click:run:A",
+          "cap-blocked:B@1/1",
+          "click:apply-cap:raise:2",
+          "cap-raised:2@1/2",
+          "click:run:B",
+          "cap-at:2/2",
+          "filter:running",
+          "filter:completed",
+          "click:run:C",
+          "filter:failed+combined",
+          "click:apply-cap:invalid-0:0",
+          "click:apply-cap:invalid-17:17",
+          "click:apply-cap:set-3:3",
+          "click:apply-cap:back-2:2",
+          "cap-validation+3+2"
+        ],
+        "A": "task-1",
+        "B": "task-2",
+        "C": "task-3",
+        "capInitial": {
+          "max_running": 1,
+          "draft": "1",
+          "status": "task-3· open· 共 3 个任务· 运行中 0/1"
+        },
+        "blockedB": {
+          "runDisabled": true,
+          "runTitle": "已达并发上限（1 个任务同时运行），等待完成或取消一个后再运行",
+          "status": "task-2· open· 共 3 个任务· 运行中 1/1 · 已达并发上限"
+        },
+        "raised": {
+          "max_running": 2,
+          "draft": "2",
+          "status": "task-2· open· 共 3 个任务· 运行中 1/2",
+          "runDisabled": false
+        },
+        "atTwo": {
+          "running_count": 2,
+          "status": "task-2· running· 共 3 个任务· 运行中 2/2 · 已达并发上限"
+        },
+        "filterWhileRunning": {
+          "running": 2,
+          "idle": 1,
+          "completedEmpty": true,
+          "failedEmpty": true,
+          "all": 3
+        },
+        "invalidZero": {
+          "error": "并发上限必须是 1–16 的整数",
+          "max_running": 2,
+          "draft": "0"
+        },
+        "setThree": {
+          "max_running": 3,
+          "draft": "3",
+          "status": "task-3· open· 共 3 个任务· 运行中 0/3"
+        },
+        "final": {
+          "visible": [
+            "task-3"
+          ],
+          "filter_state": "failed",
+          "max_running": 2,
+          "max_draft": "2",
+          "status_main": "task-3· open· 共 3 个任务· 运行中 0/2",
+          "cap_input": "2",
+          "select_value": "failed",
+          "rows": [
+            "任务 C：空闲，之后跑失败计划task-3 · vdmcp-44668-0 · 2 步失败 · 第 2 步 expect"
+          ],
+          "tasks": [
+            {
+              "task_id": "task-1",
+              "goal": "任务 A：加并发前先跑起来",
+              "desktop": "vdmcp-37584-0",
+              "state": "open",
+              "running": false,
+              "current_op": null,
+              "executed": 0,
+              "total": 0,
+              "step_count": 4,
+              "failed_count": 0,
+              "pid": 46908,
+              "window": 9113818,
+              "last_run": {
+                "cancelled": false,
+                "executed": 4,
+                "failed_step": null,
+                "ms": 3745,
+                "ok": true,
+                "total": 4
+              }
+            },
+            {
+              "task_id": "task-2",
+              "goal": "任务 B：等待上限放开",
+              "desktop": "vdmcp-41540-0",
+              "state": "open",
+              "running": false,
+              "current_op": null,
+              "executed": 0,
+              "total": 0,
+              "step_count": 3,
+              "failed_count": 0,
+              "pid": 17264,
+              "window": 1183604,
+              "last_run": {
+                "cancelled": false,
+                "executed": 3,
+                "failed_step": null,
+                "ms": 6244,
+                "ok": true,
+                "total": 3
+              }
+            },
+            {
+              "task_id": "task-3",
+              "goal": "任务 C：空闲，之后跑失败计划",
+              "desktop": "vdmcp-44668-0",
+              "state": "open",
+              "running": false,
+              "current_op": null,
+              "executed": 0,
+              "total": 0,
+              "step_count": 2,
+              "failed_count": 1,
+              "pid": 39544,
+              "window": 1380304,
+              "last_run": {
+                "cancelled": false,
+                "executed": 2,
+                "failed_step": {
+                  "error": "no control shows text \"Alpha15-不存在的控件文本\"",
+                  "index": 1,
+                  "op": "expect"
+                },
+                "ms": 237,
+                "ok": false,
+                "total": 2
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "prelude": "prelude-live-e2e",
+      "exit": 0,
+      "ok": true,
+      "bytes": 195656,
+      "result": {
+        "ok": true,
+        "steps": [
+          "live:on",
+          "click:new-desktop",
+          "click:open-actions",
+          "click:launch",
+          "drawer-closed",
+          "live:auto-refresh",
+          "live:paused",
+          "live:resumed",
+          "click:scan",
+          "click:control-row",
+          "click:find",
+          "click:invoke",
+          "invoked",
+          "live:after-invoke"
+        ],
+        "note": "invoke · 界面已变化",
+        "state": {
+          "title": "VirtualDesktopMCP · 监视台",
+          "theme": "light",
+          "bridge": true,
+          "selected_desktop": "vdmcp-11752-0",
+          "attached": [],
+          "tasks": [],
+          "windows": 1,
+          "shot": {
+            "width": 480,
+            "height": 320
+          },
+          "shot_seq": 9,
+          "controls": 4,
+          "task": {
+            "task_id": null,
+            "desktop": null,
+            "state": null,
+            "step_count": 0,
+            "ok_count": 0,
+            "failed_count": 0,
+            "cursor": 0,
+            "last_run": null,
+            "shot": null,
+            "running": false,
+            "current_op": null,
+            "executed": 0,
+            "total": 0,
+            "running_count": 0,
+            "max_running": null,
+            "filter": "",
+            "filter_state": "all",
+            "only_running": false,
+            "max_draft": "",
+            "renaming": null,
+            "tasks": [],
+            "history_count": 0,
+            "history_open": true,
+            "history": [],
+            "history_export": null,
+            "sse_state": "unknown",
+            "sse_events": 0,
+            "reconcile_count": 0
+          },
+          "panels": 0,
+          "actions_open": true,
+          "palette_open": false,
+          "live": true,
+          "version": "26.0.0-alpha.21"
+        }
+      }
+    },
+    {
+      "prelude": "prelude-attach-e2e",
+      "exit": 0,
+      "ok": true,
+      "bytes": 124013,
+      "result": {
+        "ok": true,
+        "steps": [
+          "tab:task",
+          "click:task-start",
+          "task-started:vdmcp-29432-0",
+          "click:task-run",
+          "task-run:6/6:ok",
+          "rail-task-listed",
+          "click:attach-task",
+          "attached:vdmcp-29432-0:win=1:shot=480x320",
+          "click:scan",
+          "scan:4",
+          "pick:Increment",
+          "click:find",
+          "click:invoke",
+          "takeover:invoke · 界面已变化",
+          "shot_seq:1->4",
+          "drawer-closed"
+        ],
+        "task_desktop": "vdmcp-29432-0",
+        "note": "invoke · 界面已变化",
+        "state": {
+          "title": "VirtualDesktopMCP · 监视台",
+          "theme": "light",
+          "bridge": true,
+          "selected_desktop": "vdmcp-29432-0",
+          "attached": [
+            "vdmcp-29432-0"
+          ],
+          "tasks": [
+            {
+              "task_id": "task-1",
+              "desktop": "vdmcp-29432-0",
+              "state": "open",
+              "running": false,
+              "current_op": null,
+              "executed": 0,
+              "total": 0
+            }
+          ],
+          "windows": 1,
+          "shot": {
+            "width": 480,
+            "height": 320
+          },
+          "shot_seq": 4,
+          "controls": 4,
+          "task": {
+            "task_id": "task-1",
+            "desktop": "vdmcp-29432-0",
+            "state": "open",
+            "step_count": 6,
+            "ok_count": 6,
+            "failed_count": 0,
+            "cursor": 6,
+            "last_run": {
+              "executed": 6,
+              "total": 6,
+              "ok": true
+            },
+            "shot": null,
+            "running": false,
+            "current_op": null,
+            "executed": 0,
+            "total": 0,
+            "running_count": 0,
+            "max_running": 4,
+            "filter": "",
+            "filter_state": "all",
+            "only_running": false,
+            "max_draft": "4",
+            "renaming": null,
+            "history_count": 1,
+            "history_open": true,
+            "history": [
+              {
+                "id": "1511660d-0b41-44ab-8268-cfe2bbf63648",
+                "task_id": "task-1",
+                "goal": "E2E：任务桌面启动 vdmcp-target.exe 并点击 Increment（Count: 1），随后由监视台附着接管",
+                "desktop": "vdmcp-29432-0",
+                "ok": true,
+                "cancelled": false,
+                "executed": 6,
+                "total": 6,
+                "state": "完成 6/6",
+                "failed_step": null,
+                "error": null,
+                "day": "今天",
+                "recorded_at": 1798838383625
+              }
+            ],
+            "history_export": null,
+            "sse_state": "connected",
+            "sse_events": 9,
+            "reconcile_count": 1,
+            "tasks": [
+              {
+                "task_id": "task-1",
+                "goal": "E2E：任务桌面启动 vdmcp-target.exe 并点击 Increment（Count: 1），随后由监视台附着接管",
+                "desktop": "vdmcp-29432-0",
+                "state": "open",
+                "running": false,
+                "current_op": null,
+                "executed": 0,
+                "total": 0,
+                "step_count": 6,
+                "failed_count": 0,
+                "pid": 45224,
+                "window": 1970352,
+                "last_run": {
+                  "cancelled": false,
+                  "executed": 6,
+                  "failed_step": null,
+                  "ms": 2941,
+                  "ok": true,
+                  "total": 6
+                }
+              }
+            ]
+          },
+          "panels": 0,
+          "actions_open": false,
+          "palette_open": false,
+          "live": true,
+          "version": "26.0.0-alpha.21"
+        }
+      }
+    }
+  ]
+}

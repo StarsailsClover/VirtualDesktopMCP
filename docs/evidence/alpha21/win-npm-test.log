@@ -1,0 +1,266 @@
+
+> vdmcp-monitor@26.0.0-alpha.21 test
+> node --test tests/*.test.mjs
+
+TAP version 13
+# Subtest: isLoopbackUrl accepts only http loopback origins
+ok 1 - isLoopbackUrl accepts only http loopback origins
+  ---
+  duration_ms: 1.2639
+  type: 'test'
+  ...
+# Subtest: handshake opens a session + SSE stream, calls tools, and delivers notifications
+ok 2 - handshake opens a session + SSE stream, calls tools, and delivers notifications
+  ---
+  duration_ms: 234.1414
+  type: 'test'
+  ...
+# Subtest: SSE drop reconnects on the same session and resumes notifications
+ok 3 - SSE drop reconnects on the same session and resumes notifications
+  ---
+  duration_ms: 303.4392
+  type: 'test'
+  ...
+# Subtest: mismatched server identity is rejected and the child is killed
+ok 4 - mismatched server identity is rejected and the child is killed
+  ---
+  duration_ms: 111.5069
+  type: 'test'
+  ...
+# Subtest: server death rejects in-flight calls and the next call restarts with a fresh session
+ok 5 - server death rejects in-flight calls and the next call restarts with a fresh session
+  ---
+  duration_ms: 298.6459
+  type: 'test'
+  ...
+# Subtest: stop rejects in-flight calls, kills the harness and leaves it restartable
+ok 6 - stop rejects in-flight calls, kills the harness and leaves it restartable
+  ---
+  duration_ms: 299.3291
+  type: 'test'
+  ...
+# Subtest: startup timeout fails cleanly when a binary never prints the ready line
+ok 7 - startup timeout fails cleanly when a binary never prints the ready line
+  ---
+  duration_ms: 375.0538
+  type: 'test'
+  ...
+# Subtest: oversized POST response is rejected without killing the session
+ok 8 - oversized POST response is rejected without killing the session
+  ---
+  duration_ms: 223.0732
+  type: 'test'
+  ...
+# Subtest: SSE parser keeps normal frames and drops an oversized unterminated buffer
+ok 9 - SSE parser keeps normal frames and drops an oversized unterminated buffer
+  ---
+  duration_ms: 4.6937
+  type: 'test'
+  ...
+# Subtest: normalizeToolResult parses a JSON text block
+ok 10 - normalizeToolResult parses a JSON text block
+  ---
+  duration_ms: 2.8226
+  type: 'test'
+  ...
+# Subtest: normalizeToolResult keeps plain text as a string
+ok 11 - normalizeToolResult keeps plain text as a string
+  ---
+  duration_ms: 0.2248
+  type: 'test'
+  ...
+# Subtest: normalizeToolResult turns an image block into a data URL (default mime png)
+ok 12 - normalizeToolResult turns an image block into a data URL (default mime png)
+  ---
+  duration_ms: 0.1701
+  type: 'test'
+  ...
+# Subtest: normalizeToolResult throws a toolError carrying the server message
+ok 13 - normalizeToolResult throws a toolError carrying the server message
+  ---
+  duration_ms: 0.4632
+  type: 'test'
+  ...
+# Subtest: normalizeToolResult rejects empty results
+ok 14 - normalizeToolResult rejects empty results
+  ---
+  duration_ms: 0.2291
+  type: 'test'
+  ...
+# Subtest: resolveServerPath prefers $VDMCP_MCP_SERVER over repo builds
+ok 15 - resolveServerPath prefers $VDMCP_MCP_SERVER over repo builds
+  ---
+  duration_ms: 8.2645
+  type: 'test'
+  ...
+# Subtest: resolveServerPath falls back release → debug → null and uses .exe on win32
+ok 16 - resolveServerPath falls back release → debug → null and uses .exe on win32
+  ---
+  duration_ms: 7.2291
+  type: 'test'
+  ...
+# Subtest: resolveServerPath prefers packaged resources/bin over repo builds but not the env override
+ok 17 - resolveServerPath prefers packaged resources/bin over repo builds but not the env override
+  ---
+  duration_ms: 9.8135
+  type: 'test'
+  ...
+# Subtest: resolveHarnessPath finds the harness in packaged resources
+ok 18 - resolveHarnessPath finds the harness in packaged resources
+  ---
+  duration_ms: 3.5969
+  type: 'test'
+  ...
+# Subtest: resolveHarnessPath mirrors the server lookup with its own env override
+ok 19 - resolveHarnessPath mirrors the server lookup with its own env override
+  ---
+  duration_ms: 7.0929
+  type: 'test'
+  ...
+# Subtest: client accepts a second server identity (vdmcp-harness) and rejects a mismatched one
+ok 20 - client accepts a second server identity (vdmcp-harness) and rejects a mismatched one
+  ---
+  duration_ms: 285.8195
+  type: 'test'
+  ...
+# Subtest: client handshakes once, then routes tools/call results (data + image)
+ok 21 - client handshakes once, then routes tools/call results (data + image)
+  ---
+  duration_ms: 82.4875
+  type: 'test'
+  ...
+# Subtest: client surfaces isError tool results and JSON-RPC errors as rejected promises
+ok 22 - client surfaces isError tool results and JSON-RPC errors as rejected promises
+  ---
+  duration_ms: 81.0896
+  type: 'test'
+  ...
+# Subtest: client times out a hung request and keeps serving later calls
+ok 23 - client times out a hung request and keeps serving later calls
+  ---
+  duration_ms: 691.9419
+  type: 'test'
+  ...
+# Subtest: client rejects pending calls when the server dies and restarts on the next call
+ok 24 - client rejects pending calls when the server dies and restarts on the next call
+  ---
+  duration_ms: 178.5326
+  type: 'test'
+  ...
+# Subtest: client fails cleanly when the command does not exist
+ok 25 - client fails cleanly when the command does not exist
+  ---
+  duration_ms: 3.7565
+  type: 'test'
+  ...
+# Subtest: client.stop() kills the server and rejects in-flight calls
+ok 26 - client.stop() kills the server and rejects in-flight calls
+  ---
+  duration_ms: 79.3942
+  type: 'test'
+  ...
+# Subtest: stdio client aborts and rejects pending work when a child emits an oversized line
+ok 27 - stdio client aborts and rejects pending work when a child emits an oversized line
+  ---
+  duration_ms: 1738.5999
+  type: 'test'
+  ...
+# Subtest: production trust accepts only the exact built index.html file URL
+ok 28 - production trust accepts only the exact built index.html file URL
+  ---
+  duration_ms: 1.2626
+  type: 'test'
+  ...
+# Subtest: development trust requires the exact dev origin (no prefix bypass)
+ok 29 - development trust requires the exact dev origin (no prefix bypass)
+  ---
+  duration_ms: 0.2171
+  type: 'test'
+  ...
+# Subtest: IPC sender must be the top-level frame with a trusted URL
+ok 30 - IPC sender must be the top-level frame with a trusted URL
+  ---
+  duration_ms: 1.1207
+  type: 'test'
+  ...
+# Subtest: missing store reads as an empty list and clear is idempotent
+ok 31 - missing store reads as an empty list and clear is idempotent
+  ---
+  duration_ms: 3.5614
+  type: 'test'
+  ...
+# Subtest: records finished runs newest first with generated ids and sanitised fields
+ok 32 - records finished runs newest first with generated ids and sanitised fields
+  ---
+  duration_ms: 7.5628
+  type: 'test'
+  ...
+# Subtest: same finished run is deduplicated; label updates keep id and timestamp
+ok 33 - same finished run is deduplicated; label updates keep id and timestamp
+  ---
+  duration_ms: 6.8974
+  type: 'test'
+  ...
+# Subtest: a new run of the same task (or a new harness session) is a separate entry
+ok 34 - a new run of the same task (or a new harness session) is a separate entry
+  ---
+  duration_ms: 9.4513
+  type: 'test'
+  ...
+# Subtest: cancelled runs keep no failed step; invalid payloads are rejected
+ok 35 - cancelled runs keep no failed step; invalid payloads are rejected
+  ---
+  duration_ms: 4.4828
+  type: 'test'
+  ...
+# Subtest: history is capped at MAX_ENTRIES and survives a corrupt file
+ok 36 - history is capped at MAX_ENTRIES and survives a corrupt file
+  ---
+  duration_ms: 114.674
+  type: 'test'
+  ...
+# Subtest: failure reason is capped, optional for legacy records and backfilled on dedupe
+ok 37 - failure reason is capped, optional for legacy records and backfilled on dedupe
+  ---
+  duration_ms: 6.0887
+  type: 'test'
+  ...
+# Subtest: JSON export snapshots the whole store with metadata into a .json file
+ok 38 - JSON export snapshots the whole store with metadata into a .json file
+  ---
+  duration_ms: 5.7027
+  type: 'test'
+  ...
+# Subtest: CSV export has a UTF-8 BOM, CRLF rows, header and RFC 4180 escaping
+ok 39 - CSV export has a UTF-8 BOM, CRLF rows, header and RFC 4180 escaping
+  ---
+  duration_ms: 6.2977
+  type: 'test'
+  ...
+# Subtest: export rejects unknown formats, keeps name collisions unique, allows an empty store and leaves files after clear
+ok 40 - export rejects unknown formats, keeps name collisions unique, allows an empty store and leaves files after clear
+  ---
+  duration_ms: 7.2813
+  type: 'test'
+  ...
+# Subtest: legacy records without a failure reason export null / empty cells
+ok 41 - legacy records without a failure reason export null / empty cells
+  ---
+  duration_ms: 0.4361
+  type: 'test'
+  ...
+# Subtest: oversized history store is ignored instead of parsed into memory
+ok 42 - oversized history store is ignored instead of parsed into memory
+  ---
+  duration_ms: 6.8932
+  type: 'test'
+  ...
+1..42
+# tests 42
+# suites 0
+# pass 42
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3368.9077

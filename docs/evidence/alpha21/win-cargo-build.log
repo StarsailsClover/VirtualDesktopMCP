@@ -1,0 +1,8 @@
+   Compiling vdmcp-http v26.0.0-alpha.21 (D:\Workspace\01-Active\Domain-Projects\VirtualDesktopMCP\crates\vdmcp-http)
+   Compiling vdmcp-core v26.0.0-alpha.21 (D:\Workspace\01-Active\Domain-Projects\VirtualDesktopMCP\crates\vdmcp-core)
+   Compiling vdmcp-uia v26.0.0-alpha.21 (D:\Workspace\01-Active\Domain-Projects\VirtualDesktopMCP\crates\vdmcp-uia)
+   Compiling vdmcp-target v26.0.0-alpha.21 (D:\Workspace\01-Active\Domain-Projects\VirtualDesktopMCP\crates\vdmcp-target)
+   Compiling vdmcp-harness v26.0.0-alpha.21 (D:\Workspace\01-Active\Domain-Projects\VirtualDesktopMCP\crates\vdmcp-harness)
+   Compiling vdmcp-mcp v26.0.0-alpha.21 (D:\Workspace\01-Active\Domain-Projects\VirtualDesktopMCP\crates\vdmcp-mcp)
+   Compiling vdmcpd v26.0.0-alpha.21 (D:\Workspace\01-Active\Domain-Projects\VirtualDesktopMCP\crates\vdmcpd)
+    Finished `release` profile [optimized] target(s) in 22.65s

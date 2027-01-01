@@ -1,0 +1,8 @@
+   Compiling vdmcp-http v26.0.0-alpha.21 (/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/crates/vdmcp-http)
+   Compiling vdmcp-core v26.0.0-alpha.21 (/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/crates/vdmcp-core)
+   Compiling vdmcp-uia v26.0.0-alpha.21 (/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/crates/vdmcp-uia)
+   Compiling vdmcp-target v26.0.0-alpha.21 (/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/crates/vdmcp-target)
+   Compiling vdmcp-mcp v26.0.0-alpha.21 (/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/crates/vdmcp-mcp)
+   Compiling vdmcp-harness v26.0.0-alpha.21 (/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/crates/vdmcp-harness)
+   Compiling vdmcpd v26.0.0-alpha.21 (/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/crates/vdmcpd)
+    Finished `release` profile [optimized] target(s) in 13.01s

@@ -283,3 +283,16 @@
 - [x] 文档：CHANGELOG、README EN/ZH、ARCHITECTURE（Alpha 20 章节 + Next layers 改为 Alpha 21/22 路线）、`_devdocs/alpha20-monitor-sse.md`、`docs/evidence/alpha20/README.md`、ToDo 勾选；提交、bundle 同步两端、push 并核对 SHA；交付截图
 
 完成记录：代码提交 `2236cb6`（HarnessHttpClient / 主进程与 preload 接入 / TaskPanel 推送优先 / 单测 + fixture / prelude / 版本升至 alpha.20；含 `harness.state` 晚挂载竞态修复）；文档与全部证据在其后一次提交。
+
+## v26.0 Alpha 21（稳定性与安全加固）
+
+- [x] Rust 传输层资源上限：`vdmcp-http` SSE 队列从无界 `mpsc::channel` 改为有界 `sync_channel`（`MAX_SSE_QUEUE`，队满丢新消息但不摘流，断连才清 hub），单服务器会话上限 `MAX_SESSIONS`（超出返回 429，DELETE 后可再建），补单测（队满不摘流/断连摘流、会话上限与释放）
+- [x] Harness 资源上限：单会话任务上限 `MAX_TASKS`、单计划步数上限 `MAX_PLAN_STEPS`、任务目标长度上限 `MAX_GOAL_CHARS`（start 与 rename 统一校验）、每任务步骤历史上限 `MAX_STEP_HISTORY`（保留最近步骤，`step_count` 改用累计计数），补单测
+- [x] 监视台 Electron 加固：抽出纯函数 `electron/policy.cjs` 严格校验 IPC 来源（仅主 frame + 精确 URL/origin，修复 `startsWith` 前缀绕过与子 frame 放行）、`app.enableSandbox()`、`will-attach-webview` 拒绝、`will-redirect` 与 `will-navigate` 导航锁、拒绝所有权限请求/检查/设备权限、窗口打开一律 deny（不再自动 `shell.openExternal`）、`webPreferences` 收紧（`webSecurity`、`allowRunningInsecureContent:false`、`nodeIntegrationInSubFrames:false`）、新增 `policy.test.mjs`
+- [x] Node 客户端与历史存储资源上限：`mcp-client.cjs` stdio 单行上限（超限杀子进程并拒绝 pending）、`harness-http.cjs` 启动行缓冲上限与 HTTP 响应体上限（SSE 4 MB 帧缓冲上限保留并补测）、`task-history.cjs` 读取文件大小上限；扩展 `harness-http.test.mjs` / `mcp-client.test.mjs` / `task-history.test.mjs`
+- [x] CI 加固：`.github/workflows/ci.yml` 顶层 `permissions: contents: read`、checkout 不持久化凭据、job 超时，Linux/Windows 两端新增监控台 `npm ci && npm test && npm run build`（跳过 Electron 二进制下载），校验 YAML
+- [x] 版本升到 `26.0.0-alpha.21`（Cargo.toml / Cargo.lock、monitor package/lock、默认 clientVersion），更新 README 状态/说明
+- [x] 验证：Linux VM `cargo test --workspace`、`cargo build --workspace --release`、`npm test`、`npm run build`、开发版与打包版 smoke；Windows 真机 `npm test`、`npm run build`、release 构建、旧 prelude 回归 + SSE verify、`dist:win` 与打包版 smoke；`dist:linux` 与 Linux 打包版 smoke
+- [x] 文档与证据：CHANGELOG、README EN/ZH、ARCHITECTURE（Alpha 21 章节 + Next layers 更新）、`_devdocs/alpha21-hardening.md`、`docs/evidence/alpha21/README.md`、ToDo 勾选；提交、bundle 同步两端、push 并核对 SHA；交付截图
+
+完成记录：代码提交 `06fd2f4`（Rust 传输层与 Harness 资源上限 / Electron 加固 / Node 客户端与历史存储上限 / CI / 版本升至 alpha.21）；Windows 验证发现并修复 `smoke.mjs` 在 `app.enableSandbox()` 下仍传 `--no-sandbox` 导致 Electron 45 崩溃（`0xC0000005`）的问题，提交 `0b34874`；文档与全部证据在其后一次提交。验证结果：npm 42/42 双端；Rust 测试 Linux 56、Windows 44（`parallel_tasks.rs` 仅 Unix、另 1 项 mcp 测试非 Windows）；Linux 开发/打包与 Windows 开发/打包 smoke 全过；Windows 9 个旧 prelude 回归全过。

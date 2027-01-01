@@ -1352,9 +1352,74 @@ notification contract is reused as-is). The monitor's task console moves from
   passes in light/dark. Nine older preludes pass regression. See
   `docs/evidence/alpha20/README.md` and `_devdocs/alpha20-monitor-sse.md`.
 
+## Alpha 21 — stability and security hardening
+
+Version `26.0.0-alpha.21`; no UI layout or MCP protocol change. Alpha 21 puts
+hard bounds on the long-lived transports and task model, makes the Chromium
+sandbox mandatory, and adds monitor checks to CI.
+
+- **Rust transport (`crates/vdmcp-http/src/lib.rs`)**: `MAX_SESSIONS = 64`
+  (initializing past the cap returns HTTP 429 `too many sessions (max 64);
+  close unused sessions with DELETE /mcp first`; `DELETE /mcp` frees a slot)
+  and `MAX_SSE_QUEUE = 256`. `EventSink` holds a `SyncSender`; `EventHub::send`
+  uses `try_send` and drops the newest event on `Full` (the stream stays
+  attached) and clears the sink only on `Disconnected`. Tests: bounded queue
+  drop / detach; session cap + slot reuse.
+- **Rust harness (`crates/vdmcp-harness/src/lib.rs`)**: `MAX_TASKS = 32`
+  (checked before spawning an inner `vdmcp-mcp`), `MAX_PLAN_STEPS = 256`,
+  `MAX_GOAL_CHARS = 200` on `vd_task_start` and `vd_task_rename`, and
+  `MAX_STEP_HISTORY = 100`. `Task.last_error` is exposed in task views;
+  step indexes and `step_count` / `vd_task_close.steps` use cumulative
+  `step_ok + step_failed` counters while `history.drain` drops only the
+  oldest records. Tests cover the task cap + goal length, plan size, history
+  trimming with cumulative counts + `last_error`.
+- **Electron shell (`monitor/electron/policy.cjs`, `main.cjs`)**:
+  `isTrustedFrameUrl` compares the parsed URL exactly — dev requires
+  `http(s)` and `frame.origin === dev.origin`; production requires `file:`
+  with identical host + pathname to `index.html` (query/hash ignored).
+  `isTrustedSender` additionally requires `event.senderFrame ===
+  event.sender.mainFrame` (sub-frames rejected). `main.cjs` calls
+  `app.enableSandbox()`, sets `nodeIntegrationInSubFrames: false`,
+  `allowRunningInsecureContent: false`, `webSecurity: true`, blocks
+  `will-attach-webview`, guards `will-navigate` + `will-redirect`, denies all
+  popups (no `shell.openExternal`), and denies permission requests, checks
+  and device permissions. `policy.test.mjs` covers exact production path,
+  dev origin + prefix bypass rejection, and IPC main-frame enforcement.
+- **Node clients and history store (`monitor/electron/`)**:
+  `mcp-client.cjs` bounds a stdio line at 16 MiB (`MAX_STDIO_LINE_BYTES`);
+  an oversized line/remainder rejects pending calls and kills the child, and
+  `exit` from a previous child is ignored. `harness-http.cjs` bounds startup
+  stderr lines at 64 KiB, RPC responses at 16 MiB (`MAX_HTTP_RESPONSE_BYTES`,
+  destroys the response/request and rejects) and SSE frame buffers at 4 MiB
+  (`MAX_SSE_BUFFER_BYTES`, clears the buffer). `task-history.cjs` treats a
+  store larger than 2 MiB (`MAX_STORE_BYTES`) as `[]`. New fixture tools
+  `vd_flood_line` / `fake_huge_response` and tests cover each bound
+  (`npm test` 42/42).
+- **CI (`.github/workflows/ci.yml`)**: top-level `permissions: contents:
+  read`, concurrency group (cancel only PRs), checkout
+  `persist-credentials: false`, job timeouts (30 / 40 min), and Node 22 in
+  both Linux and Windows jobs running `npm ci`
+  (`ELECTRON_SKIP_BINARY_DOWNLOAD=1`) → `npm test` → `npm run build` in
+  `monitor/`. YAML validated with `yaml.safe_load`; not yet run on hosted
+  GitHub Actions.
+- **Windows quirk**: `app.enableSandbox()` combined with the smoke launcher's
+  explicit `--no-sandbox` crashes Electron 45.8.2 on Windows (`0xC0000005`)
+  before window creation. `monitor/scripts/smoke.mjs` now passes
+  `--no-sandbox` only on Linux (commit `0b34874`); Windows dev and packaged
+  smoke run with the Chromium sandbox on.
+- **Verification**: Linux `cargo test --workspace` 56 passed (core 7, harness
+  lib 12, parallel 11, http 10, mcp 10, uia 6); Windows 44 passed (core 7,
+  harness 12, http 10, mcp 9, uia 6 — `parallel_tasks.rs` is Unix-only and
+  one mcp test is non-Windows); `npm test` 42/42 both; `npm run build` and
+  `cargo build --workspace --release` clean both. Linux dev/packaged
+  main/connect (light/dark) and Windows 11 dev/packaged `verify` /
+  `verify-dark` all pass at 1440×900; nine older preludes pass regression.
+  Linux AppImage 127,392,969 B, `linux-unpacked` 74 files / 291,291,931 B;
+  Windows setup 122,525,140 B, `win-unpacked` 76 files / 378,684,539 B.
+  Evidence: `docs/evidence/alpha21/README.md`; design record:
+  `_devdocs/alpha21-hardening.md`.
+
 ## Next layers (not yet implemented)
-- Alpha 21: stability and security hardening (resource bounds, process
-  lifecycle, Electron hardening, CI).
 - Alpha 22: release finish (silent-install smoke, Windows Authenticode
   certificate, final release notes).
 - macOS desktop backend (Accessibility / CGEvent / screen capture) and
