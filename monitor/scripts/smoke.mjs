@@ -68,7 +68,11 @@ if (prelude) {
 delete env.VDMCP_MONITOR_DEV_URL;
 
 let command = electronPath;
-let args = [monitorDir, "--no-sandbox", "--disable-dev-shm-usage"];
+// Alpha 21: app.enableSandbox() is mandatory in main.cjs. On Windows, combining
+// it with an explicit --no-sandbox flag crashes Chromium (0xC0000005) before the
+// window is created, so only Linux headless/CI runs disable the OS sandbox.
+let args = [monitorDir, "--disable-dev-shm-usage"];
+if (process.platform === "linux") args.push("--no-sandbox");
 if (process.platform === "linux" && !env.DISPLAY) {
   command = "xvfb-run";
   args = ["-a", "-s", "-screen 0 1440x900x24", electronPath, ...args];
