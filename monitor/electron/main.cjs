@@ -14,12 +14,13 @@
 
 "use strict";
 
-const { app, BrowserWindow, ipcMain, nativeTheme, session, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, nativeTheme, session } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { McpStdioClient, resolveServerPath, resolveHarnessPath } = require("./mcp-client.cjs");
 const { HarnessHttpClient } = require("./harness-http.cjs");
 const taskHistory = require("./task-history.cjs");
+const { isTrustedSender: isTrustedSenderEvent, isTrustedFrameUrl } = require("./policy.cjs");
 
 const DEV_URL = process.env.VDMCP_MONITOR_DEV_URL || "";
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
@@ -38,6 +39,10 @@ const BINARY_LOOKUP = { repoRoot: REPO_ROOT, resourcesDir: RESOURCES_DIR };
 if (process.env.VDMCP_MONITOR_DISABLE_GPU === "1") {
   app.disableHardwareAcceleration();
 }
+
+// Alpha 21: Chromium sandbox is mandatory for every renderer; the preload only
+// uses contextBridge / ipcRenderer, which work inside the sandbox.
+app.enableSandbox();
 
 /** Whitelist: renderer-side op name → `vdmcp-mcp` tool + allowed argument keys. */
 const OPS = {
@@ -184,10 +189,12 @@ function appUrl() {
 }
 
 function isTrustedSender(event) {
-  const frameUrl = event.senderFrame?.url || "";
-  if (DEV_URL && frameUrl.startsWith(DEV_URL)) return true;
-  if (!DEV_URL && frameUrl.startsWith("file://") && frameUrl.endsWith("/dist/index.html")) return true;
-  return false;
+  // Alpha 21: exact top-level frame URL check (replaces prefix/suffix matching).
+  return isTrustedSenderEvent(event, { devUrl: DEV_URL, appUrl: appUrl() });
+}
+
+function isAllowedNavigation(url) {
+  return isTrustedFrameUrl(url, { devUrl: DEV_URL, appUrl: appUrl() });
 }
 
 function pickArgs(keys, raw) {
@@ -287,6 +294,9 @@ function createWindow() {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      nodeIntegrationInSubFrames: false,
+      allowRunningInsecureContent: false,
+      webSecurity: true,
       webviewTag: false,
       spellcheck: false,
       // Alpha 14: the live stage (1.2 s) and the task console poll (300 ms)
@@ -298,15 +308,18 @@ function createWindow() {
 
   win.once("ready-to-show", () => win.show());
 
-  // Navigation lock: only the app's own URL may load; popups are denied.
-  win.webContents.on("will-navigate", (event, url) => {
-    const allowed = DEV_URL ? url.startsWith(DEV_URL) : url === appUrl();
-    if (!allowed) event.preventDefault();
+  // Navigation lock: only the app's own URL may load; redirects to anything
+  // else are blocked too. Popups and webviews are always denied (Alpha 21:
+  // no automatic shell.openExternal from renderer-controlled URLs).
+  win.webContents.on("will-attach-webview", (event) => {
+    event.preventDefault();
   });
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(() => {});
-    return { action: "deny" };
-  });
+  const guardNavigation = (event, url) => {
+    if (!isAllowedNavigation(url)) event.preventDefault();
+  };
+  win.webContents.on("will-navigate", guardNavigation);
+  win.webContents.on("will-redirect", guardNavigation);
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
 
   if (DEV_URL) {
     win.loadURL(DEV_URL);
@@ -427,7 +440,10 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
-    session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+    const ses = session.defaultSession;
+    ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+    ses.setPermissionCheckHandler(() => false);
+    if (typeof ses.setDevicePermissionHandler === "function") ses.setDevicePermissionHandler(() => false);
     createWindow();
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

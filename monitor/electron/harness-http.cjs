@@ -25,6 +25,10 @@ const { normalizeToolResult, DEFAULT_PROTOCOL } = require("./mcp-client.cjs");
 const READY_RE = /Streamable HTTP listening on (https?:\/\/\S+)/;
 const SSE_FIRST_RETRY_MS = 100;
 const SSE_MAX_RETRY_MS = 2000;
+/** Alpha 21: resource bounds keep a misbehaving child/server from exhausting main-process memory. */
+const MAX_STARTUP_LINE_BYTES = 64 * 1024;
+const MAX_HTTP_RESPONSE_BYTES = 16 * 1024 * 1024;
+const MAX_SSE_BUFFER_BYTES = 4 * 1024 * 1024;
 
 function isLoopbackUrl(url) {
   if (url.protocol !== "http:") return false;
@@ -47,7 +51,7 @@ class HarnessHttpClient {
     this.command = command;
     this.baseArgs = Array.isArray(args) ? args.slice() : [];
     this.clientName = options.clientName || "vdmcp-monitor";
-    this.clientVersion = options.clientVersion || "26.0.0-alpha.20";
+    this.clientVersion = options.clientVersion || "26.0.0-alpha.21";
     this.timeoutMs = options.timeoutMs || 60000;
     this.startupTimeoutMs = options.startupTimeoutMs || 20000;
     this.expectedServer = options.expectedServer || "vdmcp-harness";
@@ -181,6 +185,9 @@ class HarnessHttpClient {
         if (which === "stderr") this.stderrTail = (this.stderrTail + chunk).slice(-4000);
         else this.stdoutTail = (this.stdoutTail + chunk).slice(-1000);
         buf += chunk;
+        // Alpha 21: startup diagnostics are line-oriented; never buffer a
+        // newline-less stream forever.
+        if (buf.length > MAX_STARTUP_LINE_BYTES) buf = buf.slice(-4096);
         let at;
         while ((at = buf.indexOf("\n")) !== -1) {
           const line = buf.slice(0, at).replace(/\r$/, "");
@@ -310,7 +317,33 @@ class HarnessHttpClient {
           },
           (res) => {
             const chunks = [];
-            res.on("data", (c) => chunks.push(c));
+            let received = 0;
+            let oversized = false;
+            res.on("data", (c) => {
+              if (oversized) return;
+              received += c.length;
+              if (received > MAX_HTTP_RESPONSE_BYTES) {
+                oversized = true;
+                const entry = this.pending.get(id);
+                if (entry) {
+                  clearTimeout(entry.timer);
+                  this.pending.delete(id);
+                }
+                try {
+                  res.destroy();
+                } catch {
+                  /* already closed */
+                }
+                try {
+                  req.destroy();
+                } catch {
+                  /* already closed */
+                }
+                reject(new Error(`${method} 响应超过上限（${MAX_HTTP_RESPONSE_BYTES} bytes）`));
+                return;
+              }
+              chunks.push(c);
+            });
             res.on("error", (err) => {
               const entry = this.pending.get(id);
               if (!entry) return;
@@ -319,6 +352,7 @@ class HarnessHttpClient {
               reject(err);
             });
             res.on("end", () => {
+              if (oversized) return;
               const entry = this.pending.get(id);
               if (!entry) return;
               clearTimeout(entry.timer);
@@ -590,7 +624,7 @@ class HarnessHttpClient {
       }
     }
     // Guard against a server that never terminates an event line.
-    if (buf.length > 4 * 1024 * 1024) buf = "";
+    if (buf.length > MAX_SSE_BUFFER_BYTES) buf = "";
     return buf;
   }
 
@@ -630,4 +664,4 @@ class HarnessHttpClient {
   }
 }
 
-module.exports = { HarnessHttpClient, isLoopbackUrl, READY_RE };
+module.exports = { HarnessHttpClient, isLoopbackUrl, READY_RE, MAX_HTTP_RESPONSE_BYTES, MAX_SSE_BUFFER_BYTES };

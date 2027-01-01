@@ -34,7 +34,7 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -46,6 +46,10 @@ pub const MCP_PATH: &str = "/mcp";
 const MAX_HEADER_BYTES: usize = 16 * 1024;
 const MAX_HEADER_COUNT: usize = 100;
 const MAX_BODY_BYTES: usize = 4 * 1024 * 1024;
+/// Alpha 21: bound on concurrently live Streamable HTTP sessions per server.
+pub const MAX_SESSIONS: usize = 64;
+/// Alpha 21: bound on queued server-initiated messages per SSE stream.
+pub const MAX_SSE_QUEUE: usize = 256;
 const IO_TIMEOUT: Duration = Duration::from_secs(20);
 /// Default interval between SSE `: keep-alive` comments (Alpha 18).
 pub const SSE_HEARTBEAT: Duration = Duration::from_secs(15);
@@ -78,13 +82,15 @@ fn lock_mutex<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// Sending half of one session's SSE channel.
 #[derive(Clone, Debug)]
 pub struct EventSink {
-    tx: Sender<String>,
+    tx: SyncSender<String>,
 }
 
 impl EventSink {
     /// Queue one raw JSON-RPC message string (`serde_json` emits single-line JSON).
+    /// Alpha 21: bounded and non-blocking; a full queue drops the newest message
+    /// (callers reconcile from state) instead of growing memory without bound.
     pub fn send(&self, message: impl Into<String>) -> bool {
-        self.tx.send(message.into()).is_ok()
+        self.tx.try_send(message.into()).is_ok()
     }
     pub fn send_json(&self, message: &Value) -> bool {
         self.send(message.to_string())
@@ -125,12 +131,17 @@ impl EventHub {
         let Some(sink) = current.as_ref() else {
             return false;
         };
-        if sink.send(message) {
-            true
-        } else {
-            // The stream went away without detaching yet.
-            *current = None;
-            false
+        let outcome = sink.tx.try_send(message.into());
+        match outcome {
+            Ok(()) => true,
+            // Alpha 21: the stream is alive but slow; drop the newest message
+            // and keep the sink attached so later notifications still flow.
+            Err(TrySendError::Full(_)) => false,
+            Err(TrySendError::Disconnected(_)) => {
+                // The stream went away without detaching yet.
+                *current = None;
+                false
+            }
         }
     }
     pub fn send_json(&self, message: &Value) -> bool {
@@ -364,6 +375,7 @@ fn reason(status: u16) -> &'static str {
         406 => "Not Acceptable",
         409 => "Conflict",
         413 => "Payload Too Large",
+        429 => "Too Many Requests",
         431 => "Request Header Fields Too Large",
         501 => "Not Implemented",
         _ => "Error",
@@ -660,11 +672,18 @@ where
             sse_open: Arc::new(AtomicBool::new(false)),
             closed: Arc::new(AtomicBool::new(false)),
         });
-        shared
-            .sessions
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(id.clone(), session.clone());
+        {
+            let mut sessions = shared.sessions.lock().unwrap_or_else(|e| e.into_inner());
+            // Alpha 21: bound live sessions; clients must DELETE old sessions
+            // before opening more than MAX_SESSIONS on one server.
+            if sessions.len() >= MAX_SESSIONS {
+                return Response::text(
+                    429,
+                    format!("too many sessions (max {MAX_SESSIONS}); close unused sessions with DELETE /mcp first"),
+                );
+            }
+            sessions.insert(id.clone(), session.clone());
+        }
         let body = String::from_utf8_lossy(&req.body).to_string();
         let reply = lock_server(&session.handler).rpc_line(&body);
         return match reply {
@@ -726,7 +745,7 @@ where
     if session.sse_open.swap(true, Ordering::SeqCst) {
         return Response::text(409, "conflict: an SSE stream is already open for this session").into();
     }
-    let (tx, rx) = mpsc::channel::<String>();
+    let (tx, rx) = mpsc::sync_channel::<String>(MAX_SSE_QUEUE);
     session.hub.attach(EventSink { tx });
     RouteReply::Sse(SseStream {
         rx,
@@ -1324,6 +1343,40 @@ mod tests {
         ] {
             assert!(!is_local_origin(bad), "{bad} should be rejected");
         }
+    }
+
+    #[test]
+    fn sse_queue_is_bounded_and_detaches_only_on_disconnect() {
+        let (tx, rx) = mpsc::sync_channel::<String>(1);
+        let hub = EventHub::new();
+        hub.attach(EventSink { tx });
+        assert!(hub.send("first"));
+        // Queue is full: the message is dropped, but the live stream stays attached.
+        assert!(!hub.send("second"));
+        assert!(hub.is_attached(), "a full queue must not detach the SSE stream");
+        drop(rx);
+        assert!(!hub.send("third"));
+        assert!(!hub.is_attached(), "a closed receiver detaches the SSE stream");
+    }
+
+    #[test]
+    fn session_limit_returns_429_and_delete_frees_a_slot() {
+        let addr = start(None);
+        let mut ids = Vec::new();
+        for _ in 0..MAX_SESSIONS {
+            let res = post(addr, &[], INIT);
+            assert_eq!(res.status, 200);
+            ids.push(res.headers.get("mcp-session-id").cloned().expect("Mcp-Session-Id"));
+        }
+        let over = post(addr, &[], INIT);
+        assert_eq!(over.status, 429, "{}", over.body);
+        assert!(over.body.contains("too many sessions"), "{}", over.body);
+        assert!(over.headers.get("mcp-session-id").is_none());
+
+        let del = request(addr, "DELETE", "/mcp", &[("Mcp-Session-Id", ids[0].as_str())], "");
+        assert_eq!(del.status, 204);
+        let after = post(addr, &[], INIT);
+        assert_eq!(after.status, 200, "a freed slot is reusable");
     }
 
     #[test]

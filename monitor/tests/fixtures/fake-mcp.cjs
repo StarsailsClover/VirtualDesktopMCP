@@ -69,6 +69,9 @@ rl.on("line", (line) => {
         return;
       case "vd_hang":
         return; // never reply
+      case "vd_flood_line":
+        process.stdout.write("x".repeat(17 * 1024 * 1024));
+        return; // never terminated with a newline
       case "vd_die":
         log("fatal: simulated crash");
         process.exit(3);

@@ -12,6 +12,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const DEFAULT_PROTOCOL = "2025-06-18";
+/** Alpha 21: cap one stdio JSON-RPC line so a broken/hostile child cannot exhaust main-process memory. */
+const MAX_STDIO_LINE_BYTES = 16 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 60000;
 
 function findBinary(env, platform, repoRoot, envKey, stem, resourcesDir) {
@@ -97,7 +99,7 @@ class McpStdioClient {
     this.command = command;
     this.args = args;
     this.clientName = options.clientName || "vdmcp-monitor";
-    this.clientVersion = options.clientVersion || "26.0.0-alpha.20";
+    this.clientVersion = options.clientVersion || "26.0.0-alpha.21";
     this.timeoutMs = options.timeoutMs || DEFAULT_TIMEOUT_MS;
     this.expectedServer = options.expectedServer || "vdmcp-mcp";
     this.label = options.label || this.expectedServer;
@@ -150,9 +152,12 @@ class McpStdioClient {
       this._failAll(new Error(`无法启动 ${this.label}：${err.message}`));
     });
     child.on("exit", (code, signal) => {
+      // A stop() / protocol abort may already have detached this child; a
+      // newer child must not lose its pending requests to the old exit.
+      if (this.child !== child) return;
       const tail = this.stderrTail.trim();
       this._failAll(new Error(`${this.label} 已退出（code=${code ?? "null"} signal=${signal ?? "null"}）${tail ? "：" + tail : ""}`));
-      if (this.child === child) this.child = null;
+      this.child = null;
       this.serverInfo = null;
     });
 
@@ -187,6 +192,11 @@ class McpStdioClient {
     this.buffer += chunk;
     let at;
     while ((at = this.buffer.indexOf("\n")) !== -1) {
+      if (at > MAX_STDIO_LINE_BYTES) {
+        this.buffer = "";
+        this._abortOversizedOutput("输出单行");
+        return;
+      }
       const line = this.buffer.slice(0, at).trim();
       this.buffer = this.buffer.slice(at + 1);
       if (!line) continue;
@@ -205,6 +215,26 @@ class McpStdioClient {
         } else {
           entry.resolve(msg.result ?? null);
         }
+      }
+    }
+    if (this.buffer.length > MAX_STDIO_LINE_BYTES) {
+      this.buffer = "";
+      this._abortOversizedOutput("输出未换行内容");
+    }
+  }
+
+  _abortOversizedOutput(what) {
+    const child = this.child;
+    if (this.child === child) {
+      this.child = null;
+      this.serverInfo = null;
+    }
+    this._failAll(new Error(`${this.label} ${what}超过上限（${MAX_STDIO_LINE_BYTES} bytes），已终止子进程`));
+    if (child && child.exitCode === null) {
+      try {
+        child.kill();
+      } catch {
+        /* already gone */
       }
     }
   }
@@ -272,4 +302,4 @@ class McpStdioClient {
   }
 }
 
-module.exports = { McpStdioClient, resolveServerPath, resolveHarnessPath, normalizeToolResult, DEFAULT_PROTOCOL };
+module.exports = { McpStdioClient, resolveServerPath, resolveHarnessPath, normalizeToolResult, DEFAULT_PROTOCOL, MAX_STDIO_LINE_BYTES };

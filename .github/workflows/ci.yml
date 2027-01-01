@@ -3,20 +3,67 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   linux:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --workspace
       - run: rustup target add x86_64-pc-windows-msvc && cargo check --workspace --target x86_64-pc-windows-msvc
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: monitor/package-lock.json
+      - name: Monitor install
+        working-directory: monitor
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        run: npm ci
+      - name: Monitor unit tests
+        working-directory: monitor
+        run: npm test
+      - name: Monitor typecheck and build
+        working-directory: monitor
+        run: npm run build
+
   windows:
     runs-on: windows-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo build --workspace
       - run: cargo test --workspace
       - run: cargo run -p vdmcpd -- doctor
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: monitor/package-lock.json
+      - name: Monitor install
+        working-directory: monitor
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        run: npm ci
+      - name: Monitor unit tests
+        working-directory: monitor
+        run: npm test
+      - name: Monitor typecheck and build
+        working-directory: monitor
+        run: npm run build

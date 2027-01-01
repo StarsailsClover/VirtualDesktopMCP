@@ -313,3 +313,15 @@ test("legacy records without a failure reason export null / empty cells", () => 
   assert.ok(lines[1].endsWith(",1,expect,"), "missing error must be an empty CSV cell");
   assert.equal(store.buildExport([], "xml", now), null);
 });
+
+test("oversized history store is ignored instead of parsed into memory", () => {
+  const file = tmpFile();
+  const prefix = '{"version":1,"entries":[]}';
+  const padding = " ".repeat(store.MAX_STORE_BYTES + 1 - prefix.length);
+  fs.writeFileSync(file, `${prefix}${padding}`, "utf8");
+  assert.ok(fs.statSync(file).size > store.MAX_STORE_BYTES);
+  assert.deepEqual(store.loadHistory(file), []);
+  // A record call rewrites the oversized file atomically back to a small store.
+  store.recordHistory(file, okRun);
+  assert.equal(store.loadHistory(file).length, 1);
+});

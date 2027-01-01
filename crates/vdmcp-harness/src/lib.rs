@@ -67,6 +67,14 @@ pub const MAX_RUNNING_LIMIT: usize = 16;
 /// `vd_task_wait` default / maximum wait (ms).
 pub const DEFAULT_WAIT_TIMEOUT_MS: u64 = 30_000;
 pub const MAX_WAIT_TIMEOUT_MS: u64 = 86_400_000;
+/// Alpha 21: maximum live tasks (each owns a private desktop + vdmcp-mcp child) per harness session.
+pub const MAX_TASKS: usize = 32;
+/// Alpha 21: maximum steps accepted in one `vd_task_run` plan.
+pub const MAX_PLAN_STEPS: usize = 256;
+/// Alpha 21: maximum characters of a task goal (`vd_task_start` / `vd_task_rename`).
+pub const MAX_GOAL_CHARS: usize = 200;
+/// Alpha 21: maximum step records kept per task; `step_count` stays cumulative.
+pub const MAX_STEP_HISTORY: usize = 100;
 /// Granularity at which a `sleep` step checks the task's cancel flag.
 const SLEEP_SLICE_MS: u64 = 25;
 
@@ -109,6 +117,17 @@ fn arg_u64(args: &Value, key: &str) -> Result<u64, String> {
     match args.get(key) {
         Some(Value::Number(n)) => n.as_u64().ok_or_else(|| format!("argument `{key}` must be a non-negative integer")),
         _ => Err(format!("missing non-negative integer argument `{key}`")),
+    }
+}
+
+/// Alpha 21: refuse another task once the session is at its task cap.
+fn check_task_limit(open_tasks: usize) -> Result<(), String> {
+    if open_tasks >= MAX_TASKS {
+        Err(format!(
+            "task limit reached: {open_tasks} tasks already open (max {MAX_TASKS}); close one with vd_task_close first"
+        ))
+    } else {
+        Ok(())
     }
 }
 
@@ -351,15 +370,19 @@ pub struct Task {
     pub last: Value,
     pub step_ok: usize,
     pub step_failed: usize,
+    /// Alpha 21: last failing step's error, kept even after old history records age out.
+    pub last_error: Option<String>,
 }
 
 impl Task {
     fn record(&mut self, op: String, outcome: &StepOutcome, ms: u64) {
-        let index = self.history.len();
+        // Cumulative step index: history is capped to the most recent records.
+        let index = self.step_ok + self.step_failed;
         if outcome.ok {
             self.step_ok += 1;
         } else {
             self.step_failed += 1;
+            self.last_error = outcome.error.clone();
         }
         self.last = outcome.result.clone();
         self.history.push(StepRecord {
@@ -370,6 +393,10 @@ impl Task {
             result: outcome.result.clone(),
             ms,
         });
+        if self.history.len() > MAX_STEP_HISTORY {
+            let overflow = self.history.len() - MAX_STEP_HISTORY;
+            self.history.drain(0..overflow);
+        }
     }
 }
 
@@ -498,10 +525,10 @@ impl TaskView {
             pid: task.pid,
             window: task.window,
             shots: task.shots,
-            step_count: task.history.len(),
+            step_count: task.step_ok + task.step_failed,
             ok_count: task.step_ok,
             failed_count: task.step_failed,
-            last_error: task.history.iter().rev().find(|r| !r.ok).and_then(|r| r.error.clone()),
+            last_error: task.last_error.clone(),
             history: task.history.clone(),
             running: false,
             current_op: None,
@@ -566,10 +593,10 @@ impl TaskCell {
         view.pid = task.pid;
         view.window = task.window;
         view.shots = task.shots;
-        view.step_count = task.history.len();
+        view.step_count = task.step_ok + task.step_failed;
         view.ok_count = task.step_ok;
         view.failed_count = task.step_failed;
-        view.last_error = task.history.iter().rev().find(|r| !r.ok).and_then(|r| r.error.clone());
+        view.last_error = task.last_error.clone();
         view.history = task.history.clone();
         view.running = running;
         view.current_op = if running { current_op.map(String::from) } else { None };
@@ -766,6 +793,10 @@ impl Harness {
 
     fn tool_task_start(&mut self, args: &Value) -> Result<ToolOutput, String> {
         let goal = arg_str_opt(args, "goal")?.unwrap_or_default();
+        if goal.chars().count() > MAX_GOAL_CHARS {
+            return Err(format!("argument `goal` is too long (max {MAX_GOAL_CHARS} characters)"));
+        }
+        check_task_limit(self.tasks.len())?;
         let desktop = arg_str_opt(args, "desktop")?;
         let out_dir = match arg_str_opt(args, "out_dir")? {
             Some(d) => {
@@ -809,6 +840,7 @@ impl Harness {
             last: Value::Null,
             step_ok: 0,
             step_failed: 0,
+            last_error: None,
         };
         let cell = Arc::new(TaskCell::new(TaskCtx { client, task }, goal.clone(), self.hub.clone()));
         self.tasks.push(cell.clone());
@@ -842,8 +874,8 @@ impl Harness {
             Err(e) => StepOutcome::fail(e, Value::Null),
         };
         let ms = started.elapsed().as_millis() as u64;
+        let index = ctx.task.step_ok + ctx.task.step_failed;
         ctx.task.record(op.clone(), &outcome, ms);
-        let index = ctx.task.history.len().saturating_sub(1);
         let payload = json!({
             "ok": outcome.ok,
             "task_id": ctx.task.id.clone(),
@@ -856,7 +888,7 @@ impl Harness {
             "window": ctx.task.window,
             "state": ctx.task.state.clone(),
             "ms": ms,
-            "step_count": ctx.task.history.len(),
+            "step_count": ctx.task.step_ok + ctx.task.step_failed,
         });
         cell.put_ctx(ctx);
         emit_task_event(
@@ -884,6 +916,9 @@ impl Harness {
         let wait = arg_bool_opt(args, "wait", true)?;
         if plan.is_empty() {
             return Err("argument `plan` is empty".into());
+        }
+        if plan.len() > MAX_PLAN_STEPS {
+            return Err(format!("plan too large: {} steps (max {MAX_PLAN_STEPS})", plan.len()));
         }
         let idx = self.task_index(&task_id)?;
         let active = self.running_plans();
@@ -1171,8 +1206,10 @@ impl Harness {
         if goal.is_empty() {
             return Ok(ToolOutput::err("argument `goal` must not be empty"));
         }
-        if goal.chars().count() > 200 {
-            return Ok(ToolOutput::err("argument `goal` is too long (max 200 characters)"));
+        if goal.chars().count() > MAX_GOAL_CHARS {
+            return Ok(ToolOutput::err(format!(
+                "argument `goal` is too long (max {MAX_GOAL_CHARS} characters)"
+            )));
         }
         let idx = self.task_index(&task_id)?;
         let cell = self.tasks[idx].clone();
@@ -1293,7 +1330,7 @@ impl Harness {
             "task_id": task.id,
             "desktop": desktop,
             "killed": reply.parsed.get("killed").cloned().unwrap_or(Value::Null),
-            "steps": task.history.len(),
+            "steps": task.step_ok + task.step_failed,
             "ok_count": task.step_ok,
             "failed_count": task.step_failed,
             "cancelled_run": cancelled_run,
@@ -1981,6 +2018,66 @@ mod tests {
         assert_eq!(resolve_path(&v, "steps.9.ok"), None);
         assert_eq!(resolve_path(&v, "after_control.missing"), None);
         assert_eq!(resolve_path(&v, "changed.deeper"), None);
+    }
+
+    #[test]
+    fn task_limit_and_goal_length_are_bounded() {
+        assert!(check_task_limit(0).is_ok());
+        assert!(check_task_limit(MAX_TASKS - 1).is_ok());
+        let err = check_task_limit(MAX_TASKS).expect_err("must reject at the cap");
+        assert!(err.contains("task limit reached"), "{err}");
+        assert!(err.contains(&MAX_TASKS.to_string()), "{err}");
+
+        let mut s = Server::new(Harness::new(None));
+        let too_long = "x".repeat(MAX_GOAL_CHARS + 1);
+        let v = call(&mut s, 1, "tools/call", json!({"name": "vd_task_start", "arguments": {"goal": too_long}}));
+        assert_eq!(v["result"]["isError"], true);
+        assert!(call_text(&v).contains(&format!("max {MAX_GOAL_CHARS} characters")), "{}", call_text(&v));
+    }
+
+    #[test]
+    fn plan_step_count_is_bounded() {
+        let mut s = Server::new(Harness::new(None));
+        let plan: Vec<Value> = (0..=MAX_PLAN_STEPS).map(|_| json!({"op": "sleep", "ms": 0})).collect();
+        let v = call(&mut s, 1, "tools/call", json!({"name": "vd_task_run", "arguments": {"task_id": "task-1", "plan": plan}}));
+        assert_eq!(v["result"]["isError"], true);
+        let text = call_text(&v);
+        assert!(text.contains("plan too large"), "{text}");
+        assert!(text.contains(&MAX_PLAN_STEPS.to_string()), "{text}");
+    }
+
+    #[test]
+    fn step_history_is_capped_but_counts_and_last_error_stay_cumulative() {
+        let mut task = Task {
+            id: "task-1".into(),
+            goal: "g".into(),
+            desktop: "vdmcp-1-0".into(),
+            pid: None,
+            window: None,
+            out_dir: None,
+            state: "open".into(),
+            shots: 0,
+            history: Vec::new(),
+            last: Value::Null,
+            step_ok: 0,
+            step_failed: 0,
+            last_error: None,
+        };
+        let total = MAX_STEP_HISTORY + 5;
+        for i in 0..total {
+            let outcome = if i == 0 {
+                StepOutcome::fail("first step failed", Value::Null)
+            } else {
+                StepOutcome::ok(json!({ "i": i }))
+            };
+            task.record("sleep".into(), &outcome, 1);
+        }
+        assert_eq!(task.history.len(), MAX_STEP_HISTORY);
+        assert_eq!(task.step_failed, 1);
+        assert_eq!(task.step_ok, total - 1);
+        assert_eq!(task.history.first().unwrap().index, total - MAX_STEP_HISTORY);
+        assert_eq!(task.history.last().unwrap().index, total - 1);
+        assert_eq!(task.last_error.as_deref(), Some("first step failed"));
     }
 
     #[test]

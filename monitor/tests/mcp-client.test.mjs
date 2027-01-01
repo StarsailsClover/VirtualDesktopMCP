@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(here, "fixtures", "fake-mcp.cjs");
-const { McpStdioClient, resolveServerPath, resolveHarnessPath, normalizeToolResult, DEFAULT_PROTOCOL } = require("../electron/mcp-client.cjs");
+const { McpStdioClient, resolveServerPath, resolveHarnessPath, normalizeToolResult, DEFAULT_PROTOCOL, MAX_STDIO_LINE_BYTES } = require("../electron/mcp-client.cjs");
 
 // ── normalizeToolResult ──────────────────────────────────────────────
 
@@ -256,4 +256,16 @@ test("client.stop() kills the server and rejects in-flight calls", async (t) => 
   client.stop();
   await assert.rejects(pending, /已停止|未运行/);
   assert.equal(client.running, false);
+});
+test("stdio client aborts and rejects pending work when a child emits an oversized line", async (t) => {
+  assert.ok(MAX_STDIO_LINE_BYTES >= 8 * 1024 * 1024, "screenshots must still fit in one line");
+  const client = makeClient({ timeoutMs: 5000 });
+  t.after(() => client.stop());
+  await assert.rejects(client.callTool("vd_flood_line"), /超过上限.*已终止子进程/);
+  assert.equal(client.running, false);
+  assert.equal(client.serverInfo, null);
+  // The aborted child is gone; the next call starts a fresh one.
+  const ok = await client.callTool("vd_echo", { after: "abort" });
+  assert.equal(ok.data.ok, true);
+  assert.equal(ok.data.echo.after, "abort");
 });

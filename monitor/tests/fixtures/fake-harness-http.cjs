@@ -204,6 +204,18 @@ const server = http.createServer(async (req, res) => {
       session.hanging.push(res);
       return;
     }
+    if (name === "fake_huge_response") {
+      res.on("error", () => {});
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.write(`{"jsonrpc":"2.0","id":${msg.id},"result":{"content":[{"type":"text","text":"`);
+      const megabyte = Buffer.alloc(1024 * 1024, 0x61);
+      for (let i = 0; i < 17; i += 1) {
+        if (res.destroyed) break;
+        res.write(megabyte);
+      }
+      if (!res.destroyed) res.end('"}]}}');
+      return;
+    }
     if (name === "fake_die") {
       process.exit(3);
     }

@@ -23,6 +23,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 
 const MAX_ENTRIES = 50;
+const MAX_STORE_BYTES = 2 * 1024 * 1024;
 const MAX_GOAL = 200;
 const MAX_ID = 80;
 const MAX_OP = 64;
@@ -91,6 +92,8 @@ function entryKey(e) {
 function loadHistory(file) {
   let raw;
   try {
+    // Alpha 21: bounded store read; an oversized/corrupt file falls back to empty.
+    if (fs.statSync(file).size > MAX_STORE_BYTES) return [];
     raw = JSON.parse(fs.readFileSync(file, "utf8"));
   } catch {
     return [];
@@ -317,6 +320,7 @@ function exportHistory(file, format, options = {}) {
 
 module.exports = {
   MAX_ENTRIES,
+  MAX_STORE_BYTES,
   EXPORT_FORMATS,
   CSV_COLUMNS,
   sanitizeEntry,

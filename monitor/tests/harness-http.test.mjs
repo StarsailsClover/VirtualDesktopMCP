@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(here, "fixtures", "fake-harness-http.cjs");
 const HANG_FIXTURE = path.join(here, "fixtures", "fake-harness-hang.cjs");
-const { HarnessHttpClient, isLoopbackUrl, READY_RE } = require("../electron/harness-http.cjs");
+const { HarnessHttpClient, isLoopbackUrl, READY_RE, MAX_HTTP_RESPONSE_BYTES, MAX_SSE_BUFFER_BYTES } = require("../electron/harness-http.cjs");
 
 function waitFor(cond, timeoutMs = 3000, stepMs = 15) {
   const deadline = Date.now() + timeoutMs;
@@ -196,4 +196,25 @@ test("startup timeout fails cleanly when a binary never prints the ready line", 
   await assert.rejects(client.ensure(), /超时/);
   assert.equal(client.running, false);
   assert.ok(Date.now() - started < 2500);
+});
+
+test("oversized POST response is rejected without killing the session", async (t) => {
+  assert.ok(MAX_HTTP_RESPONSE_BYTES >= 16 * 1024 * 1024);
+  const client = makeClient({ timeoutMs: 5000 });
+  t.after(() => client.stop());
+  await client.ensure();
+  const sid = client.sessionId;
+  await assert.rejects(client.callTool("fake_huge_response"), /响应超过上限.*bytes/);
+  const ok = await client.callTool("fake_echo", { after: "huge" });
+  assert.equal(ok.data.ok, true);
+  assert.equal(ok.data.session, sid, "the oversized response must not reset the session");
+  assert.equal(client.sseState, "connected");
+});
+
+test("SSE parser keeps normal frames and drops an oversized unterminated buffer", () => {
+  const client = makeClient();
+  const pending = client._consumeSse("", 'event: message\ndata: {"jsonrpc":"2.0","method":"x"}\n\n');
+  assert.ok(pending.length <= 6, "a complete frame leaves no residue");
+  assert.equal(client._consumeSse("", "x".repeat(MAX_SSE_BUFFER_BYTES + 1)), "");
+  assert.equal(client._consumeSse("", "partial"), "partial");
 });
