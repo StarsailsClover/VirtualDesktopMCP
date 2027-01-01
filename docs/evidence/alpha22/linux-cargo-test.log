@@ -1,0 +1,154 @@
+   Compiling vdmcp-http v26.0.0-alpha.22 (/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/crates/vdmcp-http)
+   Compiling vdmcp-uia v26.0.0-alpha.22 (/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/crates/vdmcp-uia)
+   Compiling vdmcp-core v26.0.0-alpha.22 (/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/crates/vdmcp-core)
+   Compiling vdmcp-harness v26.0.0-alpha.22 (/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/crates/vdmcp-harness)
+   Compiling vdmcp-mcp v26.0.0-alpha.22 (/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/crates/vdmcp-mcp)
+   Compiling vdmcpd v26.0.0-alpha.22 (/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/crates/vdmcpd)
+   Compiling vdmcp-target v26.0.0-alpha.22 (/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/crates/vdmcp-target)
+    Finished `test` profile [unoptimized] target(s) in 9.11s
+     Running unittests src/lib.rs (target/debug/build/vdmcp-core/28c978234606896a/out/vdmcp_core-28c978234606896a)
+
+running 7 tests
+test tests::rect_area ... ok
+test tests::pack_xy_packs_low_words ... ok
+test tests::system_helper_classes_are_filtered ... ok
+test tests::vdmcp_desktop_names ... ok
+test tests::visible_window_filter ... ok
+test tests::vk_names ... ok
+test tests::png_roundtrip_header ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/vdmcp-harness/ad22f97f9925c374/out/vdmcp_harness-ad22f97f9925c374)
+
+running 12 tests
+test tests::base64_decode_roundtrip ... ok
+test tests::notifications_get_no_response_and_protocol_errors_work ... ok
+test tests::path_resolution_walks_objects_and_arrays ... ok
+test tests::missing_inner_server_is_a_tool_error_not_a_crash ... ok
+test tests::step_history_is_capped_but_counts_and_last_error_stay_cumulative ... ok
+test tests::task_errors_are_tool_errors ... ok
+test tests::plan_step_count_is_bounded ... ok
+test tests::task_limit_and_goal_length_are_bounded ... ok
+test tests::trim_result_replaces_heavy_arrays ... ok
+test tests::tools_list_and_initialize ... ok
+test tests::http_transport_serves_task_tools_and_ends_sessions ... ok
+test tests::http_sse_stream_receives_cap_notification ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/main.rs (target/debug/build/vdmcp-harness/fc174a276b800788/out/vdmcp_harness-fc174a276b800788)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/parallel_tasks.rs (target/debug/build/vdmcp-harness/4365fb3a867e3afa/out/parallel_tasks-4365fb3a867e3afa)
+
+running 11 tests
+test child_processes_live_per_task_and_exit_on_close_and_drop ... ok
+test argument_errors_for_wait_are_tool_errors ... ok
+test close_cancels_a_running_plan_promptly ... ok
+test dropping_the_harness_mid_plan_cancels_the_worker_and_kills_the_child ... ok
+test rename_updates_the_label_even_while_a_plan_is_running ... ok
+test status_list_exposes_last_run_and_failed_step ... ok
+test sync_run_failures_and_idle_wait_semantics ... ok
+test set_max_running_changes_the_cap_at_runtime ... ok
+test tasks_are_independent_and_closing_a_task_releases_it_and_its_child ... ok
+test two_tasks_run_plans_concurrently_and_wait_reports_progress ... ok
+test concurrency_cap_rejects_runs_beyond_max_running_and_recovers ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.03s
+
+     Running unittests src/lib.rs (target/debug/build/vdmcp-http/b67751bb7eb457c4/out/vdmcp_http-b67751bb7eb457c4)
+
+running 10 tests
+test tests::local_origin_classification ... ok
+test tests::loopback_addr_classification ... ok
+test tests::bearer_token_is_enforced_when_configured ... ok
+test tests::rejects_bad_bodies_origins_paths_and_versions ... ok
+test tests::sessions_are_isolated_and_ids_unique ... ok
+test tests::sse_queue_is_bounded_and_detaches_only_on_disconnect ... ok
+test tests::session_handler_is_dropped_on_delete ... ok
+test tests::initialize_session_tools_notification_and_delete ... ok
+test tests::session_limit_returns_429_and_delete_frees_a_slot ... ok
+test tests::sse_stream_pushes_server_initiated_messages_and_heartbeats ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running unittests src/lib.rs (target/debug/build/vdmcp-mcp/e3ac26a3c7df4331/out/vdmcp_mcp-e3ac26a3c7df4331)
+
+running 10 tests
+test tests::attach_accepts_scheme_names_and_fails_cleanly_when_missing ... ok
+test tests::base64_roundtrip_known_vectors ... ok
+test tests::attach_rejects_names_outside_the_vdmcp_scheme ... ok
+test tests::bad_arguments_are_tool_errors_not_protocol_errors ... ok
+test tests::open_rejects_names_outside_the_vdmcp_scheme ... ok
+test tests::open_reports_unsupported_on_this_platform ... ok
+test tests::initialize_echoes_protocol_and_lists_tools ... ok
+test tests::status_succeeds_without_desktops ... ok
+test tests::notifications_get_no_response_and_unknown_methods_error ... ok
+test http::tests::real_server_speaks_streamable_http_end_to_end ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/main.rs (target/debug/build/vdmcp-mcp/f9f6e8e0bc9db338/out/vdmcp_mcp-f9f6e8e0bc9db338)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/build/vdmcp-target/e02ad6cda5269a99/out/vdmcp_target-e02ad6cda5269a99)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/vdmcp-uia/d3513e31e8420518/out/vdmcp_uia-d3513e31e8420518)
+
+running 6 tests
+test tests::legacy_pane_mapping ... ok
+test tests::normalises_text ... ok
+test tests::scoring_matches_primapoint_numbers ... ok
+test tests::decisive_vs_ambiguous ... ok
+test tests::matches_by_automation_id ... ok
+test tests::builds_candidates_like_primapoint ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/main.rs (target/debug/build/vdmcpd/653d49413a6d6979/out/vdmcp-653d49413a6d6979)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests vdmcp_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests vdmcp_harness
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests vdmcp_http
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests vdmcp_mcp
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests vdmcp_uia
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

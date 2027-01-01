@@ -1419,9 +1419,68 @@ sandbox mandatory, and adds monitor checks to CI.
   Evidence: `docs/evidence/alpha21/README.md`; design record:
   `_devdocs/alpha21-hardening.md`.
 
+## Alpha 22 — release finish and verification tooling
+
+Version `26.0.0-alpha.22`; no UI layout, Rust protocol or MCP behaviour change.
+The release-finish pass bumps the version, adds two repeatable Windows release
+verification scripts (plus an env prelude), and records the Authenticode
+certificate status instead of claiming an unsigned build is signed.
+
+- **Version bump**: `Cargo.toml`, 7 `vdmcp-*` entries in `Cargo.lock`,
+  `monitor/package.json`, root + workspace entries in
+  `monitor/package-lock.json`, and the default `clientVersion` in
+  `monitor/electron/mcp-client.cjs` / `harness-http.cjs`.
+- **`monitor/scripts/prelude-release-env.js`**: smoke prelude returning
+  `{ ok: env.packaged === true, ...env }` from the packaged `window.vdmcp.env()`
+  so the install smoke can assert `appVersion`, `packaged`, `platform`, and
+  `resourcesDir` / `serverPath` / `harnessPath` under the install tree.
+- **`monitor/scripts/verify-win-signing.ps1`**: uses
+  `Get-AuthenticodeSignature` on the NSIS setup, `win-unpacked\VirtualDesktopMCP.exe`,
+  `resources\bin\vdmcp-mcp.exe` and `resources\bin\vdmcp-harness.exe`;
+  emits a JSON report (`ok`, `all_valid`, valid/total counts, per-file
+  `status`, `sha256`, `size`, signer and timestamper details). Report mode
+  exits 0; `-RequireValid` is the release gate and exits 1 unless all four are
+  `Valid`.
+- **`monitor/scripts/silent-install-smoke.ps1`**: silent per-user NSIS install
+  (`setup.exe /S /D=<fresh space-free temp dir>`), installed
+  `VirtualDesktopMCP.exe` release-env smoke with `--no-sandbox` absent on
+  Windows (clears `VDMCP_MCP_SERVER` / `VDMCP_HARNESS_SERVER` so bundled
+  binaries are used), asserts probe fields and paths under the install dir,
+  then raw `Uninstall*.exe /S` in `finally`; asserts install directory,
+  newly created Desktop/Start Menu `*VirtualDesktopMCP*.lnk` shortcuts and new
+  `VirtualDesktopMCP` / `vdmcp*` process IDs are gone. Writes
+  `silent-install-summary.json` in `-OutDir` and exits 1 on any failed check.
+- **Authenticode status (blocked)**: no code-signing certificate in Windows
+  `Cert:\CurrentUser\My` / `Cert:\LocalMachine\My`, no `WIN_CSC_LINK` /
+  `CSC_LINK`, no `.pfx`/`.p12` under the VM home, no signing section in VM
+  secrets. `npm run dist:win` logs `no code signing certificate configured,
+  signing is skipped`; `win-signing-report.json` is 0/4 `Valid`, 4/4
+  `NotSigned`; `-RequireValid` exits 1 (expected). To finish signing, provide
+  a trusted PFX via `WIN_CSC_LINK` (or `CSC_LINK`) + `CSC_KEY_PASSWORD`
+  (electron-builder's Windows signer prefers `WIN_CSC_LINK`; it also accepts
+  `win.signtoolOptions`), rerun `npm run dist:win`, then rerun the gate and
+  the silent-install smoke.
+- **Verification**: `npm test` 42/42 on both platforms; Linux Rust **56
+  passed**, Windows Rust **44 passed**; `npm run build` + `cargo build
+  --release` clean on both. Linux AppImage
+  `VirtualDesktopMCP-26.0.0-alpha.22-linux-x86_64.AppImage` **127,392,864 B**
+  (SHA-256 `a098b43875051e6c7932e78995d5b628cdf2fa14e18b1ca98742778c6a207762`),
+  `linux-unpacked` 74 files / `du -sb` 291,291,947 B; packaged env smoke exit
+  0 (`ok:true`, `appVersion 26.0.0-alpha.22`, `packaged:true`). Windows setup
+  `VirtualDesktopMCP-26.0.0-alpha.22-win-x64-setup.exe` **122,525,278 B**
+  (SHA-256 `522f344580f68f4e500d4081801ed854afb2f2e46c7ba6d767b14e6fa9d803d3`),
+  `win-unpacked` 76 files / 378,684,539 B; silent-install smoke `ok:true`,
+  **20/20 checks**, 2 shortcuts created then removed, install dir removed, 0
+  residual processes; installed-copy env smoke `appVersion 26.0.0-alpha.22`,
+  `packaged:true`. Evidence: `docs/evidence/alpha22/README.md`; design record:
+  `_devdocs/alpha22-release.md`.
+
 ## Next layers (not yet implemented)
-- Alpha 22: release finish (silent-install smoke, Windows Authenticode
-  certificate, final release notes).
+- Windows Authenticode signing: blocked on a trusted code-signing certificate
+  (no cert in either machine's Windows stores, no cert file/secrets entry, no
+  `WIN_CSC_LINK`/`CSC_LINK`); rerun `npm run dist:win` with `WIN_CSC_LINK` +
+  `CSC_KEY_PASSWORD` (or `win.signtoolOptions`) then
+  `verify-win-signing.ps1 -RequireValid` until all 4 artifacts report `Valid`.
 - macOS desktop backend (Accessibility / CGEvent / screen capture) and
   verification on real hardware.
 - Optional: custom name / reuse for the harness host desktop, diagnostics

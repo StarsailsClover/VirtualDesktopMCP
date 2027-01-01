@@ -296,3 +296,19 @@
 - [x] 文档与证据：CHANGELOG、README EN/ZH、ARCHITECTURE（Alpha 21 章节 + Next layers 更新）、`_devdocs/alpha21-hardening.md`、`docs/evidence/alpha21/README.md`、ToDo 勾选；提交、bundle 同步两端、push 并核对 SHA；交付截图
 
 完成记录：代码提交 `06fd2f4`（Rust 传输层与 Harness 资源上限 / Electron 加固 / Node 客户端与历史存储上限 / CI / 版本升至 alpha.21）；Windows 验证发现并修复 `smoke.mjs` 在 `app.enableSandbox()` 下仍传 `--no-sandbox` 导致 Electron 45 崩溃（`0xC0000005`）的问题，提交 `0b34874`；文档与全部证据在其后一次提交。验证结果：npm 42/42 双端；Rust 测试 Linux 56、Windows 44（`parallel_tasks.rs` 仅 Unix、另 1 项 mcp 测试非 Windows）；Linux 开发/打包与 Windows 开发/打包 smoke 全过；Windows 9 个旧 prelude 回归全过。
+
+
+## v26.0 Alpha 22（发布收尾：静默安装烟测、签名核验与最终发布说明）
+
+- [x] 版本升到 `26.0.0-alpha.22`（Cargo.toml / Cargo.lock 7 处、monitor package.json / package-lock 2 处、`mcp-client.cjs` 与 `harness-http.cjs` 默认 clientVersion）
+- [x] 新增 `monitor/scripts/prelude-release-env.js`：返回打包版 `env()` 与 `ok: packaged === true`
+- [x] 新增 `monitor/scripts/verify-win-signing.ps1`：核验 NSIS 安装包、app exe、`vdmcp-mcp.exe`、`vdmcp-harness.exe` 四项 Authenticode 状态，输出 JSON 报告（sha256/大小/签名者/时间戳）；报告模式 exit 0，`-RequireValid` 在未全部 `Valid` 时 exit 1
+- [x] 新增 `monitor/scripts/silent-install-smoke.ps1`：`setup.exe /S /D=<全新无空格临时目录>` → 用 release prelude 运行已安装副本（无 `--no-sandbox`、清空二进制覆盖变量）→ 断言版本/`packaged`/资源路径均位于安装目录 → 静默卸载（`finally` 兜底）→ 断言安装目录、新增快捷方式、新增进程全部清除；写出 `silent-install-summary.json`
+- [x] Windows 真机：`npm test` 42/42、`cargo test --workspace` 44、`npm run build`、`cargo build --release`、`npm run dist:win`；签名报告 `win-signing-report.json`；静默安装烟测 `silent-install-summary.json`
+- [x] 核验签名凭据并如实记录阻塞：Windows `Cert:\CurrentUser\My` / `LocalMachine\My` CodeSigningCert 均 0；`WIN_CSC_LINK` / `CSC_LINK` 未设置；VM secrets 无签名章节、无 `.pfx`/`.p12`；electron-builder 日志 `no code signing certificate configured, signing is skipped`；报告 0/4 `Valid`、4/4 `NotSigned`；`-RequireValid` exit 1（预期）
+- [ ] 使用受信任 Windows Authenticode 证书重新签名并验收（阻塞：当前无证书；证书到位后设置 `WIN_CSC_LINK` 或 `CSC_LINK` + `CSC_KEY_PASSWORD`（或 `win.signtoolOptions`），重跑 `npm run dist:win`，`verify-win-signing.ps1 -RequireValid` 全 `Valid` 并重跑静默安装烟测）
+- [x] Linux VM：`npm test` 42/42、`cargo test --workspace` 56、`cargo build --release`、`npm run build`、`npm run dist:linux`；`linux-packaged-env.*` 打包版 env 烟测 exit 0（`appVersion 26.0.0-alpha.22`、`packaged: true`）
+- [x] 文档与证据：CHANGELOG、README EN/ZH、ARCHITECTURE（Alpha 22 章节 + Next layers）、`_devdocs/alpha22-release.md`、`docs/evidence/alpha22/README.md`、ToDo 勾选
+- [x] 提交文档与全部证据、同步 Windows、push 远端 `v26.0` 并核对两端 HEAD 与远端 SHA；交付截图
+
+完成记录：代码提交 `448cae0`（版本升至 alpha.22 + release env prelude / 签名核验 / 静默安装烟测脚本）；文档与全部证据在其后一次提交。验证结果：双端 npm 42/42；Rust Linux 56、Windows 44；Windows 静默安装烟测 `ok: true`、20/20 项检查、2 个快捷方式创建后清除、安装目录移除、残留进程 0；Windows Authenticode 4/4 `NotSigned`（阻塞于受信任证书，未伪造签名）。

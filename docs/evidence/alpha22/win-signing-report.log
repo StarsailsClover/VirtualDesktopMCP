@@ -1,0 +1,59 @@
+{
+  "ok": false,
+  "version": "26.0.0-alpha.22",
+  "release_dir": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\monitor\\release",
+  "require_valid": false,
+  "all_valid": false,
+  "valid_count": 0,
+  "total_count": 4,
+  "files": [
+    {
+      "role": "installer",
+      "path": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\monitor\\release\\VirtualDesktopMCP-26.0.0-alpha.22-win-x64-setup.exe",
+      "exists": true,
+      "status": "NotSigned",
+      "status_message": "The file D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\monitor\\release\\VirtualDesktopMCP-26.0.0-alpha.22-win-x64-setup.exe is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https://go.microsoft.com/fwlink/?LinkID=135170",
+      "sha256": "522f344580f68f4e500d4081801ed854afb2f2e46c7ba6d767b14e6fa9d803d3",
+      "size": 122525278,
+      "signer_subject": null,
+      "signer_thumbprint": null,
+      "time_stamper_subject": null
+    },
+    {
+      "role": "app",
+      "path": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\monitor\\release\\win-unpacked\\VirtualDesktopMCP.exe",
+      "exists": true,
+      "status": "NotSigned",
+      "status_message": "The file D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\monitor\\release\\win-unpacked\\VirtualDesktopMCP.exe is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https://go.microsoft.com/fwlink/?LinkID=135170",
+      "sha256": "8109b21dc9cdff9d12984b7fe2f485f346b916b6b1a74acd2ad6e0104d83e5fd",
+      "size": 250922496,
+      "signer_subject": null,
+      "signer_thumbprint": null,
+      "time_stamper_subject": null
+    },
+    {
+      "role": "mcp-server",
+      "path": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\monitor\\release\\win-unpacked\\resources\\bin\\vdmcp-mcp.exe",
+      "exists": true,
+      "status": "NotSigned",
+      "status_message": "The file D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\monitor\\release\\win-unpacked\\resources\\bin\\vdmcp-mcp.exe is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https://go.microsoft.com/fwlink/?LinkID=135170",
+      "sha256": "0ea52a6f16a824c086199e0c958ea5638977b8d905523250c2440a6c8d3240bc",
+      "size": 2300928,
+      "signer_subject": null,
+      "signer_thumbprint": null,
+      "time_stamper_subject": null
+    },
+    {
+      "role": "harness",
+      "path": "D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\monitor\\release\\win-unpacked\\resources\\bin\\vdmcp-harness.exe",
+      "exists": true,
+      "status": "NotSigned",
+      "status_message": "The file D:\\Workspace\\01-Active\\Domain-Projects\\VirtualDesktopMCP\\monitor\\release\\win-unpacked\\resources\\bin\\vdmcp-harness.exe is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https://go.microsoft.com/fwlink/?LinkID=135170",
+      "sha256": "28adaee06f61f91f7ed63cb81a8a44f11809c3535c029ec60e102ef59d2a1cf8",
+      "size": 880128,
+      "signer_subject": null,
+      "signer_thumbprint": null,
+      "time_stamper_subject": null
+    }
+  ]
+}

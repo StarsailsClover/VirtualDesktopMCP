@@ -1,0 +1,4 @@
+   Compiling vdmcp-target v26.0.0-alpha.22 (D:\Workspace\01-Active\Domain-Projects\VirtualDesktopMCP\crates\vdmcp-target)
+   Compiling vdmcp-mcp v26.0.0-alpha.22 (D:\Workspace\01-Active\Domain-Projects\VirtualDesktopMCP\crates\vdmcp-mcp)
+   Compiling vdmcp-harness v26.0.0-alpha.22 (D:\Workspace\01-Active\Domain-Projects\VirtualDesktopMCP\crates\vdmcp-harness)
+    Finished `release` profile [optimized] target(s) in 9.14s

@@ -1,0 +1,22 @@
+
+> vdmcp-monitor@26.0.0-alpha.22 dist:linux
+> electron-builder --linux
+
+  • electron-builder  version=26.18.0 os=6.6.95.bck.4-rc6-amd64
+  • loaded configuration  file=package.json ("build" field)
+  • executing @electron/rebuild  electronVersion=45.8.2 arch=x64 buildFromSource=false workspaceRoot=/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/monitor projectDir=./ appDir=./
+  • installing native dependencies  arch=x64
+  • completed installing native dependencies
+  • packaging       platform=linux arch=x64 electron=45.8.2 appOutDir=release/linux-unpacked
+  • downloaded      label=electron progress=100%
+  • downloaded electron zip extracted successfully  output=/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/monitor/release/linux-unpacked
+  • searching for node modules  pm=npm searchDir=/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/monitor
+  • no node modules found in collection, trying next search directory  pm=npm searchDir=/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/monitor
+  • searching for node modules  pm=traversal searchDir=/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/monitor
+  • using manual traversal of node_modules to build dependency tree
+  • no node modules found in collection, trying next search directory  pm=traversal searchDir=/home/user/Doubao/chats/38460824283983362/VirtualDesktopMCP/monitor
+  • no node modules returned while searching directories  searchDirectories=[""]
+  • building        target=AppImage arch=x64 file=release/VirtualDesktopMCP-26.0.0-alpha.22-linux-x86_64.AppImage
+  • downloaded      label=appimage-12.0.1.7z progress=100%
+  • downloaded      label=7zip-linux-x64.tar.gz progress=100%
+  • building embedded block map  file=release/VirtualDesktopMCP-26.0.0-alpha.22-linux-x86_64.AppImage
