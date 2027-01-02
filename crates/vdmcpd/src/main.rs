@@ -287,8 +287,6 @@ fn desktop_smoke(target: &PathBuf, out: &PathBuf, keep: bool, timeout_secs: u64)
         "title": title_now,
         "kept_running": keep,
         "checks": checks,
-        "required_ok": required_ok,
-        "tcc_ok": tcc_ok,
         "passed": passed,
     });
     let report_path = out.join("smoke-report.json");
@@ -1272,6 +1270,8 @@ fn desktop_macos_smoke(target: &PathBuf, out: &PathBuf, timeout_secs: u64) -> Re
         "checks": checks,
         "tcc_checks": tcc,
         "log": std::fs::read_to_string(&log).unwrap_or_default(),
+        "required_ok": required_ok,
+        "tcc_ok": tcc_ok,
         "passed": passed,
     });
     let report_path = out.join("macos-smoke-report.json");
