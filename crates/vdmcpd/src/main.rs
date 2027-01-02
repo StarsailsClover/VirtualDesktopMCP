@@ -287,6 +287,8 @@ fn desktop_smoke(target: &PathBuf, out: &PathBuf, keep: bool, timeout_secs: u64)
         "title": title_now,
         "kept_running": keep,
         "checks": checks,
+        "required_ok": required_ok,
+        "tcc_ok": tcc_ok,
         "passed": passed,
     });
     let report_path = out.join("smoke-report.json");
@@ -1255,7 +1257,11 @@ fn desktop_macos_smoke(target: &PathBuf, out: &PathBuf, timeout_secs: u64) -> Re
     let cleaned = Desktop::open(&name).is_err();
     checks.insert("registry_cleanup".into(), json!(cleaned));
 
-    let passed = checks.values().all(|v| v.as_bool() == Some(true));
+    let required_ok = checks.values().all(|v| v.as_bool() == Some(true));
+    // TCC-gated checks that actually ran must also pass; skipped ones carry no
+    // `ok` field and do not fail the smoke.
+    let tcc_ok = tcc.values().all(|v| v.get("ok").and_then(|x| x.as_bool()).unwrap_or(true));
+    let passed = required_ok && tcc_ok;
     let report = json!({
         "version": env!("CARGO_PKG_VERSION"),
         "backend": "macos-shared-desktop",
@@ -1273,8 +1279,8 @@ fn desktop_macos_smoke(target: &PathBuf, out: &PathBuf, timeout_secs: u64) -> Re
     println!("report: {}", report_path.display());
     println!("{}", serde_json::to_string_pretty(&report["checks"])?);
     if !passed {
-        bail!("macos smoke checks failed");
+        bail!("macos smoke checks failed (required_ok={required_ok}, tcc_ok={tcc_ok})");
     }
-    println!("macos smoke: PASS (required checks)");
+    println!("macos smoke: PASS (required checks + every TCC check that ran)");
     Ok(())
 }
