@@ -106,3 +106,6 @@ workspace tests 56, monitor 69/69; **`packaged e2e: PASS 113/113`** —
 3653 B: manifest 411 / env 1060 / snapshot 1399 / task-history 94 / main.log
 169; `python3 zipfile.testzip()` → `None`). Evidence:
 `docs/evidence/alpha29-macos/` (20 files incl. the zip under `exports/`).
+Docs commit `1ac3f43` (run `53304979006`): linux/windows green; macos attempt 1
+was cancelled with no runner assigned (empty steps), attempt 2 green
+(13:58:57 → 14:01:58Z).

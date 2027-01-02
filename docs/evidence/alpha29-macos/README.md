@@ -29,6 +29,11 @@ pid=… platform=… electron=…`) and pushing `diagnostics export requested` /
 `diagnostics bundle written: <file> (<bytes> bytes)` (or a warn on failure)
 around the IPC handler.
 
+Docs commit `1ac3f43` (run `53304979006`): linux and windows green; the first
+macos attempt never got a runner (`runner_name: ""`, empty steps) and was
+cancelled after ~15 min — a re-run of the failed job (attempt 2) went green
+(13:58:57 → 14:01:58Z, 3 m 01 s).
+
 ## What Alpha 29 adds
 
 One-click **导出诊断包** (Sidebar footer button `data-action="export-diagnostics"`
