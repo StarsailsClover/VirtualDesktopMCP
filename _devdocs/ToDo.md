@@ -433,3 +433,24 @@
 完成记录（2027-01-02，Alpha 29，版本 `26.0.0-alpha.29`）：监视台新增一键「导出诊断包」，生成存储型 ZIP（`manifest.json` / `env.json` / `snapshot.json` / `task-history.json` / `main.log`）到导出目录；打包版 macOS runner 真实 DOM 驱动导出，校验 25/25 项，整体 113/113 项；ZIP 3653 B 经 Python `zipfile` 复核可读（CRC 全通过）。
 
 局限：仍未在个人 Apple 硬件上运行；无 DMG、Developer ID 签名与公证；Windows Authenticode 仍阻塞于受信任证书；`main.log` 为导出时快照（含启动行与导出请求，written 行进入下一个包）；ZIP 不压缩。
+
+
+## v26.0 Alpha 30（历史任务重跑）
+
+- [x] 设计文档 `_devdocs/alpha30-history-rerun.md`：范围（历史条目持久化运行计划 + 历史行「重跑」按钮 + 打包版 macOS E2E 校验）、`sanitizePlan` 限额、25 项检查矩阵、风险
+- [x] `monitor/electron/task-history.cjs`：`sanitizePlan`（非空数组 ≤ 256 步、每步普通对象可序列化、紧凑 JSON ≤ 16384 字节、JSON 往返克隆、`op` 非空 ≤ 64 字符，否则 `null`）；`sanitizeEntry` 带 `plan`；去重时保留或回填 `plan`；JSON 导出含完整 `plan`；`CSV_COLUMNS` 末尾新增 `plan_steps`；导出 `MAX_PLAN_STEPS`/`MAX_PLAN_BYTES`/`sanitizePlan`
+- [x] `monitor/src/types.ts`：`TaskHistoryEntry.plan?`、`TaskHistoryEntryInput.plan?`
+- [x] `monitor/src/components/TaskPanel.tsx`：`runPlansRef` 在 `vd_task_run` 前记录 `task_id → steps`（提交失败删除、取消关闭时带入取消记录）；历史记录 effect 附带 `plan`；`handleRerun(entry)`（忙 / 达并发上限 / 无计划拦截；回填 goal + 2 空格缩进计划 JSON；`vd_task_start {goal}` → `vd_task_run {task_id, plan, wait:false}`；选中新任务、同步任务列表与 `prevRunning`、`settledRunsRef`；`last_rerun {from_id, from_task_id, task_id, goal, steps}`；日志 `已从历史记录重跑为任务 <id>（N 步，原任务 <old>）`；refresh + onTasksChanged）；历史行「重跑」按钮 `data-action="task-history-rerun"`（`!hasPlan || busy || atCap` 时禁用，title 区分有无计划）；`TaskSnapshot` 新增 `last_rerun` 与每行 `has_plan` / `plan_steps`；`handleStart` 清空 `last_rerun`
+- [x] `monitor/src/styles/app.css`：`.task-history-row` 三列栅格 `minmax(0, 1fr) auto auto` + `.task-history-rerun` 22 px 细线按钮；头部 toggle 与动作组不折词、动作组整体右对齐换行
+- [x] 新增 `monitor/scripts/prelude-rerun-e2e.js`：任务标签 → 开始 → 运行 6 步探针计划 → 等历史行带计划 → 点击重跑 → 等新任务 6/6 与第二条带计划的历史行 → 回读输入区目标 / 计划 JSON / `last_rerun` → 滚动到历史面板
+- [x] `monitor/scripts/verify-packaged-e2e.mjs` 新增运行类型 `rerun`（25 项：8 个步骤标记 + `rerun_first_task`/`rerun_task_changed`/`rerun_last_run_ok`/`rerun_desktop`/`rerun_goal_restored`/`rerun_plan_restored`/`rerun_last_rerun`/`rerun_history_count`/`rerun_history_has_plan`），报告回显 `last_rerun` 与 `history_count`
+- [x] 单测：`task-history.test.mjs` +3（净化/持久化/上限、去重保留与回填、导出含计划且 CSV 有 `plan_steps` 列），`task-history.test.mjs` 共 15/15；`verify-packaged-e2e.test.mjs` +2（有效重跑含 `--macos-copy` 25/25、失败场景：同 task_id、未回填目标/计划、运行失败、缺步骤、无计划历史）；监视台 `npm test` **74/74**
+- [x] CI macOS job：输出目录 `docs/evidence/alpha30-macos/`；新增 `run_smoke rerun-light prelude-rerun-e2e.js light`；verify 增加 `--run "rerun-light:rerun:light:$OUT_DIR/rerun-light"`；YAML 校验通过
+- [x] 版本升至 `26.0.0-alpha.30`（Cargo.toml / Cargo.lock 7 处 / monitor/package.json / package-lock 2 处 / mcp-client.cjs / harness-http.cjs / verify-packaged-e2e.test.mjs）
+- [x] 本机验证：`npm test` 74/74、`npm run build` 通过（JS 301.82 kB / gzip 93.80 kB、CSS 36.09 kB）、`cargo check --workspace` 通过（26.0.0-alpha.30）、`node --check` 通过、PyYAML 解析工作流通过
+- [x] CI 实跑：首跑 run `53308574656`（feat commit `b4b8b3f`）三 job 首跑全绿、138/138，但截图显示窄列下「历史记录」「导出 JSON」被折成两行 → CSS 修复 commit `4528888` → run `53309693433` 三 job 全绿：linux 56 秒（14:20:25→14:21:21Z）、windows 1 分 46 秒（→14:22:11Z）、macos 2 分 19 秒（14:25:27→14:27:46Z，job `165093823640`，macos-26-arm64、macOS 26.7.3 25G342、Electron 45.8.2）；release 构建 35.21 s、工作区测试 56、监视台 74/74（三平台）、打包 env `ok: true`（`26.0.0-alpha.30`）、doctor / macos / mcp / harness / http smoke 全 PASS、**`packaged e2e: PASS 138/138`**（main-light 32/32、main-dark 33/33、task-light 23/23、diag-light 25/25、rerun-light 25/25）
+- [x] 文档与证据：`docs/evidence/alpha30-macos/`（25 文件：README 含 SHA-256 表、`report.json`、`verify.log`、五组运行产物、`rerun-light.history.json`、`task-light.history.json`、`exports/vdmcp-diagnostics-20270102-142727-814.zip` 3653 B、`packaged-env.*`、清洗后的 `macos-ci.log`）、CHANGELOG、README EN/ZH、ARCHITECTURE（新增 Alpha 30 节，Next layers 改为「历史任务从某一步继续」）、`_devdocs/alpha30-history-rerun.md` §4/§5、经验库 `EXP-20270102-009`
+
+完成记录（2027-01-02，Alpha 30，版本 `26.0.0-alpha.30`）：监视台历史记录现在随每条运行保存净化后的计划；历史行「重跑」按钮一键用同一目标、同一份计划在新桌面会话新建任务并立即运行，输入区回填目标与计划 JSON，快照记录 `last_rerun`。打包版 macOS runner 实跑 `rerun-light` 25/25（`task-1` on `vdmcp-4089-0` 6/6 974 ms → `task-2` on `vdmcp-4122-0` 6/6 1075 ms，历史 2 条各带 6 步计划，`goalRestored`/`planRestored` 为真），整体 138/138。
+
+局限：仍未在个人 Apple 硬件上运行；无 DMG、Developer ID 签名与公证；Windows Authenticode 仍阻塞于受信任证书；计划只对渲染层提交的运行入历史（原始 harness HTTP 发起的运行与旧记录保留禁用态「重跑」按钮）；重跑从第 1 步按原计划重新开始，不支持从某一步继续或先编辑步骤。

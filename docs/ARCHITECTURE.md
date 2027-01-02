@@ -1738,6 +1738,52 @@ certificate status instead of claiming an unsigned build is signed.
   Evidence: `docs/evidence/alpha29-macos/`; design:
   `_devdocs/alpha29-diagnostics-bundle.md`.
 
+## Alpha 30 — rerun from persisted history
+
+- `monitor/electron/task-history.cjs`: `sanitizePlan(raw)` keeps a plan only if
+  it is a non-empty array of ≤ 256 plain objects that JSON-serialise, ≤ 16384
+  bytes as compact JSON, cloned through a JSON round-trip, each step's `op` a
+  non-empty string ≤ 64 chars; otherwise `null` (the entry still loads).
+  `sanitizeEntry` returns `plan`; dedupe keeps the previous plan or backfills it
+  when a re-record carries one; JSON export includes `plan`; `CSV_COLUMNS`
+  appends `plan_steps`; exports `MAX_PLAN_STEPS`, `MAX_PLAN_BYTES`,
+  `sanitizePlan`.
+- `monitor/src/components/TaskPanel.tsx`: the harness history knows nothing of
+  the plan, so the renderer records it itself — `runPlansRef` maps `task_id` to
+  the parsed steps right before `vd_task_run` (`handleRun`, `handleRerun`) and
+  is deleted on a failed submit or after `handleClose` writes the cancelled
+  entry with the plan. The history effect sends `plan: runPlansRef.current.get(id) ?? null`.
+  `handleRerun(entry)` refuses while busy or at the concurrency cap (same
+  wording as a run-plan submit), refuses entries without a plan, sets the
+  composer `goal` and 2-space plan JSON, calls `vd_task_start {goal}` then
+  `vd_task_run {task_id, plan, wait:false}`, selects the new task, keeps the
+  task list and `prevRunning` in sync, records `last_rerun {from_id,
+  from_task_id, task_id, goal, steps}`, logs `已从历史记录重跑为任务 <id>（N 步，原任务 <old>）`
+  and refreshes. History rows add a `重跑` button
+  (`data-action="task-history-rerun"`, `data-history-rerun=<entry id>`,
+  disabled when `!hasPlan || busy || atCap`). The smoke snapshot adds
+  `last_rerun` and per-row `has_plan` / `plan_steps`.
+- `monitor/src/styles/app.css`: `.task-history-row` grid columns become
+  `minmax(0, 1fr) auto auto` (goal, state, rerun button) and the header toggle
+  / action group stay nowrap with the actions wrapping right-aligned.
+- Verification: `prelude-rerun-e2e.js` drives task tab → start → run a 6-step
+  probe plan → wait for a history row with a plan → click 重跑 → wait for a new
+  task 6/6 and a second history row → read back the composer goal / plan JSON /
+  `last_rerun`. `verify-packaged-e2e.mjs` kind `rerun` (25 checks): 8 step
+  markers plus `rerun_first_task`, `rerun_task_changed`, `rerun_last_run_ok`,
+  `rerun_desktop`, `rerun_goal_restored`, `rerun_plan_restored`,
+  `rerun_last_rerun`, `rerun_history_count`, `rerun_history_has_plan`.
+- Unit tests: `tests/task-history.test.mjs` +3, `tests/verify-packaged-e2e.test.mjs`
+  +2; monitor `npm test` 74/74.
+- Run `53309693433` (commit `4528888`): all three jobs green (linux 56 s,
+  windows 1 m 46 s, macos 2 m 19 s), **`packaged e2e: PASS 138/138`** —
+  `rerun-light` 25/25 (`task-1` on `vdmcp-4089-0` 6/6 in 974 ms → `task-2` on
+  `vdmcp-4122-0` 6/6 in 1075 ms; `goalRestored` / `planRestored` true;
+  `history_count: 2` both with 6-step plans; `rerun-light.history.json` holds
+  both plans verbatim). First run `53308574656` (commit `b4b8b3f`) was also
+  green; fix `4528888` is CSS only (history header wrapping). Evidence:
+  `docs/evidence/alpha30-macos/`; design: `_devdocs/alpha30-history-rerun.md`.
+
 ## Next layers (not yet implemented)
 - macOS real-hardware verification (TCC grants for a user-facing app, DMG,
   Developer ID signing + notarization); the backend and the MCP / Harness
@@ -1748,7 +1794,8 @@ certificate status instead of claiming an unsigned build is signed.
   `CSC_KEY_PASSWORD` (or `win.signtoolOptions`) then
   `verify-win-signing.ps1 -RequireValid` until all 4 artifacts report `Valid`.
 - Optional: custom name / reuse for the harness host desktop, per-step
-  history rerun, EN/ZH UI switch.
+  resume of a history run (Alpha 30 reruns restart from step 1), EN/ZH UI
+  switch.
 
 ## Measured quirks (Windows 11 10.0.28020, 125% scaling)
 

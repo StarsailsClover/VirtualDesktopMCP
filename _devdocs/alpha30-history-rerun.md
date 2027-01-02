@@ -93,4 +93,18 @@ Linux VM (Node v22.24.0, Rust workspace):
 
 ## 5. CI run
 
-Pending.
+- Feature commit `b4b8b3f` — run `53308574656`: all three jobs green first try
+  (linux 14:10:48 → 14:11:56Z, windows 14:10:47 → 14:12:12Z, macos
+  14:15:48 → 14:18:57Z), `packaged e2e: PASS 138/138` — rerun-light 25/25
+  (`task-1` on `vdmcp-4291-0`, `task-2` on `vdmcp-4465-0`). Its archived
+  screenshot showed the history header breaking `历史记录` / `导出 JSON`
+  mid-word in the narrow dock column.
+- Fix commit `4528888` (CSS only: header nowrap children + wrapping
+  right-aligned action group) — run `53309693433`: linux 56 s, windows 1 m 46 s,
+  macos 2 m 19 s (job `165093823640`, 14:25:27 → 14:27:46Z); `npm test` 74/74
+  on all three platforms, workspace tests 56, `packaged e2e: PASS 138/138` —
+  rerun-light 25/25 (`task-1` on `vdmcp-4089-0` 6/6 974 ms → `task-2` on
+  `vdmcp-4122-0` 6/6 1075 ms; `goalRestored` / `planRestored` true;
+  `history_count: 2`; `rerun-light.history.json` two entries with full 6-step
+  plans); `rerun-light.png` 112973 B shows unbroken labels. Evidence:
+  `docs/evidence/alpha30-macos/` (25 files).

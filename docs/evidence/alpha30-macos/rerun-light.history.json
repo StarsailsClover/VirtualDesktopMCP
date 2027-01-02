@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "c603e8b6-9e5d-45f3-9023-2e30690e2445",
+      "task_id": "task-2",
+      "goal": "E2E：历史重跑：启动探针并确认 Count: 1",
+      "desktop": "vdmcp-4122-0",
+      "ok": true,
+      "cancelled": false,
+      "executed": 6,
+      "total": 6,
+      "ms": 1075,
+      "failed_step": null,
+      "plan": [
+        {
+          "op": "launch",
+          "path": "/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/target/release/vdmcp-target"
+        },
+        {
+          "op": "windows"
+        },
+        {
+          "op": "scan"
+        },
+        {
+          "op": "find",
+          "query": "Increment"
+        },
+        {
+          "op": "act",
+          "query": "Increment",
+          "action": "invoke"
+        },
+        {
+          "op": "expect",
+          "kind": "text",
+          "text": "Count: 1"
+        }
+      ],
+      "recorded_at": 1798900055771
+    },
+    {
+      "id": "b99e44ea-0825-482c-90cf-fb384a100ede",
+      "task_id": "task-1",
+      "goal": "E2E：历史重跑：启动探针并确认 Count: 1",
+      "desktop": "vdmcp-4089-0",
+      "ok": true,
+      "cancelled": false,
+      "executed": 6,
+      "total": 6,
+      "ms": 974,
+      "failed_step": null,
+      "plan": [
+        {
+          "op": "launch",
+          "path": "/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/target/release/vdmcp-target"
+        },
+        {
+          "op": "windows"
+        },
+        {
+          "op": "scan"
+        },
+        {
+          "op": "find",
+          "query": "Increment"
+        },
+        {
+          "op": "act",
+          "query": "Increment",
+          "action": "invoke"
+        },
+        {
+          "op": "expect",
+          "kind": "text",
+          "text": "Count: 1"
+        }
+      ],
+      "recorded_at": 1798900053896
+    }
+  ]
+}
