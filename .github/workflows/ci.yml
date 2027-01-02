@@ -39,6 +39,74 @@ jobs:
         working-directory: monitor
         run: npm run build
 
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Rust release build
+        run: cargo build --workspace --release
+      - name: Rust tests
+        run: cargo test --workspace
+      - name: Doctor (desktop backend is Windows-only today)
+        run: cargo run -p vdmcpd --release -- doctor
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: monitor/package-lock.json
+      - name: Monitor install
+        working-directory: monitor
+        run: npm ci
+      - name: Monitor unit tests
+        working-directory: monitor
+        run: npm test
+      - name: Monitor typecheck and build
+        working-directory: monitor
+        run: npm run build
+      - name: Package macOS app (unsigned dir build)
+        working-directory: monitor
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run dist:mac -- --dir
+      - name: Packaged env smoke (macOS)
+        working-directory: monitor
+        run: |
+          set -euo pipefail
+          APP="$(find release -maxdepth 3 -name 'VirtualDesktopMCP.app' -print -quit)"
+          test -n "$APP"
+          EXE="$APP/Contents/MacOS/VirtualDesktopMCP"
+          test -x "$EXE"
+          echo "app: $APP"
+          OUT="$GITHUB_WORKSPACE/docs/evidence/alpha23-macos-runner/packaged-env"
+          mkdir -p "$(dirname "$OUT")"
+          LOG="$OUT.log"
+          VDMCP_MONITOR_SMOKE_OUT="$OUT.png" \
+          VDMCP_MONITOR_SMOKE_INFO="$OUT.json" \
+          VDMCP_MONITOR_SMOKE_DELAY=2600 \
+          VDMCP_MONITOR_DISABLE_GPU=1 \
+          VDMCP_MONITOR_SMOKE_PRELUDE="$PWD/scripts/prelude-release-env.js" \
+          VDMCP_MONITOR_SMOKE_OPTS='{"target":"","mode":"release"}' \
+          "$EXE" >"$LOG" 2>&1
+          cat "$LOG"
+          test -f "$OUT.png"
+          test -f "$OUT.json"
+          grep -q 'smoke prelude:' "$LOG"
+      - name: Upload packaged env evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-packaged-env
+          path: |
+            docs/evidence/alpha23-macos-runner/packaged-env.png
+            docs/evidence/alpha23-macos-runner/packaged-env.json
+            docs/evidence/alpha23-macos-runner/packaged-env.log
+          if-no-files-found: warn
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 40

@@ -312,3 +312,11 @@
 - [x] 提交文档与全部证据、同步 Windows、push 远端 `v26.0` 并核对两端 HEAD 与远端 SHA；交付截图
 
 完成记录：代码提交 `448cae0`（版本升至 alpha.22 + release env prelude / 签名核验 / 静默安装烟测脚本）；文档与全部证据在其后一次提交。验证结果：双端 npm 42/42；Rust Linux 56、Windows 44；Windows 静默安装烟测 `ok: true`、20/20 项检查、2 个快捷方式创建后清除、安装目录移除、残留进程 0；Windows Authenticode 4/4 `NotSigned`（阻塞于受信任证书，未伪造签名）。
+
+## v26.0 Alpha 23（macOS 验证：CI 基线 + 后端差距审计）
+
+- [ ] `.github/workflows/ci.yml` 新增 `macos` job：release 构建、`cargo test --workspace`、`vdmcpd doctor`、监视台 `npm ci/test/build`、`npm run dist:mac -- --dir`（未签名）、打包版 `prelude-release-env.js` env 烟测、上传证据 artifact
+- [ ] 在 GitHub `macos-latest` runner 实跑并归档证据到 `docs/evidence/alpha23-macos-runner/`
+- [ ] 审计 macOS 后端差距：`vdmcp-core` / `vdmcp-uia` 仅 Windows 实现，macOS 走 `stub.rs` 返回 Unsupported；`vdmcp-target` 为 Win32-only；无 macOS 真机与 TCC（Accessibility / Screen Recording）授权环境
+- [ ] 文档：`_devdocs/alpha23-macos.md`、CHANGELOG、README EN/ZH、ARCHITECTURE（Next layers）、ToDo 勾选
+- [ ] 提交、推送 `v26.0` 并核对远端 SHA
