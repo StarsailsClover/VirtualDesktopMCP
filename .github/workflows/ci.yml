@@ -60,6 +60,16 @@ jobs:
         run: |
           set -euo pipefail
           ./target/release/vdmcp desktop macos-smoke --target ./target/release/vdmcp-target --out docs/evidence/alpha24-macos --timeout 20 | tee docs/evidence/alpha24-macos/smoke.log
+      - name: macOS MCP smoke (vdmcp-mcp over stdio drives the probe on a shared-desktop session)
+        run: |
+          set -euo pipefail
+          mkdir -p docs/evidence/alpha25-macos/mcp
+          ./target/release/vdmcp desktop mcp-smoke --server ./target/release/vdmcp-mcp --target ./target/release/vdmcp-target --out docs/evidence/alpha25-macos/mcp --timeout 20 | tee docs/evidence/alpha25-macos/mcp-smoke.log
+      - name: macOS harness smoke (vdmcp-harness task plan over the embedded vdmcp-mcp)
+        run: |
+          set -euo pipefail
+          mkdir -p docs/evidence/alpha25-macos/harness
+          ./target/release/vdmcp desktop harness-smoke --harness ./target/release/vdmcp-harness --target ./target/release/vdmcp-target --out docs/evidence/alpha25-macos/harness --timeout 20 | tee docs/evidence/alpha25-macos/harness-smoke.log
 
       - uses: actions/setup-node@v4
         with:
@@ -119,6 +129,13 @@ jobs:
         with:
           name: macos-desktop-smoke
           path: docs/evidence/alpha24-macos/
+          if-no-files-found: warn
+      - name: Upload macOS end-to-end smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-e2e-smoke
+          path: docs/evidence/alpha25-macos/
           if-no-files-found: warn
 
   windows:

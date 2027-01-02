@@ -479,8 +479,13 @@ impl Desktop {
         if let Some(dir) = cwd {
             cmd.current_dir(dir);
         }
-        let child = cmd.spawn()?;
+        let mut child = cmd.spawn()?;
         let pid = child.id();
+        // Reap the child when it exits. Without this the killed probe stays a
+        // zombie of this process and `kill(pid, 0)` keeps reporting it alive.
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
         {
             let mut g = self.pids.lock().map_err(|_| CoreError::Platform("desktop pid list poisoned".into()))?;
             if !g.contains(&pid) {

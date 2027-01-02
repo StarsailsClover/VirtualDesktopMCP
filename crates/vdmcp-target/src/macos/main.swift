@@ -1,7 +1,7 @@
 // VDMCP Target — macOS AppKit probe for the VirtualDesktopMCP smoke tests.
 // Mirrors the Win32 probe: Button "Increment", CheckBox "Enable me",
 // Static "Count: N", Edit with accessibility identifier "101"; logs
-// start/window_created/controls_created/button/checkbox/edit/click/text/destroy
+// start/window_created/controls_created/button/checkbox/edit/click/key/text/destroy
 // to the file given by --log; mirrors typed text into the window title.
 // Click coordinates are logged frame-relative with a top-left origin
 // (the VDMCP macOS "client" coordinate system).
@@ -65,6 +65,9 @@ final class TargetView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
+        // Log the virtual key code like the Win32 probe's "key <vk>" line
+        // (macOS: return = 36, tab = 48, escape = 53, space = 49 ...).
+        logLine("key \(event.keyCode)")
         if let chars = event.characters {
             typedText += chars
             logLine("text \(typedText)")
@@ -79,6 +82,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSTextFieldDelegate 
     var view: TargetView!
     var countLabel: NSTextField!
     var checkBox: NSButton!
+    var editField: NSTextField!
+    var lastLoggedEdit = ""
 
     func frameFor(_ x: CGFloat, _ yTop: CGFloat, _ w: CGFloat, _ h: CGFloat, _ contentHeight: CGFloat) -> NSRect {
         return NSRect(x: x, y: contentHeight - yTop - h, width: w, height: h)
@@ -116,6 +121,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSTextFieldDelegate 
         edit.delegate = self
         edit.setAccessibilityIdentifier("101")
         view.addSubview(edit)
+        editField = edit
+
+        // AXValue writes from another process change stringValue without a
+        // controlTextDidChange notification, so poll the field as well.
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            self?.logEditIfChanged()
+        }
+        RunLoop.main.add(timer, forMode: .common)
 
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(view)
@@ -134,10 +147,17 @@ final class AppController: NSObject, NSApplicationDelegate, NSTextFieldDelegate 
         logLine("checkbox \(sender.state == .on ? 1 : 0)")
     }
 
-    func controlTextDidChange(_ obj: Notification) {
-        if let field = obj.object as? NSTextField {
-            logLine("edit \(field.stringValue)")
+    func logEditIfChanged() {
+        guard let field = editField else { return }
+        let value = field.stringValue
+        if value != lastLoggedEdit {
+            lastLoggedEdit = value
+            logLine("edit \(value)")
         }
+    }
+
+    func controlTextDidChange(_ obj: Notification) {
+        logEditIfChanged()
     }
 
     func applicationWillTerminate(_ notification: Notification) {

@@ -732,14 +732,17 @@ fn desktop_mcp_smoke(server: &PathBuf, target: &PathBuf, out: &PathBuf, timeout_
     let (e3, _, st3) = c.call("vd_input", json!({ "window": hwnd, "kind": "key", "key": "enter" }))?;
     std::thread::sleep(Duration::from_millis(500));
     let log_text = std::fs::read_to_string(&log).unwrap_or_default();
+    // The Win32 probe logs WM_KEYDOWN("enter") as `key 13` (VK_RETURN); the
+    // AppKit probe logs NSEvent.keyCode, where return is 36.
+    let key_log = if cfg!(target_os = "macos") { "key 36" } else { "key 13" };
     let input_ok = !e
         && !e2
         && !e3
         && log_text.contains("click 60 40 left")
         && log_text.contains("text hi")
-        && log_text.contains("key 13");
+        && log_text.contains(key_log);
     steps.push(json!({
-        "step": "vd_input", "ok": input_ok, "results": [st, st2, st3],
+        "step": "vd_input", "ok": input_ok, "key_log": key_log, "results": [st, st2, st3],
         "log": log_text.lines().collect::<Vec<_>>()
     }));
 
@@ -906,7 +909,15 @@ fn desktop_harness_smoke(harness: &PathBuf, target: &PathBuf, out: &PathBuf, tim
             .map(|a| a.iter().any(|w| w["hwnd"] == hwnd))
             .unwrap_or(false);
     steps.push(json!({ "step": "vd_task_step windows", "ok": windows_ok }));
-    let leak = current_desktop_windows()?.into_iter().any(|w| w.pid == pid as u32);
+    let on_user_desktop = current_desktop_windows()?.into_iter().any(|w| w.pid == pid as u32);
+    // Windows: a private desktop must keep the probe off the user's desktop.
+    // macOS: shared-desktop semantics — the probe window is expected to be on
+    // the current (user) desktop, because macOS has no private desktop object.
+    let (isolation_key, isolation_ok) = if cfg!(target_os = "macos") {
+        ("shared_desktop_visible", on_user_desktop)
+    } else {
+        ("no_leak_to_user_desktop", !on_user_desktop)
+    };
 
     // 6. vd_task_screenshot → PNG image block + saved file in out_dir
     let (e, raw, st) = c.call("vd_task_screenshot", json!({ "task_id": task_id }))?;
@@ -1006,20 +1017,22 @@ fn desktop_harness_smoke(harness: &PathBuf, target: &PathBuf, out: &PathBuf, tim
     let target_gone = Desktop::kill(pid as u32).is_err();
     steps.push(json!({ "step": "after close", "ok": forgotten_ok && target_gone, "task_forgotten": forgotten_ok, "target_gone": target_gone }));
 
-    let checks = json!({
+    let mut checks = json!({
         "initialize_ok": init_ok,
         "ping_ok": ping_ok,
         "tools_list_ok": tools_ok,
         "task_start_ok": start_ok,
         "launch_step_ok": launch_ok,
         "windows_step_ok": windows_ok,
-        "no_leak_to_user_desktop": !leak,
         "screenshot_ok": shot_ok,
         "plan_ok": plan_ok,
         "status_ok": status_ok,
         "negative_step_rejected": negative_ok,
         "close_ok": close_ok && forgotten_ok && target_gone,
     });
+    if let Some(map) = checks.as_object_mut() {
+        map.insert(isolation_key.to_string(), json!(isolation_ok));
+    }
     let passed = checks.as_object().map(|o| o.values().all(|v| v.as_bool() == Some(true))).unwrap_or(false);
     let report = json!({
         "version": env!("CARGO_PKG_VERSION"),
