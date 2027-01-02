@@ -33,6 +33,7 @@ import {
   Pencil,
   Play,
   RefreshCw,
+  RotateCcw,
   SkipForward,
   X,
 } from "lucide-react";
@@ -121,6 +122,16 @@ export interface TaskSnapshot {
   sse_state: HarnessLinkState | "unknown";
   sse_events: number;
   reconcile_count: number;
+  /** Alpha 30: the last history rerun (source entry → freshly started task). */
+  last_rerun: TaskRerunInfo | null;
+}
+
+export interface TaskRerunInfo {
+  from_id: string;
+  from_task_id: string;
+  task_id: string;
+  goal: string;
+  steps: number;
 }
 
 export interface TaskHistoryExportInfo {
@@ -146,6 +157,9 @@ export interface TaskSnapshotHistoryItem {
   /** Alpha 17: day-group label (今天 / 昨天 / YYYY-MM-DD). */
   day?: string;
   recorded_at: number;
+  /** Alpha 30: whether this row kept its plan (and how many steps). */
+  has_plan: boolean;
+  plan_steps: number;
 }
 
 const EMPTY_SNAPSHOT: TaskSnapshot = {
@@ -177,12 +191,17 @@ const EMPTY_SNAPSHOT: TaskSnapshot = {
   sse_state: "unknown",
   sse_events: 0,
   reconcile_count: 0,
+  last_rerun: null,
 };
 
 let taskSnapshot: TaskSnapshot = EMPTY_SNAPSHOT;
 
 export function getTaskSnapshot(): TaskSnapshot {
-  return { ...taskSnapshot, tasks: taskSnapshot.tasks.map((t) => ({ ...t })) };
+  return {
+    ...taskSnapshot,
+    tasks: taskSnapshot.tasks.map((t) => ({ ...t })),
+    last_rerun: taskSnapshot.last_rerun ? { ...taskSnapshot.last_rerun } : null,
+  };
 }
 
 interface Props {
@@ -345,6 +364,10 @@ export function TaskPanel({
   // Alpha 18: export buttons (disabled while a file is being written) + last result.
   const [exporting, setExporting] = useState<"json" | "csv" | null>(null);
   const [lastExport, setLastExport] = useState<TaskHistoryExportInfo | null>(null);
+  // Alpha 30: plan submitted per task id (filled at submit, read when the run
+  // is recorded) + the last history rerun for the smoke snapshot.
+  const runPlansRef = useRef<Map<string, Record<string, unknown>[]>>(new Map());
+  const [lastRerun, setLastRerun] = useState<TaskRerunInfo | null>(null);
   const recordedKeys = useRef<Set<string>>(new Set());
   const shotSeq = useRef(0);
   // Latest selection for async callbacks (poll / finish / detail fetch).
@@ -457,6 +480,8 @@ export function TaskPanel({
         total: lr.total ?? 0,
         ms: lr.ms ?? 0,
         failed_step: lr.ok ? null : (lr.failed_step ?? null),
+        // Alpha 30: keep the submitted plan so the row can be re-run.
+        plan: runPlansRef.current.get(t.task_id) ?? null,
       };
       const key = pastEntryKey({ ...input, cancelled: false, id: "", recorded_at: 0 });
       if (recordedKeys.current.has(key)) continue;
@@ -518,11 +543,14 @@ export function TaskPanel({
         error: e.failed_step?.error ?? null,
         day: dayLabel(e.recorded_at),
         recorded_at: e.recorded_at,
+        has_plan: Array.isArray(e.plan) && e.plan.length > 0,
+        plan_steps: Array.isArray(e.plan) ? e.plan.length : 0,
       })),
       history_export: lastExport ? { ...lastExport } : null,
       sse_state: sseState,
       sse_events: sseEventCount,
       reconcile_count: reconcileCount,
+      last_rerun: lastRerun ? { ...lastRerun } : null,
       tasks: tasks.map((t) => ({
         task_id: t.task_id,
         goal: t.goal,
@@ -539,7 +567,7 @@ export function TaskPanel({
         last_run: t.last_run ?? null,
       })),
     };
-  }, [task, tasks, cursor, lastRun, shot, maxRunning, filter, stateFilter, onlyRunning, maxDraft, renamingId, past, pastOpen, lastExport, sseState, sseEventCount, reconcileCount]);
+  }, [task, tasks, cursor, lastRun, shot, maxRunning, filter, stateFilter, onlyRunning, maxDraft, renamingId, past, pastOpen, lastExport, sseState, sseEventCount, reconcileCount, lastRerun]);
 
   function parsePlan(): { steps: Record<string, unknown>[] } | { error: string } {
     let parsed: unknown;
@@ -638,6 +666,7 @@ export function TaskPanel({
     setLastStep(null);
     setShot(null);
     setCursor(0);
+    setLastRerun(null);
     const args: Record<string, unknown> = {};
     const g = goal.trim();
     if (g) args.goal = g;
@@ -868,6 +897,9 @@ export function TaskPanel({
     setCursor(0);
     const id = cur.task_id;
     settledRunsRef.current.delete(id);
+    // Alpha 30: remember the plan before submitting so the history record for
+    // this run (written as soon as `last_run` settles) can persist it.
+    runPlansRef.current.set(id, parsed.steps);
     const r = await callTask<TaskRunResult>("run", { task_id: id, plan: parsed.steps, wait: false });
     setBusy(null);
     if (r.ok && r.data) {
@@ -891,6 +923,7 @@ export function TaskPanel({
       onLog("ok", `任务 ${id} 已提交后台运行（${total} 步），进度见任务台`);
       return;
     }
+    runPlansRef.current.delete(id);
     const msg = errText(r);
     const payload = parseToolPayload(msg) as TaskRunResult | null;
     if (payload && Array.isArray(payload.steps)) {
@@ -905,6 +938,83 @@ export function TaskPanel({
       onLog("err", `运行计划失败：${msg}`);
     }
     await refresh(id, true, false);
+  }
+
+  // Alpha 30: re-run a finished run from the persisted history — restore its
+  // goal + plan into the composer, start a fresh task and submit the plan.
+  // The original history entry and its desktop are untouched.
+  async function handleRerun(entry: TaskHistoryEntry) {
+    if (busy) return;
+    if (atCap) {
+      const msg = `已达并发上限（${runningCount}/${maxRunning} 个任务正在运行），请先等待完成或取消一个任务`;
+      setError(msg);
+      onLog("err", msg);
+      return;
+    }
+    const steps = Array.isArray(entry.plan) && entry.plan.length > 0 ? entry.plan : null;
+    if (!steps) {
+      const msg = "这条历史记录没有保存计划，无法重跑";
+      setError(msg);
+      onLog("err", msg);
+      return;
+    }
+    setBusy("rerun");
+    setError(null);
+    setLastRun(null);
+    setLastStep(null);
+    setShot(null);
+    setCursor(0);
+    const g = (entry.goal ?? "").trim();
+    setGoal(g);
+    setPlanText(JSON.stringify(steps, null, 2));
+    const args: Record<string, unknown> = {};
+    if (g) args.goal = g;
+    const started = await callTask<{ task_id: string; desktop: string; state?: string; verified?: boolean }>("start", args);
+    if (!started.ok || !started.data) {
+      setBusy(null);
+      const msg = errText(started);
+      setError(`重跑失败：无法开始任务：${msg}`);
+      onLog("err", `重跑失败：无法开始任务：${msg}`);
+      return;
+    }
+    const t: TaskInfo = { task_id: started.data.task_id, desktop: started.data.desktop, state: started.data.state ?? "open", goal: g };
+    selectedRef.current = t.task_id;
+    setSelectedId(t.task_id);
+    setTasks((prev) => [...prev, t]);
+    settledRunsRef.current.delete(t.task_id);
+    runPlansRef.current.set(t.task_id, steps);
+    const run = await callTask<TaskRunResult>("run", { task_id: t.task_id, plan: steps, wait: false });
+    setBusy(null);
+    if (run.ok && run.data) {
+      const data = run.data;
+      const total = data.total ?? steps.length;
+      prevRunning.current.set(t.task_id, true);
+      setTasks((prev) =>
+        prev.map((x) =>
+          x.task_id === t.task_id
+            ? {
+                ...x,
+                running: true,
+                state: "running",
+                executed: Math.max(x.executed ?? 0, data.executed ?? 0),
+                total,
+                current_op: null,
+              }
+            : x,
+        ),
+      );
+      setLastRerun({ from_id: entry.id, from_task_id: entry.task_id, task_id: t.task_id, goal: g, steps: steps.length });
+      onLog("ok", `已从历史记录重跑为任务 ${t.task_id}（${total} 步，原任务 ${entry.task_id}）`);
+      await refresh(t.task_id, true, false);
+      onTasksChanged();
+      return;
+    }
+    runPlansRef.current.delete(t.task_id);
+    const msg = errText(run);
+    setError(`重跑失败：${msg}`);
+    onLog("err", `重跑失败：${msg}`);
+    await refresh(t.task_id, true, false);
+    onTasksChanged();
   }
 
   async function handleStep() {
@@ -1007,6 +1117,7 @@ export function TaskPanel({
           total: cur.total ?? 0,
           ms: 0,
           failed_step: null,
+          plan: runPlansRef.current.get(id) ?? null,
         };
         recordedKeys.current.add(pastEntryKey({ ...input, cancelled: true, id: "", recorded_at: 0 }));
         try {
@@ -1019,6 +1130,7 @@ export function TaskPanel({
     }
     prevRunning.current.delete(id);
     settledRunsRef.current.delete(id);
+    runPlansRef.current.delete(id);
     const rest = tasks.filter((t) => t.task_id !== id);
     setTasks(rest);
     setLastRun(null);
@@ -1426,6 +1538,28 @@ export function TaskPanel({
                               >
                                 {info.text}
                               </span>
+                              {(() => {
+                                const hasPlan = Array.isArray(e.plan) && e.plan.length > 0;
+                                return (
+                                  <button
+                                    type="button"
+                                    className="task-history-rerun"
+                                    data-action="task-history-rerun"
+                                    data-history-rerun={e.id}
+                                    aria-label={`重跑 ${e.goal?.trim() || e.task_id}`}
+                                    title={
+                                      hasPlan
+                                        ? `用这条记录的同一份目标与计划新建任务并立即运行（${e.plan?.length ?? 0} 步）`
+                                        : "这条历史记录没有保存计划（旧版本或计划无效），无法重跑"
+                                    }
+                                    disabled={!hasPlan || !!busy || atCap}
+                                    onClick={() => void handleRerun(e)}
+                                  >
+                                    <RotateCcw size={12} aria-hidden="true" />
+                                    重跑
+                                  </button>
+                                );
+                              })()}
                               {info.tone === "failed" && reason && (
                                 <span className="task-history-error" title={reason} data-history-error>
                                   {reason}

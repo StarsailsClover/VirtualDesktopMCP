@@ -251,6 +251,7 @@ test("CSV export has a UTF-8 BOM, CRLF rows, header and RFC 4180 escaping", () =
     "1",
     "expect",
     'no control, "X"\nnext',
+    "0",
   ]);
   assert.equal(b[0], new Date(Number(b[1])).toISOString());
   assert.deepEqual(a.slice(3), [
@@ -264,6 +265,7 @@ test("CSV export has a UTF-8 BOM, CRLF rows, header and RFC 4180 escaping", () =
     "",
     "",
     "",
+    "0",
   ]);
   assert.equal(a[2], store.localDay(Number(a[1])));
 });
@@ -310,7 +312,7 @@ test("legacy records without a failure reason export null / empty cells", () => 
   assert.equal(csv.count, 1);
   const lines = csv.content.slice(1).trimEnd().split("\r\n");
   assert.equal(lines.length, 2);
-  assert.ok(lines[1].endsWith(",1,expect,"), "missing error must be an empty CSV cell");
+  assert.ok(lines[1].endsWith(",1,expect,,0"), "missing error / missing plan must be empty / 0 CSV cells");
   assert.equal(store.buildExport([], "xml", now), null);
 });
 
@@ -324,4 +326,91 @@ test("oversized history store is ignored instead of parsed into memory", () => {
   // A record call rewrites the oversized file atomically back to a small store.
   store.recordHistory(file, okRun);
   assert.equal(store.loadHistory(file).length, 1);
+});
+
+test("Alpha 30: a run's plan is sanitized, persisted verbatim and bounded", () => {
+  const file = tmpFile();
+  const plan = [
+    { op: "launch", path: "/usr/bin/say" },
+    { op: "windows" },
+    { op: "expect", kind: "text", text: "  Count: 1  " },
+  ];
+  const r = store.recordHistory(file, { ...okRun, plan });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.entry.plan, plan, "valid plans are stored; step argument whitespace is kept");
+  assert.notEqual(r.entry.plan, plan, "the stored plan must be a fresh clone");
+  assert.deepEqual(store.loadHistory(file)[0].plan, plan, "the plan survives a disk round-trip");
+
+  // Legacy record without a plan loads with plan: null.
+  fs.writeFileSync(
+    file,
+    JSON.stringify({ version: 1, entries: [{ ...r.entry, id: "legacy-1", plan: undefined }] }),
+    "utf8",
+  );
+  assert.equal(store.loadHistory(file)[0].plan, null);
+
+  const circular = { op: "x" };
+  circular.self = circular;
+  const bad = [
+    "not array",
+    [],
+    [null],
+    ["launch"],
+    [{ path: "/x" }],
+    [{ op: "   " }],
+    [{ op: "x".repeat(65) }],
+    [{ op: "launch" }, 5],
+    Array.from({ length: store.MAX_PLAN_STEPS + 1 }, () => ({ op: "windows" })),
+    [{ op: "expect", text: "x".repeat(store.MAX_PLAN_BYTES) }],
+    [circular],
+  ];
+  for (const [i, p] of bad.entries()) assert.equal(store.sanitizePlan(p), null, `bad plan #${i}`);
+  const max = Array.from({ length: store.MAX_PLAN_STEPS }, () => ({ op: "windows" }));
+  assert.equal(store.sanitizePlan(max).length, store.MAX_PLAN_STEPS);
+
+  // An over-budget plan never blocks recording the run — the entry lands with plan: null.
+  const r2 = store.recordHistory(file, { ...okRun, task_id: "task-9", plan: bad.at(-2) });
+  assert.equal(r2.ok, true);
+  assert.equal(r2.entry.plan, null);
+});
+
+test("Alpha 30: dedupe backfills and refreshes the plan without changing id or timestamp", () => {
+  const file = tmpFile();
+  const noPlan = store.recordHistory(file, okRun);
+  assert.equal(noPlan.entry.plan, null);
+  const plan = [{ op: "launch", path: "/usr/bin/say" }];
+  const withPlan = store.recordHistory(file, { ...okRun, plan });
+  assert.equal(withPlan.added, false);
+  assert.equal(withPlan.entry.id, noPlan.entry.id);
+  assert.equal(withPlan.entry.recorded_at, noPlan.entry.recorded_at);
+  assert.deepEqual(withPlan.entry.plan, plan);
+
+  // A later record without a plan (e.g. a rename refresh) keeps the stored plan.
+  const still = store.recordHistory(file, { ...okRun, goal: "重命名" });
+  assert.deepEqual(still.entry.plan, plan);
+  assert.equal(still.entry.goal, "重命名");
+
+  const next = [{ op: "windows" }];
+  assert.deepEqual(store.recordHistory(file, { ...okRun, plan: next }).entry.plan, next);
+  assert.equal(store.loadHistory(file).length, 1);
+});
+
+test("Alpha 30: JSON export carries plans and CSV adds a plan_steps column", () => {
+  const file = tmpFile();
+  const plan = [
+    { op: "launch", path: "/usr/bin/say" },
+    { op: "windows" },
+  ];
+  store.recordHistory(file, { ...okRun, plan });
+  store.recordHistory(file, { ...failRun }); // no plan
+  const entries = store.loadHistory(file);
+  const j = JSON.parse(store.buildExport(entries, "json", 1700000000000).content);
+  assert.deepEqual(j.entries[1].plan, plan);
+  assert.equal(j.entries[0].plan, null);
+  const csv = store.buildExport(entries, "csv", 1700000000000);
+  const rows = parseCsv(csv.content.slice(1));
+  assert.equal(rows[0].at(-1), "plan_steps");
+  assert.equal(rows[1].at(-1), "0");
+  assert.equal(rows[2].at(-1), "2");
+  assert.ok(!csv.content.includes("/usr/bin/say"), "CSV stays a summary; the plan body lives in JSON");
 });

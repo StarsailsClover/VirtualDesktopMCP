@@ -2068,8 +2068,8 @@ select.input {
 
 .task-history-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 10px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  column-gap: 8px;
   row-gap: 1px;
   align-items: baseline;
   padding: 8px 2px 9px;
@@ -2109,6 +2109,42 @@ select.input {
 
 .task-history-state.is-muted {
   color: var(--ink-3);
+}
+
+/* Alpha 30: 重跑 — re-run this history entry's goal + plan as a fresh task. */
+.task-history-rerun {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.task-history-rerun:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--ink-3);
+}
+
+.task-history-rerun:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.task-history-rerun:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .task-history-meta {

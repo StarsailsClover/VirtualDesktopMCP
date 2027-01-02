@@ -28,6 +28,10 @@ const MAX_GOAL = 200;
 const MAX_ID = 80;
 const MAX_OP = 64;
 const MAX_ERROR = 300;
+// Alpha 30: the run's plan is kept with the entry so a history row can be
+// re-run. Bounded so 50 entries stay well under MAX_STORE_BYTES.
+const MAX_PLAN_STEPS = 256;
+const MAX_PLAN_BYTES = 16384;
 
 function clampInt(value, min, max, fallback) {
   const n = typeof value === "number" ? value : Number(value);
@@ -48,6 +52,38 @@ function sanitizeFailedStep(raw) {
   // not carry one, so a missing / non-string value becomes null.
   const error = cleanText(raw.error, MAX_ERROR);
   return { index: clampInt(raw.index, 0, 100000, 0), op, error: error || null };
+}
+
+/**
+ * Alpha 30: whitelist + normalise the plan saved with a finished run.
+ * Returns a fresh JSON-cloned array of step objects (each with a non-empty
+ * `op` string) or null when the value is missing / malformed / over budget.
+ * Step arguments are kept verbatim (text / path whitespace is meaningful).
+ */
+function sanitizePlan(raw) {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_PLAN_STEPS) return null;
+  for (const step of raw) {
+    if (!step || typeof step !== "object" || Array.isArray(step)) return null;
+  }
+  let text;
+  try {
+    text = JSON.stringify(raw);
+  } catch {
+    return null;
+  }
+  if (typeof text !== "string" || text.length > MAX_PLAN_BYTES) return null;
+  let cloned;
+  try {
+    cloned = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(cloned) || cloned.length !== raw.length) return null;
+  for (const step of cloned) {
+    if (!step || typeof step !== "object" || Array.isArray(step)) return null;
+    if (typeof step.op !== "string" || !step.op.trim() || step.op.length > MAX_OP) return null;
+  }
+  return cloned;
 }
 
 /** Refresh a stored failed step with a newer error message when one arrives. */
@@ -78,6 +114,8 @@ function sanitizeEntry(raw) {
     total: clampInt(raw.total, 0, 100000, 0),
     ms: clampInt(raw.ms, 0, 1000000000, 0),
     failed_step: ok || cancelled ? null : sanitizeFailedStep(raw.failed_step),
+    // Alpha 30: plan of the run (null for legacy records / invalid payloads).
+    plan: sanitizePlan(raw.plan),
     recorded_at,
   };
 }
@@ -146,6 +184,9 @@ function recordHistory(file, raw) {
       // observed; keep the first timestamp but always take the newer label.
       // Alpha 17: backfill the failure reason for records saved without one.
       failed_step: prev.ok || prev.cancelled ? null : mergeFailedStep(prev.failed_step, entry.failed_step),
+      // Alpha 30: keep an existing plan when the newer record has none, and
+      // backfill / refresh it when the newer record carries a valid one.
+      plan: entry.plan ?? prev.plan ?? null,
     };
     entries[i] = saved;
   } else {
@@ -194,6 +235,8 @@ const CSV_COLUMNS = [
   "failed_index",
   "failed_op",
   "failed_error",
+  // Alpha 30: number of stored plan steps (0 when the record has no plan).
+  "plan_steps",
 ];
 
 function pad2(n, width = 2) {
@@ -247,6 +290,7 @@ function toCsv(entries) {
         f ? f.index : "",
         f ? f.op : "",
         f ? f.error || "" : "",
+        Array.isArray(e.plan) ? e.plan.length : 0,
       ]
         .map(csvCell)
         .join(","),
@@ -321,8 +365,11 @@ function exportHistory(file, format, options = {}) {
 module.exports = {
   MAX_ENTRIES,
   MAX_STORE_BYTES,
+  MAX_PLAN_STEPS,
+  MAX_PLAN_BYTES,
   EXPORT_FORMATS,
   CSV_COLUMNS,
+  sanitizePlan,
   sanitizeEntry,
   entryKey,
   mergeFailedStep,

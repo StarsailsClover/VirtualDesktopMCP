@@ -20,7 +20,7 @@ const diagnostics = require("../electron/diagnostics.cjs");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const script = path.join(here, "..", "scripts", "verify-packaged-e2e.mjs");
-const VERSION = "26.0.0-alpha.29";
+const VERSION = "26.0.0-alpha.30";
 
 function pngBuffer(width, height) {
   const b = Buffer.alloc(33);
@@ -511,4 +511,167 @@ test("diag run: an unredacted secret in the bundle fails diag_no_secrets", () =>
   assert.equal(r.checks.diag_no_secrets, false);
   // manifest.files is empty here, so diag_manifest fails too; everything else passes.
   assert.deepEqual(r.failed.sort(), ["diag_manifest", "diag_no_secrets"]);
+});
+
+const RERUN_GOAL = "E2E：历史重跑：启动探针并确认 Count: 1";
+const RERUN_STEPS = [
+  "click:task-start",
+  "task-started",
+  "click:task-run",
+  "task-run:6/6:ok",
+  "history-recorded",
+  "click:history-rerun",
+  "rerun:6/6:ok",
+  "history-recorded-2",
+];
+
+function rerunRow(id, task_id, desktop, recorded_at, over = {}) {
+  return {
+    id,
+    task_id,
+    goal: RERUN_GOAL,
+    desktop,
+    ok: true,
+    cancelled: false,
+    executed: 6,
+    total: 6,
+    state: "完成 6/6",
+    failed_step: null,
+    error: null,
+    day: "今天",
+    recorded_at,
+    has_plan: true,
+    plan_steps: 6,
+    ...over,
+  };
+}
+
+function rerunTask(over = {}) {
+  return {
+    task_id: "task-2",
+    desktop: "vdmcp-3340-1",
+    state: "open",
+    last_run: { executed: 6, total: 6, ok: true },
+    shot: null,
+    sse_state: "connected",
+    sse_events: 9,
+    reconcile_count: 1,
+    history_count: 2,
+    history: [
+      rerunRow("hist-2", "task-2", "vdmcp-3340-1", 2000),
+      rerunRow("hist-1", "task-1", "vdmcp-3340-0", 1000),
+    ],
+    last_rerun: { from_id: "hist-1", from_task_id: "task-1", task_id: "task-2", goal: RERUN_GOAL, steps: 6 },
+    ...over,
+  };
+}
+
+function rerunPreludeExtra(over = {}) {
+  return {
+    firstTask: "task-1",
+    rerunTask: "task-2",
+    goal: RERUN_GOAL,
+    goalValue: RERUN_GOAL,
+    goalRestored: true,
+    planRestored: true,
+    planSteps: 6,
+    lastRerun: { from_id: "hist-1", from_task_id: "task-1", task_id: "task-2", goal: RERUN_GOAL, steps: 6 },
+    ...over,
+  };
+}
+
+function writeRerun(dir, label, { task, extra, steps } = {}) {
+  return writeRun(dir, label, {
+    state: taskState("light", { task: task ?? rerunTask() }),
+    steps: steps ?? RERUN_STEPS,
+    extra: extra ?? rerunPreludeExtra(),
+  });
+}
+
+test("rerun run: valid history rerun passes all 25 checks and parses as a run kind", () => {
+  assert.deepEqual(parseRunSpec("rerun-light:rerun:light:docs/evidence/a30/rerun-light"), {
+    label: "rerun-light",
+    kind: "rerun",
+    mode: "light",
+    base: "docs/evidence/a30/rerun-light",
+  });
+  const dir = tmpDir();
+  const base = writeRerun(dir, "rerun-ok");
+  const r = verifyRun({ label: "rerun-light", kind: "rerun", mode: "light", base }, VERSION);
+  assert.equal(r.passed, true, `failed: ${r.failed.join(", ")}`);
+  assert.equal(r.total, 25);
+  for (const name of [
+    "rerun_first_task",
+    "rerun_task_changed",
+    "rerun_last_run_ok",
+    "rerun_desktop",
+    "rerun_goal_restored",
+    "rerun_plan_restored",
+    "rerun_last_rerun",
+    "rerun_history_count",
+    "rerun_history_has_plan",
+  ]) {
+    assert.equal(r.checks[name], true, name);
+  }
+  assert.equal(r.state.task.history_count, 2);
+  assert.equal(r.state.task.last_rerun.task_id, "task-2");
+
+  // --macos-copy does not change the rerun checks.
+  const withCopy = verifyRun({ label: "rerun-light", kind: "rerun", mode: "light", base }, VERSION, { macosCopy: true });
+  assert.equal(withCopy.passed, true);
+  assert.equal(withCopy.total, 25);
+});
+
+test("rerun run: same task id, un-restored goal/plan, failed run, missing steps and planless history fail", () => {
+  const dir = tmpDir();
+
+  // The rerun did not start a fresh task.
+  const sameBase = writeRerun(dir, "rerun-same", {
+    task: rerunTask({
+      task_id: "task-1",
+      last_rerun: { from_id: "hist-1", from_task_id: "task-1", task_id: "task-1", goal: RERUN_GOAL, steps: 6 },
+    }),
+    extra: rerunPreludeExtra({ rerunTask: "task-1" }),
+  });
+  const same = verifyRun({ label: "rerun-light", kind: "rerun", mode: "light", base: sameBase }, VERSION);
+  assert.equal(same.passed, false);
+  assert.equal(same.checks.rerun_task_changed, false);
+  assert.equal(same.checks.rerun_last_rerun, false);
+
+  // Composer still shows the old goal / a different plan; last run failed early.
+  const unrestoredBase = writeRerun(dir, "rerun-unrestored", {
+    task: rerunTask({ last_run: { executed: 2, total: 6, ok: false } }),
+    extra: rerunPreludeExtra({ goalRestored: false, goalValue: "别的目标", planRestored: false, planSteps: 5 }),
+  });
+  const unrestored = verifyRun({ label: "rerun-light", kind: "rerun", mode: "light", base: unrestoredBase }, VERSION);
+  assert.deepEqual(unrestored.failed.sort(), ["rerun_goal_restored", "rerun_last_run_ok", "rerun_plan_restored"]);
+
+  // The prelude never clicked 重跑 / never saw the second history entry.
+  const noStepsBase = writeRerun(dir, "rerun-nosteps", {
+    steps: RERUN_STEPS.filter((s) => s !== "click:history-rerun" && s !== "history-recorded-2"),
+  });
+  const noSteps = verifyRun({ label: "rerun-light", kind: "rerun", mode: "light", base: noStepsBase }, VERSION);
+  assert.deepEqual(noSteps.failed.sort(), ["step:click:history-rerun", "step:history-recorded-2"]);
+
+  // History rows exist but carry no plan (legacy store) — only one row has a plan.
+  const planlessBase = writeRerun(dir, "rerun-planless", {
+    task: rerunTask({
+      history_count: 2,
+      history: [
+        rerunRow("hist-2", "task-2", "vdmcp-3340-1", 2000, { has_plan: false, plan_steps: 0 }),
+        rerunRow("hist-1", "task-1", "vdmcp-3340-0", 1000),
+      ],
+    }),
+  });
+  const planless = verifyRun({ label: "rerun-light", kind: "rerun", mode: "light", base: planlessBase }, VERSION);
+  assert.deepEqual(planless.failed, ["rerun_history_has_plan"]);
+
+  // Only one history entry landed (rerun run was not recorded).
+  const oneBase = writeRerun(dir, "rerun-one", {
+    task: rerunTask({ history_count: 1, history: [rerunRow("hist-1", "task-1", "vdmcp-3340-0", 1000)] }),
+  });
+  const one = verifyRun({ label: "rerun-light", kind: "rerun", mode: "light", base: oneBase }, VERSION);
+  assert.equal(one.passed, false);
+  assert.equal(one.checks.rerun_history_count, false);
+  assert.equal(one.checks.rerun_history_has_plan, false);
 });

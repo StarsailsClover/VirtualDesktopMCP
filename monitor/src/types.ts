@@ -205,6 +205,8 @@ export interface TaskHistoryEntry {
   total: number;
   ms?: number;
   failed_step?: TaskFailedStep | null;
+  /** Alpha 30: the plan submitted for this run (null for legacy / invalid). */
+  plan?: Record<string, unknown>[] | null;
   /** When the monitor first observed the finished run (ms since epoch). */
   recorded_at: number;
 }
@@ -219,6 +221,8 @@ export interface TaskHistoryEntryInput {
   total: number;
   ms?: number;
   failed_step?: TaskFailedStep | null;
+  /** Alpha 30: plan of the finished run, kept so the row can be re-run. */
+  plan?: Record<string, unknown>[] | null;
 }
 
 export interface TaskHistoryReply {

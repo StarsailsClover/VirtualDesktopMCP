@@ -13,7 +13,7 @@
 // drive the task console (vd_task_start → 6-step plan → task screenshot).
 //
 //   node scripts/verify-packaged-e2e.mjs --version <appVersion> \
-//        --run <label>:<main|task|diag>:<light|dark>:<base path without extension>... \
+//        --run <label>:<main|task|diag|rerun>:<light|dark>:<base path without extension>... \
 //        [--out <summary.json>] [--min-width 1000] [--min-height 600] [--macos-copy]
 //
 // Alpha 28: --macos-copy additionally asserts the macOS platform copy captured
@@ -24,6 +24,11 @@
 // footer; the verifier opens the exported zip (electron/diagnostics.cjs parse),
 // checks the five fixed entries, manifest/env/snapshot/log contents, that the
 // zip landed in `<base dir>/exports`, and that secret-looking keys were redacted.
+//
+// Alpha 30: `rerun` runs drive the persisted-history rerun (run a 6-step plan →
+// wait for the saved history row with its plan → click 重跑 → a fresh task runs
+// the same plan → a second history entry is saved); checks the task ids differ,
+// last_run 6/6 ok, restored composer goal/plan, last_rerun, history count/plans.
 //
 // Exits non-zero if any check fails.
 
@@ -59,6 +64,19 @@ const TASK_STEPS = [
 ];
 
 const DIAG_STEPS = ["click:new-desktop", "tab:activity", "click:export-diagnostics", "diagnostics-exported"];
+
+// Alpha 30: persisted-history rerun.
+const RERUN_GOAL = "E2E：历史重跑：启动探针并确认 Count: 1";
+const RERUN_STEPS = [
+  "click:task-start",
+  "task-started",
+  "click:task-run",
+  "task-run:6/6:ok",
+  "history-recorded",
+  "click:history-rerun",
+  "rerun:6/6:ok",
+  "history-recorded-2",
+];
 
 const SECRET_KEY = /(token|secret|password|passwd|authorization|cookie|api[_-]?key|credential)/i;
 
@@ -197,6 +215,39 @@ export function verifyRun(run, version, opts = {}) {
       add("copy_plan_placeholder_macos", plan.includes("/usr/bin/say") && !/app\.exe|C:\\|\.exe/i.test(plan));
       add("copy_task_start_title_session", (copy.startTitle ?? "").includes("桌面会话") && !(copy.startTitle ?? "").includes("私有桌面"));
     }
+  } else if (kind === "rerun") {
+    const task = state?.task ?? {};
+    const rows = Array.isArray(task.history) ? task.history : [];
+    const firstTask = typeof prelude?.firstTask === "string" ? prelude.firstTask : "";
+    const rerunTask = typeof prelude?.rerunTask === "string" ? prelude.rerunTask : "";
+    const lastRerun = task.last_rerun ?? null;
+    const preludeLastRerun = prelude?.lastRerun ?? null;
+    for (const step of RERUN_STEPS) add(`step:${step}`, steps.includes(step));
+    add("rerun_first_task", /^task-\d+$/.test(firstTask));
+    add("rerun_task_changed", /^task-\d+$/.test(rerunTask) && rerunTask !== firstTask && task.task_id === rerunTask);
+    add(
+      "rerun_last_run_ok",
+      !!task.last_run && task.last_run.executed === 6 && task.last_run.total === 6 && task.last_run.ok === true,
+    );
+    add("rerun_desktop", typeof task.desktop === "string" && task.desktop.startsWith("vdmcp-"));
+    add("rerun_goal_restored", prelude?.goalRestored === true && prelude?.goalValue === RERUN_GOAL);
+    add("rerun_plan_restored", prelude?.planRestored === true && prelude?.planSteps === 6);
+    add(
+      "rerun_last_rerun",
+      lastRerun !== null &&
+        typeof lastRerun.from_id === "string" &&
+        lastRerun.from_id.length > 0 &&
+        lastRerun.from_task_id === firstTask &&
+        lastRerun.task_id === rerunTask &&
+        lastRerun.goal === RERUN_GOAL &&
+        lastRerun.steps === 6 &&
+        preludeLastRerun !== null &&
+        preludeLastRerun.from_task_id === firstTask &&
+        preludeLastRerun.task_id === rerunTask &&
+        preludeLastRerun.steps === 6,
+    );
+    add("rerun_history_count", Number(task.history_count) >= 2 && rows.length >= 2);
+    add("rerun_history_has_plan", rows.filter((r) => r && r.has_plan === true && r.plan_steps === 6).length >= 2);
   } else if (kind === "diag") {
     for (const step of DIAG_STEPS) add(`step:${step}`, steps.includes(step));
     add("prelude_log_seen", prelude !== null && prelude.logSeen === true);
@@ -306,6 +357,8 @@ export function verifyRun(run, version, opts = {}) {
                 sse_state: state.task.sse_state ?? "unknown",
                 sse_events: state.task.sse_events ?? 0,
                 reconcile_count: state.task.reconcile_count ?? 0,
+                history_count: state.task.history_count ?? 0,
+                last_rerun: state.task.last_rerun ?? null,
               }
             : null,
         }
@@ -320,7 +373,7 @@ export function parseRunSpec(spec) {
   if (parts.length < 4) return null;
   const [label, kind, mode, ...rest] = parts;
   const base = rest.join(":");
-  if (!["main", "task", "diag"].includes(kind) || !["light", "dark"].includes(mode) || !base) return null;
+  if (!["main", "task", "diag", "rerun"].includes(kind) || !["light", "dark"].includes(mode) || !base) return null;
   return { label, kind, mode, base };
 }
 
@@ -357,7 +410,7 @@ function parseArgs(argv) {
     else if (a === "--macos-copy") out.macosCopy = true;
     else if (a === "--help" || a === "-h") {
       console.log(
-        "usage: verify-packaged-e2e.mjs --version <ver> --run <label>:<main|task|diag>:<light|dark>:<base> [...] [--out <json>] [--min-width N] [--min-height N] [--macos-copy]",
+        "usage: verify-packaged-e2e.mjs --version <ver> --run <label>:<main|task|diag|rerun>:<light|dark>:<base> [...] [--out <json>] [--min-width N] [--min-height N] [--macos-copy]",
       );
       process.exit(0);
     } else {
