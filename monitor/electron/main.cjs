@@ -34,6 +34,9 @@ const SMOKE_OUT = process.env.VDMCP_MONITOR_SMOKE_OUT || "";
 // the diagnostics bundle. Console output itself is untouched (smoke prelude
 // lines still go to stdout).
 const logRing = diagnostics.createLogRing();
+// Always seed the ring so an exported main.log is never empty (the smoke
+// prelude's own stdout lines are only logged after the prelude returns).
+logRing.push("info", `vdmcp-monitor ${app.getVersion()} boot pid=${process.pid} platform=${process.platform} electron=${process.versions.electron ?? "-"}`);
 for (const level of ["log", "info", "warn", "error"]) {
   const orig = console[level].bind(console);
   console[level] = (...args) => {
@@ -322,13 +325,17 @@ function diagnosticsEnv() {
 // the renderer only supplies a sanitized, size-bounded UI snapshot).
 ipcMain.handle("vdmcp:diagnostics:export", (event, snapshot) => {
   if (!isTrustedSender(event)) return { ok: false, error: "拒绝来自不受信任页面的调用" };
-  return diagnostics.exportDiagnostics({
+  logRing.push("info", "diagnostics export requested");
+  const result = diagnostics.exportDiagnostics({
     env: diagnosticsEnv(),
     snapshot: snapshot ?? {},
     historyEntries: taskHistory.loadHistory(historyFile()),
     logs: logRing.lines(),
     outDir: historyExportDir(),
   });
+  if (result.ok) logRing.push("info", `diagnostics bundle written: ${result.filename} (${result.bytes} bytes)`);
+  else logRing.push("warn", `diagnostics bundle failed: ${result.error}`);
+  return result;
 });
 
 function createWindow() {
