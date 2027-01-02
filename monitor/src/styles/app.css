@@ -2153,6 +2153,103 @@ select.input {
   outline-offset: 1px;
 }
 
+/* Alpha 31: 计划 N 步 — expands the saved plan of a history row. */
+.task-history-plan-toggle {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  margin-top: 3px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: 10.5px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.task-history-plan-toggle:hover {
+  color: var(--ink);
+}
+
+.task-history-plan-toggle:focus-visible,
+.task-history-resume:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.task-history-plan {
+  grid-column: 1 / -1;
+  grid-row: 5;
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 4px 0 0;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.task-history-step {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 6px;
+  min-height: 22px;
+  color: var(--ink-2);
+  font-size: 11px;
+}
+
+.task-history-step-index {
+  color: var(--ink-3);
+  font-size: 10px;
+  text-align: right;
+}
+
+.task-history-step-text {
+  min-width: 0;
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-history-resume {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 10.5px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.task-history-resume:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--ink-3);
+}
+
+.task-history-resume:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .task-history-meta {
   grid-column: 1 / -1;
   grid-row: 2;
@@ -2166,7 +2263,7 @@ select.input {
 
 .task-history-error {
   grid-column: 1 / -1;
-  grid-row: 3;
+  grid-row: 4;
   margin-top: 2px;
   color: var(--ink-3);
   font-size: 11px;

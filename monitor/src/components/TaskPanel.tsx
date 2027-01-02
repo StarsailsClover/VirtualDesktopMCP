@@ -55,6 +55,7 @@ import type {
 
 /** Alpha 13: how often the task console polls `vd_task_status {}` while a plan runs (SSE fallback). */
 import { hostPlatform, platformCopy } from "../copy";
+import { describeStep, liveTaskForEntry, resumeSlice } from "../planSummary";
 
 const COPY = platformCopy(hostPlatform());
 const POLL_INTERVAL_MS = 300;
@@ -124,6 +125,8 @@ export interface TaskSnapshot {
   reconcile_count: number;
   /** Alpha 30: the last history rerun (source entry → freshly started task). */
   last_rerun: TaskRerunInfo | null;
+  /** Alpha 31: the last per-step resume (suffix of a saved plan on its original task). */
+  last_resume: TaskResumeInfo | null;
 }
 
 export interface TaskRerunInfo {
@@ -132,6 +135,18 @@ export interface TaskRerunInfo {
   task_id: string;
   goal: string;
   steps: number;
+}
+
+export interface TaskResumeInfo {
+  from_id: string;
+  task_id: string;
+  goal: string;
+  /** 1-based number of the first resumed step. */
+  from_step: number;
+  /** Steps executed by this resume (the suffix length). */
+  steps: number;
+  /** Steps of the full saved plan. */
+  total: number;
 }
 
 export interface TaskHistoryExportInfo {
@@ -192,6 +207,7 @@ const EMPTY_SNAPSHOT: TaskSnapshot = {
   sse_events: 0,
   reconcile_count: 0,
   last_rerun: null,
+  last_resume: null,
 };
 
 let taskSnapshot: TaskSnapshot = EMPTY_SNAPSHOT;
@@ -368,6 +384,11 @@ export function TaskPanel({
   // is recorded) + the last history rerun for the smoke snapshot.
   const runPlansRef = useRef<Map<string, Record<string, unknown>[]>>(new Map());
   const [lastRerun, setLastRerun] = useState<TaskRerunInfo | null>(null);
+  // Alpha 31: expanded saved-plan inspector (one history row at a time), the
+  // last per-step resume, and the step offset of a resumed run per task id.
+  const [openPlanId, setOpenPlanId] = useState<string | null>(null);
+  const [lastResume, setLastResume] = useState<TaskResumeInfo | null>(null);
+  const resumeOffsetsRef = useRef<Map<string, number>>(new Map());
   const recordedKeys = useRef<Set<string>>(new Set());
   const shotSeq = useRef(0);
   // Latest selection for async callbacks (poll / finish / detail fetch).
@@ -551,6 +572,7 @@ export function TaskPanel({
       sse_events: sseEventCount,
       reconcile_count: reconcileCount,
       last_rerun: lastRerun ? { ...lastRerun } : null,
+      last_resume: lastResume ? { ...lastResume } : null,
       tasks: tasks.map((t) => ({
         task_id: t.task_id,
         goal: t.goal,
@@ -567,7 +589,7 @@ export function TaskPanel({
         last_run: t.last_run ?? null,
       })),
     };
-  }, [task, tasks, cursor, lastRun, shot, maxRunning, filter, stateFilter, onlyRunning, maxDraft, renamingId, past, pastOpen, lastExport, sseState, sseEventCount, reconcileCount, lastRerun]);
+  }, [task, tasks, cursor, lastRun, shot, maxRunning, filter, stateFilter, onlyRunning, maxDraft, renamingId, past, pastOpen, lastExport, sseState, sseEventCount, reconcileCount, lastRerun, lastResume]);
 
   function parsePlan(): { steps: Record<string, unknown>[] } | { error: string } {
     let parsed: unknown;
@@ -667,6 +689,7 @@ export function TaskPanel({
     setShot(null);
     setCursor(0);
     setLastRerun(null);
+    setLastResume(null);
     const args: Record<string, unknown> = {};
     const g = goal.trim();
     if (g) args.goal = g;
@@ -760,9 +783,13 @@ export function TaskPanel({
       return;
     }
     const res = runResultFromTask(detail);
+    const resumeBase = resumeOffsetsRef.current.get(f.task_id) ?? 0;
+    resumeOffsetsRef.current.delete(f.task_id);
     if (res && selectedRef.current === f.task_id) {
       setLastRun(res);
-      setCursor(res.executed);
+      // Alpha 31: a resumed run executed only the suffix — keep the cursor in
+      // composer-plan coordinates (fromIndex + executed).
+      setCursor(resumeBase + res.executed);
       if (lr.ok) {
         setError(null);
       } else if (!lr.cancelled) {
@@ -895,8 +922,10 @@ export function TaskPanel({
     setLastStep(null);
     setShot(null);
     setCursor(0);
+    setLastResume(null);
     const id = cur.task_id;
     settledRunsRef.current.delete(id);
+    resumeOffsetsRef.current.delete(id);
     // Alpha 30: remember the plan before submitting so the history record for
     // this run (written as soon as `last_run` settles) can persist it.
     runPlansRef.current.set(id, parsed.steps);
@@ -964,6 +993,7 @@ export function TaskPanel({
     setLastStep(null);
     setShot(null);
     setCursor(0);
+    setLastResume(null);
     const g = (entry.goal ?? "").trim();
     setGoal(g);
     setPlanText(JSON.stringify(steps, null, 2));
@@ -1014,6 +1044,92 @@ export function TaskPanel({
     setError(`重跑失败：${msg}`);
     onLog("err", `重跑失败：${msg}`);
     await refresh(t.task_id, true, false);
+    onTasksChanged();
+  }
+
+  // Alpha 31: resume a saved plan from one step on its ORIGINAL task — the
+  // desktop (window / control state) left by the earlier steps is kept. Only
+  // offered while that task is alive in this harness session.
+  async function handleResume(entry: TaskHistoryEntry, fromIndex: number) {
+    if (busy) return;
+    if (atCap) {
+      const msg = `已达并发上限（${runningCount}/${maxRunning} 个任务正在运行），请先等待完成或取消一个任务`;
+      setError(msg);
+      onLog("err", msg);
+      return;
+    }
+    const slice = resumeSlice(entry.plan, fromIndex);
+    if (!slice) {
+      const msg = "这条历史记录没有可继续的计划步骤";
+      setError(msg);
+      onLog("err", msg);
+      return;
+    }
+    const live = liveTaskForEntry(entry.task_id, entry.desktop, tasks);
+    if (!live) {
+      const msg = "原任务已不在当前会话中或正在运行，无法从该步继续（可用「重跑」在新任务上执行整份计划）";
+      setError(msg);
+      onLog("err", msg);
+      return;
+    }
+    const id = live.task_id;
+    const steps = entry.plan as Record<string, unknown>[];
+    setBusy("resume");
+    setError(null);
+    setLastRun(null);
+    setLastStep(null);
+    setShot(null);
+    setCursor(fromIndex);
+    const g = (entry.goal ?? "").trim();
+    setGoal(g);
+    setPlanText(JSON.stringify(steps, null, 2));
+    selectedRef.current = id;
+    setSelectedId(id);
+    settledRunsRef.current.delete(id);
+    // History keeps the FULL plan so a later 重跑 replays the complete plan.
+    runPlansRef.current.set(id, steps);
+    resumeOffsetsRef.current.set(id, fromIndex);
+    const run = await callTask<TaskRunResult>("run", { task_id: id, plan: slice.steps, wait: false });
+    setBusy(null);
+    if (run.ok && run.data) {
+      const data = run.data;
+      const total = data.total ?? slice.steps.length;
+      prevRunning.current.set(id, true);
+      setTasks((prev) =>
+        prev.map((x) =>
+          x.task_id === id
+            ? {
+                ...x,
+                running: true,
+                state: "running",
+                executed: Math.max(x.executed ?? 0, data.executed ?? 0),
+                total,
+                current_op: null,
+              }
+            : x,
+        ),
+      );
+      setLastResume({
+        from_id: entry.id,
+        task_id: id,
+        goal: g,
+        from_step: fromIndex + 1,
+        steps: slice.steps.length,
+        total: slice.total,
+      });
+      onLog(
+        "ok",
+        `已从历史记录第 ${fromIndex + 1} 步继续任务 ${id}（执行第 ${fromIndex + 1}–${slice.total} 步，共 ${slice.steps.length} 步）`,
+      );
+      await refresh(id, true, false);
+      onTasksChanged();
+      return;
+    }
+    resumeOffsetsRef.current.delete(id);
+    const msg = errText(run);
+    setError(`续跑失败：${msg}`);
+    onLog("err", `续跑失败：${msg}`);
+    await refresh(id, true, false);
     onTasksChanged();
   }
 
@@ -1131,6 +1247,7 @@ export function TaskPanel({
     prevRunning.current.delete(id);
     settledRunsRef.current.delete(id);
     runPlansRef.current.delete(id);
+    resumeOffsetsRef.current.delete(id);
     const rest = tasks.filter((t) => t.task_id !== id);
     setTasks(rest);
     setLastRun(null);
@@ -1518,6 +1635,19 @@ export function TaskPanel({
                         {group.items.map((e) => {
                           const info = pastRowState(e);
                           const reason = e.failed_step?.error?.trim() || "";
+                          const steps = Array.isArray(e.plan) ? e.plan : [];
+                          const hasPlan = steps.length > 0;
+                          const planOpen = hasPlan && openPlanId === e.id;
+                          const live = liveTaskForEntry(e.task_id, e.desktop, tasks);
+                          const resumeWhy = !hasPlan
+                            ? ""
+                            : !live
+                              ? "原任务不在当前会话中、已关闭或正在运行，无法从该步继续；可用「重跑」在新任务上执行整份计划"
+                              : busy
+                                ? "正在执行其他操作，请稍候"
+                                : atCap
+                                  ? "已达并发上限，请先等待完成或取消一个任务"
+                                  : "";
                           return (
                             <div
                               key={e.id}
@@ -1538,28 +1668,84 @@ export function TaskPanel({
                               >
                                 {info.text}
                               </span>
-                              {(() => {
-                                const hasPlan = Array.isArray(e.plan) && e.plan.length > 0;
-                                return (
-                                  <button
-                                    type="button"
-                                    className="task-history-rerun"
-                                    data-action="task-history-rerun"
-                                    data-history-rerun={e.id}
-                                    aria-label={`重跑 ${e.goal?.trim() || e.task_id}`}
-                                    title={
-                                      hasPlan
-                                        ? `用这条记录的同一份目标与计划新建任务并立即运行（${e.plan?.length ?? 0} 步）`
-                                        : "这条历史记录没有保存计划（旧版本或计划无效），无法重跑"
-                                    }
-                                    disabled={!hasPlan || !!busy || atCap}
-                                    onClick={() => void handleRerun(e)}
-                                  >
-                                    <RotateCcw size={12} aria-hidden="true" />
-                                    重跑
-                                  </button>
-                                );
-                              })()}
+                              <button
+                                type="button"
+                                className="task-history-rerun"
+                                data-action="task-history-rerun"
+                                data-history-rerun={e.id}
+                                aria-label={`重跑 ${e.goal?.trim() || e.task_id}`}
+                                title={
+                                  hasPlan
+                                    ? `用这条记录的同一份目标与计划新建任务并立即运行（${steps.length} 步）`
+                                    : "这条历史记录没有保存计划（旧版本或计划无效），无法重跑"
+                                }
+                                disabled={!hasPlan || !!busy || atCap}
+                                onClick={() => void handleRerun(e)}
+                              >
+                                <RotateCcw size={12} aria-hidden="true" />
+                                重跑
+                              </button>
+                              {hasPlan && (
+                                <button
+                                  type="button"
+                                  className="task-history-plan-toggle"
+                                  data-action="task-history-steps"
+                                  data-history-steps={e.id}
+                                  aria-expanded={planOpen}
+                                  aria-controls={`history-plan-${e.id}`}
+                                  title={planOpen ? "收起保存的计划步骤" : "展开保存的计划步骤，可从任意一步继续"}
+                                  onClick={() => setOpenPlanId((cur) => (cur === e.id ? null : e.id))}
+                                >
+                                  {planOpen ? (
+                                    <ChevronDown size={11} aria-hidden="true" />
+                                  ) : (
+                                    <ChevronRight size={11} aria-hidden="true" />
+                                  )}
+                                  计划 <span className="num">{steps.length}</span> 步
+                                </button>
+                              )}
+                              {planOpen && (
+                                <ol
+                                  className="task-history-plan"
+                                  id={`history-plan-${e.id}`}
+                                  data-history-plan={e.id}
+                                  aria-label="保存的计划步骤"
+                                >
+                                  {steps.map((st, i) => {
+                                    const label = describeStep(st) || String(st.op ?? "");
+                                    return (
+                                      <li
+                                        key={i}
+                                        className="task-history-step"
+                                        data-step-index={i}
+                                        data-step-op={typeof st.op === "string" ? st.op : ""}
+                                      >
+                                        <span className="task-history-step-index num">{i + 1}</span>
+                                        <span className="task-history-step-text" title={label}>
+                                          {label}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          className="task-history-resume"
+                                          data-action="task-history-resume"
+                                          data-history-resume={e.id}
+                                          data-step-index={i}
+                                          aria-label={`从第 ${i + 1} 步继续`}
+                                          title={
+                                            resumeWhy ||
+                                            `在原任务 ${e.task_id} 上从第 ${i + 1} 步继续执行剩余 ${steps.length - i} 步（保留前 ${i} 步的桌面状态）`
+                                          }
+                                          disabled={!!resumeWhy}
+                                          onClick={() => void handleResume(e, i)}
+                                        >
+                                          <Play size={10} aria-hidden="true" />
+                                          从此步
+                                        </button>
+                                      </li>
+                                    );
+                                  })}
+                                </ol>
+                              )}
                               {info.tone === "failed" && reason && (
                                 <span className="task-history-error" title={reason} data-history-error>
                                   {reason}

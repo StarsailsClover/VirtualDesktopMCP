@@ -20,7 +20,7 @@ const diagnostics = require("../electron/diagnostics.cjs");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const script = path.join(here, "..", "scripts", "verify-packaged-e2e.mjs");
-const VERSION = "26.0.0-alpha.30";
+const VERSION = "26.0.0-alpha.31";
 
 function pngBuffer(width, height) {
   const b = Buffer.alloc(33);
@@ -674,4 +674,239 @@ test("rerun run: same task id, un-restored goal/plan, failed run, missing steps 
   assert.equal(one.passed, false);
   assert.equal(one.checks.rerun_history_count, false);
   assert.equal(one.checks.rerun_history_has_plan, false);
+});
+
+const RESUME_GOAL = "E2E：历史续跑：从第 6 步继续探针计划";
+const RESUME_STEPS = [
+  "click:task-start",
+  "task-started",
+  "click:task-run",
+  "task-run:7/7:ok",
+  "history-recorded",
+  "click:history-steps",
+  "steps-expanded",
+  "click:history-resume",
+  "resume:2/2:ok",
+  "history-recorded-2",
+];
+const RESUME_OPS = ["launch", "windows", "scan", "find", "act", "expect", "act"];
+const RESUME_TEXTS = [
+  "launch /Users/runner/work/VirtualDesktopMCP/target/release/vdmcp-target",
+  "windows",
+  "scan",
+  "find Increment",
+  "act Increment invoke",
+  "expect text Count: 1",
+  "act Increment invoke",
+];
+
+function resumeRow(id, task_id, desktop, recorded_at, over = {}) {
+  return {
+    id,
+    task_id,
+    goal: RESUME_GOAL,
+    desktop,
+    ok: true,
+    cancelled: false,
+    executed: 7,
+    total: 7,
+    state: "完成 7/7",
+    failed_step: null,
+    error: null,
+    day: "今天",
+    recorded_at,
+    has_plan: true,
+    plan_steps: 7,
+    ...over,
+  };
+}
+
+function resumeTask(over = {}) {
+  const resumeInfo = {
+    from_id: "hist-1",
+    task_id: "task-1",
+    goal: RESUME_GOAL,
+    from_step: 6,
+    steps: 2,
+    total: 7,
+  };
+  return {
+    task_id: "task-1",
+    desktop: "vdmcp-3340-0",
+    state: "open",
+    last_run: { executed: 2, total: 2, ok: true },
+    shot: null,
+    sse_state: "connected",
+    sse_events: 18,
+    reconcile_count: 1,
+    history_count: 2,
+    history: [
+      resumeRow("hist-2", "task-1", "vdmcp-3340-0", 2000, { executed: 2, total: 2, state: "完成 2/2" }),
+      resumeRow("hist-1", "task-1", "vdmcp-3340-0", 1000),
+    ],
+    last_rerun: null,
+    last_resume: resumeInfo,
+    tasks: [{ task_id: "task-1", goal: RESUME_GOAL, desktop: "vdmcp-3340-0", state: "open", running: false }],
+    ...over,
+  };
+}
+
+function resumePreludeExtra(over = {}) {
+  return {
+    firstTask: "task-1",
+    firstDesktop: "vdmcp-3340-0",
+    resumedTask: "task-1",
+    resumedDesktop: "vdmcp-3340-0",
+    goal: RESUME_GOAL,
+    goalValue: RESUME_GOAL,
+    goalRestored: true,
+    planRestored: true,
+    planSteps: 7,
+    resumeIndex: 5,
+    resumeCount: 2,
+    stepOps: RESUME_OPS,
+    stepTexts: RESUME_TEXTS,
+    resumeButtons: 7,
+    resumeEnabled: 7,
+    lastResume: { from_id: "hist-1", task_id: "task-1", goal: RESUME_GOAL, from_step: 6, steps: 2, total: 7 },
+    tasksLen: 1,
+    ...over,
+  };
+}
+
+function writeResume(dir, label, { task, extra, steps } = {}) {
+  return writeRun(dir, label, {
+    state: taskState("light", { task: task ?? resumeTask() }),
+    steps: steps ?? RESUME_STEPS,
+    extra: extra ?? resumePreludeExtra(),
+  });
+}
+
+test("resume run: valid per-step resume passes all 30 checks and parses as a run kind", () => {
+  assert.deepEqual(parseRunSpec("resume-light:resume:light:docs/evidence/a31/resume-light"), {
+    label: "resume-light",
+    kind: "resume",
+    mode: "light",
+    base: "docs/evidence/a31/resume-light",
+  });
+  const dir = tmpDir();
+  const base = writeResume(dir, "resume-ok");
+  const r = verifyRun({ label: "resume-light", kind: "resume", mode: "light", base }, VERSION);
+  assert.equal(r.passed, true, `failed: ${r.failed.join(", ")}`);
+  assert.equal(r.total, 30);
+  for (const name of [
+    "resume_task_same",
+    "resume_desktop",
+    "resume_last_run_ok",
+    "resume_goal_restored",
+    "resume_plan_restored",
+    "resume_steps_expanded",
+    "resume_buttons_enabled",
+    "resume_last_resume",
+    "resume_single_task",
+    "resume_history_count",
+    "resume_history_has_plan",
+    "resume_second_entry",
+  ]) {
+    assert.equal(r.checks[name], true, name);
+  }
+  assert.equal(r.state.task.history_count, 2);
+  assert.equal(r.state.task.last_resume.from_step, 6);
+  assert.equal(r.state.task.last_resume.steps, 2);
+  assert.equal(r.state.task.tasks_len, 1);
+
+  // --macos-copy does not change the resume checks.
+  const withCopy = verifyRun({ label: "resume-light", kind: "resume", mode: "light", base }, VERSION, { macosCopy: true });
+  assert.equal(withCopy.passed, true);
+  assert.equal(withCopy.total, 30);
+});
+
+test("resume run: new task, wrong desktop, failed suffix, unrestored plan, missing steps, disabled buttons and stale history fail", () => {
+  const dir = tmpDir();
+
+  // A new task was started instead of resuming on the original one.
+  const newTaskBase = writeResume(dir, "resume-newtask", {
+    task: resumeTask({
+      task_id: "task-2",
+      desktop: "vdmcp-3340-1",
+      last_resume: { from_id: "hist-1", task_id: "task-2", goal: RESUME_GOAL, from_step: 6, steps: 2, total: 7 },
+      history: [
+        resumeRow("hist-2", "task-2", "vdmcp-3340-1", 2000, { executed: 2, total: 2, state: "完成 2/2" }),
+        resumeRow("hist-1", "task-1", "vdmcp-3340-0", 1000),
+      ],
+      tasks: [
+        { task_id: "task-1", goal: RESUME_GOAL, desktop: "vdmcp-3340-0", state: "open", running: false },
+        { task_id: "task-2", goal: RESUME_GOAL, desktop: "vdmcp-3340-1", state: "open", running: false },
+      ],
+    }),
+    extra: resumePreludeExtra({
+      resumedTask: "task-2",
+      resumedDesktop: "vdmcp-3340-1",
+      tasksLen: 2,
+      lastResume: { from_id: "hist-1", task_id: "task-2", goal: RESUME_GOAL, from_step: 6, steps: 2, total: 7 },
+    }),
+  });
+  const newTask = verifyRun({ label: "resume-light", kind: "resume", mode: "light", base: newTaskBase }, VERSION);
+  assert.equal(newTask.passed, false);
+  assert.deepEqual(newTask.failed.sort(), [
+    "resume_desktop",
+    "resume_last_resume",
+    "resume_second_entry",
+    "resume_single_task",
+    "resume_task_same",
+  ]);
+
+  // The suffix only ran 1 of its 2 steps (failed expect) and composer was not restored.
+  const failedBase = writeResume(dir, "resume-failed", {
+    task: resumeTask({ last_run: { executed: 1, total: 2, ok: false } }),
+    extra: resumePreludeExtra({ goalRestored: false, goalValue: "别的目标", planRestored: false, planSteps: 6 }),
+  });
+  const failed = verifyRun({ label: "resume-light", kind: "resume", mode: "light", base: failedBase }, VERSION);
+  assert.deepEqual(failed.failed.sort(), ["resume_goal_restored", "resume_last_run_ok", "resume_plan_restored"]);
+
+  // Step rows never rendered / buttons were disabled / wrong labels.
+  const noRowsBase = writeResume(dir, "resume-norows", {
+    steps: RESUME_STEPS.filter((s) => s !== "steps-expanded"),
+    extra: resumePreludeExtra({ stepOps: [], stepTexts: [], resumeButtons: 0, resumeEnabled: 0 }),
+  });
+  const noRows = verifyRun({ label: "resume-light", kind: "resume", mode: "light", base: noRowsBase }, VERSION);
+  assert.deepEqual(noRows.failed.sort(), ["resume_buttons_enabled", "resume_steps_expanded", "step:steps-expanded"]);
+
+  const badLabelBase = writeResume(dir, "resume-label", {
+    extra: resumePreludeExtra({
+      stepTexts: ["launch x", "windows", "scan", "find Increment", "act Increment invoke", "expect text Count: 2", "act Increment invoke"],
+      resumeEnabled: 6,
+    }),
+  });
+  const badLabel = verifyRun({ label: "resume-light", kind: "resume", mode: "light", base: badLabelBase }, VERSION);
+  assert.deepEqual(badLabel.failed.sort(), ["resume_buttons_enabled", "resume_steps_expanded"]);
+
+  // Wrong last_resume (wrong step/suffix/total) — both prelude and snapshot disagree.
+  const badInfoBase = writeResume(dir, "resume-badinfo", {
+    task: resumeTask({ last_resume: { from_id: "hist-1", task_id: "task-1", goal: RESUME_GOAL, from_step: 1, steps: 7, total: 7 } }),
+    extra: resumePreludeExtra({
+      lastResume: { from_id: "hist-1", task_id: "task-1", goal: RESUME_GOAL, from_step: 1, steps: 7, total: 7 },
+    }),
+  });
+  const badInfo = verifyRun({ label: "resume-light", kind: "resume", mode: "light", base: badInfoBase }, VERSION);
+  assert.deepEqual(badInfo.failed, ["resume_last_resume"]);
+
+  // Second history entry never landed / carries the suffix plan only.
+  const oneBase = writeResume(dir, "resume-one", {
+    task: resumeTask({ history_count: 1, history: [resumeRow("hist-1", "task-1", "vdmcp-3340-0", 1000)] }),
+  });
+  const one = verifyRun({ label: "resume-light", kind: "resume", mode: "light", base: oneBase }, VERSION);
+  assert.deepEqual(one.failed.sort(), ["resume_history_count", "resume_history_has_plan", "resume_second_entry"]);
+
+  const suffixPlanBase = writeResume(dir, "resume-suffixplan", {
+    task: resumeTask({
+      history_count: 2,
+      history: [
+        resumeRow("hist-2", "task-1", "vdmcp-3340-0", 2000, { executed: 2, total: 2, state: "完成 2/2", plan_steps: 2 }),
+        resumeRow("hist-1", "task-1", "vdmcp-3340-0", 1000),
+      ],
+    }),
+  });
+  const suffixPlan = verifyRun({ label: "resume-light", kind: "resume", mode: "light", base: suffixPlanBase }, VERSION);
+  assert.deepEqual(suffixPlan.failed.sort(), ["resume_history_has_plan", "resume_second_entry"]);
 });

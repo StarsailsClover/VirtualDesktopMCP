@@ -13,7 +13,7 @@
 // drive the task console (vd_task_start → 6-step plan → task screenshot).
 //
 //   node scripts/verify-packaged-e2e.mjs --version <appVersion> \
-//        --run <label>:<main|task|diag|rerun>:<light|dark>:<base path without extension>... \
+//        --run <label>:<main|task|diag|rerun|resume>:<light|dark>:<base path without extension>... \
 //        [--out <summary.json>] [--min-width 1000] [--min-height 600] [--macos-copy]
 //
 // Alpha 28: --macos-copy additionally asserts the macOS platform copy captured
@@ -29,6 +29,12 @@
 // wait for the saved history row with its plan → click 重跑 → a fresh task runs
 // the same plan → a second history entry is saved); checks the task ids differ,
 // last_run 6/6 ok, restored composer goal/plan, last_rerun, history count/plans.
+//
+// Alpha 31: `resume` runs expand a saved 7-step plan in the history panel and
+// click 从此步 on step 6; the ORIGINAL task (same task id + desktop) runs only
+// the 2-step suffix; checks the single live task, suffix last_run 2/2 ok,
+// expanded step rows/labels, enabled buttons, last_resume, second history
+// entry with the full plan and the restored composer goal/plan.
 //
 // Exits non-zero if any check fails.
 
@@ -75,6 +81,24 @@ const RERUN_STEPS = [
   "history-recorded",
   "click:history-rerun",
   "rerun:6/6:ok",
+  "history-recorded-2",
+];
+
+// Alpha 31: per-step resume from a saved history plan.
+const RESUME_GOAL = "E2E：历史续跑：从第 6 步继续探针计划";
+const RESUME_PLAN_STEPS = 7;
+const RESUME_FROM_INDEX = 5; // 0-based → 第 6 步
+const RESUME_SUFFIX = 2;
+const RESUME_STEPS = [
+  "click:task-start",
+  "task-started",
+  "click:task-run",
+  "task-run:7/7:ok",
+  "history-recorded",
+  "click:history-steps",
+  "steps-expanded",
+  "click:history-resume",
+  "resume:2/2:ok",
   "history-recorded-2",
 ];
 
@@ -248,6 +272,83 @@ export function verifyRun(run, version, opts = {}) {
     );
     add("rerun_history_count", Number(task.history_count) >= 2 && rows.length >= 2);
     add("rerun_history_has_plan", rows.filter((r) => r && r.has_plan === true && r.plan_steps === 6).length >= 2);
+  } else if (kind === "resume") {
+    const task = state?.task ?? {};
+    const rows = Array.isArray(task.history) ? task.history : [];
+    const firstTask = typeof prelude?.firstTask === "string" ? prelude.firstTask : "";
+    const firstDesktop = typeof prelude?.firstDesktop === "string" ? prelude.firstDesktop : "";
+    const resumedTask = typeof prelude?.resumedTask === "string" ? prelude.resumedTask : "";
+    const resumedDesktop = typeof prelude?.resumedDesktop === "string" ? prelude.resumedDesktop : "";
+    const lastResume = task.last_resume ?? null;
+    const preludeLastResume = prelude?.lastResume ?? null;
+    const stepOps = Array.isArray(prelude?.stepOps) ? prelude.stepOps : [];
+    const stepTexts = Array.isArray(prelude?.stepTexts) ? prelude.stepTexts : [];
+    for (const step of RESUME_STEPS) add(`step:${step}`, steps.includes(step));
+    add("resume_task_same", /^task-\d+$/.test(firstTask) && resumedTask === firstTask && task.task_id === firstTask);
+    add(
+      "resume_desktop",
+      typeof task.desktop === "string" &&
+        task.desktop.startsWith("vdmcp-") &&
+        resumedDesktop === firstDesktop &&
+        task.desktop === firstDesktop,
+    );
+    add(
+      "resume_last_run_ok",
+      !!task.last_run &&
+        task.last_run.executed === RESUME_SUFFIX &&
+        task.last_run.total === RESUME_SUFFIX &&
+        task.last_run.ok === true,
+    );
+    add("resume_goal_restored", prelude?.goalRestored === true && prelude?.goalValue === RESUME_GOAL);
+    add("resume_plan_restored", prelude?.planRestored === true && prelude?.planSteps === RESUME_PLAN_STEPS);
+    add(
+      "resume_steps_expanded",
+      stepOps.length === RESUME_PLAN_STEPS &&
+        stepOps[0] === "launch" &&
+        stepOps[1] === "windows" &&
+        stepOps[2] === "scan" &&
+        stepOps[3] === "find" &&
+        stepOps[4] === "act" &&
+        stepOps[5] === "expect" &&
+        stepOps[6] === "act" &&
+        stepTexts.length === RESUME_PLAN_STEPS &&
+        stepTexts.every((t) => typeof t === "string" && t.trim().length > 0) &&
+        String(stepTexts[5]).includes("Count: 1"),
+    );
+    add("resume_buttons_enabled", prelude?.resumeButtons === RESUME_PLAN_STEPS && prelude?.resumeEnabled === RESUME_PLAN_STEPS);
+    add(
+      "resume_last_resume",
+      lastResume !== null &&
+        typeof lastResume.from_id === "string" &&
+        lastResume.from_id.length > 0 &&
+        lastResume.task_id === firstTask &&
+        lastResume.goal === RESUME_GOAL &&
+        lastResume.from_step === RESUME_FROM_INDEX + 1 &&
+        lastResume.steps === RESUME_SUFFIX &&
+        lastResume.total === RESUME_PLAN_STEPS &&
+        preludeLastResume !== null &&
+        preludeLastResume.from_step === lastResume.from_step &&
+        preludeLastResume.task_id === lastResume.task_id &&
+        preludeLastResume.steps === lastResume.steps,
+    );
+    add("resume_single_task", prelude?.tasksLen === 1 && Array.isArray(task.tasks) && task.tasks.length === 1);
+    add("resume_history_count", Number(task.history_count) >= 2 && rows.length >= 2);
+    add(
+      "resume_history_has_plan",
+      rows.filter((r) => r && r.has_plan === true && r.plan_steps === RESUME_PLAN_STEPS).length >= 2,
+    );
+    add(
+      "resume_second_entry",
+      rows.some(
+        (r) =>
+          r &&
+          r.task_id === firstTask &&
+          r.executed === RESUME_SUFFIX &&
+          r.total === RESUME_SUFFIX &&
+          r.has_plan === true &&
+          r.plan_steps === RESUME_PLAN_STEPS,
+      ),
+    );
   } else if (kind === "diag") {
     for (const step of DIAG_STEPS) add(`step:${step}`, steps.includes(step));
     add("prelude_log_seen", prelude !== null && prelude.logSeen === true);
@@ -359,6 +460,8 @@ export function verifyRun(run, version, opts = {}) {
                 reconcile_count: state.task.reconcile_count ?? 0,
                 history_count: state.task.history_count ?? 0,
                 last_rerun: state.task.last_rerun ?? null,
+                last_resume: state.task.last_resume ?? null,
+                tasks_len: Array.isArray(state.task.tasks) ? state.task.tasks.length : 0,
               }
             : null,
         }
@@ -373,7 +476,7 @@ export function parseRunSpec(spec) {
   if (parts.length < 4) return null;
   const [label, kind, mode, ...rest] = parts;
   const base = rest.join(":");
-  if (!["main", "task", "diag", "rerun"].includes(kind) || !["light", "dark"].includes(mode) || !base) return null;
+  if (!["main", "task", "diag", "rerun", "resume"].includes(kind) || !["light", "dark"].includes(mode) || !base) return null;
   return { label, kind, mode, base };
 }
 
@@ -410,7 +513,7 @@ function parseArgs(argv) {
     else if (a === "--macos-copy") out.macosCopy = true;
     else if (a === "--help" || a === "-h") {
       console.log(
-        "usage: verify-packaged-e2e.mjs --version <ver> --run <label>:<main|task|diag|rerun>:<light|dark>:<base> [...] [--out <json>] [--min-width N] [--min-height N] [--macos-copy]",
+        "usage: verify-packaged-e2e.mjs --version <ver> --run <label>:<main|task|diag|rerun|resume>:<light|dark>:<base> [...] [--out <json>] [--min-width N] [--min-height N] [--macos-copy]",
       );
       process.exit(0);
     } else {

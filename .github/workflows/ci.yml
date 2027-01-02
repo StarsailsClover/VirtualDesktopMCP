@@ -128,7 +128,7 @@ jobs:
           TARGET="$GITHUB_WORKSPACE/target/release/vdmcp-target"
           test -x "$EXE"
           test -x "$TARGET"
-          OUT_DIR="$GITHUB_WORKSPACE/docs/evidence/alpha30-macos"
+          OUT_DIR="$GITHUB_WORKSPACE/docs/evidence/alpha31-macos"
           mkdir -p "$OUT_DIR"
           echo "app: $APP"
           run_smoke() {
@@ -147,11 +147,12 @@ jobs:
           run_smoke task-light prelude-task-e2e.js light
           run_smoke diag-light prelude-diagnostics-e2e.js light
           run_smoke rerun-light prelude-rerun-e2e.js light
-      - name: "Verify packaged monitor E2E reports (macOS, Alpha 28 copy + Alpha 29 diagnostics + Alpha 30 rerun checks)"
+          run_smoke resume-light prelude-resume-e2e.js light
+      - name: "Verify packaged monitor E2E reports (macOS, Alpha 28 copy + Alpha 29 diagnostics + Alpha 30 rerun + Alpha 31 resume checks)"
         working-directory: monitor
         run: |
           set -euo pipefail
-          OUT_DIR="$GITHUB_WORKSPACE/docs/evidence/alpha30-macos"
+          OUT_DIR="$GITHUB_WORKSPACE/docs/evidence/alpha31-macos"
           VERSION="$(node -p "require('./package.json').version")"
           node scripts/verify-packaged-e2e.mjs --version "$VERSION" \
             --macos-copy \
@@ -160,13 +161,14 @@ jobs:
             --run "task-light:task:light:$OUT_DIR/task-light" \
             --run "diag-light:diag:light:$OUT_DIR/diag-light" \
             --run "rerun-light:rerun:light:$OUT_DIR/rerun-light" \
+            --run "resume-light:resume:light:$OUT_DIR/resume-light" \
             --out "$OUT_DIR/report.json" | tee "$OUT_DIR/verify.log"
       - name: Upload packaged monitor E2E evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: macos-monitor-e2e
-          path: docs/evidence/alpha30-macos/
+          path: docs/evidence/alpha31-macos/
           if-no-files-found: warn
       - name: Upload packaged env evidence
         if: always()
