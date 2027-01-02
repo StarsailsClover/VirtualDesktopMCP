@@ -1601,13 +1601,57 @@ certificate status instead of claiming an unsigned build is signed.
   set_max_running_changes_the_cap_at_runtime` slept 1.5 s per plan, which under
   load finished before the later calls; now 4 s with 15 s waits.
 
+## Alpha 27 — packaged monitor end-to-end on macOS
+
+- No production code changes. New CI steps in the macOS job launch the packaged
+  unsigned arm64 `VirtualDesktopMCP.app` (`dist:mac -- --dir`, bundled
+  `Contents/Resources/bin/vdmcp-mcp` + `vdmcp-harness`) by direct exec with the
+  existing smoke hook (`VDMCP_MONITOR_SMOKE_OUT` / `_INFO` / `_PRELUDE` /
+  `_OPTS`) and the real renderer preludes: `prelude-e2e.js` in light
+  (`main-light`) and dark (`main-dark`) mode, and `prelude-task-e2e.js`
+  (`task-light`). Clicks go React → preload bridge → IPC → main process →
+  bundled binaries → macOS shared-desktop backend. Because the `.app` is
+  spawned directly (not via `open`), its children inherit the runner's
+  Accessibility + Screen Recording grants.
+- New `monitor/scripts/verify-packaged-e2e.mjs` (+ 9 unit tests in
+  `monitor/tests/verify-packaged-e2e.test.mjs`, monitor `npm test` 51/51):
+  parses the last `smoke prelude: {...}` line of `<base>.log`, the final
+  `window.__VDMCP_SMOKE__()` snapshot in `<base>.json` and `<base>.png` (PNG
+  magic + IHDR ≥ 1000×600); writes `report.json`, exits non-zero on failure.
+  Common checks: `log_has_prelude_line`, `prelude_ok`, `state_json`,
+  `state_bridge`, `state_version`, `png_signature`, `png_dimensions`,
+  `theme_matches_mode`. `main` adds `selected_desktop`, `windows`,
+  `shot_captured`, `controls`, 12 `step:` markers, `result_note`, dark adds
+  `dark_activity_tab`; `task` adds `task_id`, `task_desktop`, `task_state_open`,
+  `task_last_run`, `task_shot_captured`, `task_sse_connected`,
+  `task_sse_events`, 6 `step:` markers.
+- Run `53298758659` (commit `a07baf7`): all three jobs green first try (linux
+  1 m 7 s, windows 1 m 32 s, macos 3 m 20 s; macOS 26.7.3 `macos-26-arm64`
+  image `20261215.0569.1`); `packaged e2e: PASS 72/72 checks` —
+  `main-light` 25/25 (desktop `vdmcp-4099-0`, windows 1, shot 480×352,
+  `shot_seq: 4`, 5 controls incl. `Increment` AXButton, find score 100,
+  `invoke · 界面已变化`, live stage re-captures `Count: 1`), `main-dark` 26/26
+  (`theme:dark` + `tab:activity`, desktop `vdmcp-4321-0`, pid 4327), `task-light`
+  21/21 (harness `task-1` on `vdmcp-4625-0`, 6/6 in 1270 ms — launch 510 /
+  windows 0 / scan 29 / find 11 / act 704 / expect 13 — pid 4627 window `0x70`,
+  task shot 480×352, `sse_state: connected`, `sse_events: 9`,
+  `reconcile_count: 1`, history entry `ok:true 6/6 今天`). Screenshots
+  1120×688 (runner display clamp; the window asks for 1440×900).
+- `prelude-task-e2e.js` goal text is platform-neutral (`E2E：启动探针，点击
+  Increment 并确认 Count: 1`). Evidence: `docs/evidence/alpha27-macos/`;
+  design: `_devdocs/alpha27-macos-monitor-e2e.md`.
+- Cosmetic observation (not fixed): on macOS the actions drawer still shows
+  Windows-flavoured copy — launch path placeholder `exe 路径，如
+  C:\Windows\System32\notepad.e…`, launch button `在当前私有桌面启动`,
+  footer `UIA 就绪`.
+
 ## Next layers (not yet implemented)
 - macOS real-hardware verification (TCC grants for a user-facing app, DMG,
   Developer ID signing + notarization); the backend and the MCP / Harness
   end-to-end path run and pass on the GitHub macOS runner.
-- The packaged monitor actually driving a desktop end-to-end on macOS (its env
-  smoke only proves launch + version + server paths; the HTTP / attach flow it
-  uses is covered at the MCP level by `desktop http-smoke`).
+- Platform-neutral UI copy on macOS: the actions drawer still shows Windows
+  wording (launch path placeholder `exe 路径，如 C:\Windows\...`, launch button
+  `在当前私有桌面启动`, footer `UIA 就绪`).
 - Windows Authenticode signing: blocked on a trusted code-signing certificate
   (no cert in either machine's Windows stores, no cert file/secrets entry, no
   `WIN_CSC_LINK`/`CSC_LINK`); rerun `npm run dist:win` with `WIN_CSC_LINK` +

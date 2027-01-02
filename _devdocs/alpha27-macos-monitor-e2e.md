@@ -58,7 +58,7 @@ Common per run: `log_has_prelude_line`, `prelude_ok`, `state_json`,
 The verifier parses the **last** `smoke prelude: {...}` line of `<base>.log`
 (prelude return value), reads `<base>.json` (final state snapshot written by
 `electron/main.cjs`), and checks `<base>.png` magic + IHDR size. Totals on the
-runner: main-light 26 checks, main-dark 27, task-light 21 (74 in total).
+runner: main-light 25 checks, main-dark 26, task-light 21 (72 in total).
 
 ## 3. Risks / notes
 
@@ -83,8 +83,49 @@ runner: main-light 26 checks, main-dark 27, task-light 21 (74 in total).
 
 ## 4. Local verification
 
-_Pending._
+- Monitor: `npm test` **51/51** (42 existing + 9 new in
+  `tests/verify-packaged-e2e.test.mjs`: prelude-line parsing, PNG header parsing,
+  run-spec parsing, valid light/dark main runs, version/note/step/PNG-size
+  failures, missing files, valid task run with SSE, polling/0-event failure,
+  summary aggregation and CLI exit codes 0/1).
+- `npm run build` (tsc + vite) clean; `node --check` on the new verifier and the
+  edited `prelude-task-e2e.js` clean; `cargo check --workspace` clean with
+  version `26.0.0-alpha.27`; `.github/workflows/ci.yml` parsed with PyYAML after
+  the edit (an unquoted `: ` in the first step name was fixed before pushing).
+- The packaged macOS E2E itself cannot run on this Linux VM (no macOS backend,
+  no Electron packaged app); it is exercised by the macOS CI job below.
 
 ## 5. CI run
 
-_Pending._
+Run `53298758659` (commit `a07baf74d56cd50ca0436dd0064b0ba307cd16f7`) — all
+three jobs green on the first try: linux 1 m 7 s (12:40:55 → 12:42:02Z),
+windows 1 m 32 s (12:40:55 → 12:42:27Z), macos 3 m 20 s (12:45:56 → 12:49:16Z;
+queued about five minutes after the run started at 12:40:52Z; job
+`165059567883`, `macos-26-arm64` image `20261215.0569.1`, macOS 26.7.3 25G342).
+Release build 1 m 06 s; workspace tests 56; monitor 51/51; `doctor verdict: ok`;
+`macos smoke` / `mcp smoke` / `harness smoke` / `http smoke` PASS; packaged env
+smoke `ok: true` (`26.0.0-alpha.27`, packaged `arm64`).
+
+The new steps ran after the env smoke and **passed first try — TCC grants were
+inherited by the packaged app's children** (no "controls list never appears"
+timeout):
+
+- `main-light` **25/25**: desktop `vdmcp-4099-0`, `windows: 1`, live shot
+  480×352 (`shot_seq: 4`), 5 controls, drawer shown `Increment · AXButton
+  (119, 367) 142×34`, `invoke · 界面已变化`, packaged screenshot 1120×688
+  (101804 B).
+- `main-dark` **26/26**: `theme:dark` + `tab:activity`, desktop `vdmcp-4321-0`,
+  `windows: 1`, shot 480×352 (`shot_seq: 4`), 5 controls, `invoke · 界面已变化`;
+  activity log lines at 12:48:45–12:48:48 (launch pid 4327, screenshot 10203 B,
+  5 controls, match score 100, invoke changed); PNG 114487 B.
+- `task-light` **21/21**: task `task-1` on `vdmcp-4625-0`, state open, 6/6 ok in
+  1270 ms (launch 510 / windows 0 / scan 29 / find 11 / act 704 / expect 13),
+  pid 4627 window `0x70` (112), task shot 480×352, monitor harness link
+  `sse_state: connected`, `sse_events: 9`, `reconcile_count: 1`; history entry
+  `ok: true, executed: 6, total: 6, day: 今天`; PNG 76028 B.
+- Verifier: `packaged e2e: PASS 72/72 checks` (`report.json`, `verify.log`).
+
+Evidence: `docs/evidence/alpha27-macos/` (README with per-file bytes and
+SHA-256, 16 files + README). Cosmetic observation recorded there: the macOS
+drawer still shows Windows-flavoured copy (`exe 路径，如 C:\Windows\...`,
+`在当前私有桌面启动`, footer `UIA 就绪`).

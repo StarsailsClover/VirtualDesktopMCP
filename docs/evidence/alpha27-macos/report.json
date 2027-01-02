@@ -1,0 +1,268 @@
+{
+  "version": "26.0.0-alpha.27",
+  "passed": true,
+  "runs": 3,
+  "checks_total": 72,
+  "checks_failed": 0,
+  "summary": [
+    {
+      "label": "main-light",
+      "kind": "main",
+      "mode": "light",
+      "passed": true,
+      "checks_total": 25,
+      "checks_failed": []
+    },
+    {
+      "label": "main-dark",
+      "kind": "main",
+      "mode": "dark",
+      "passed": true,
+      "checks_total": 26,
+      "checks_failed": []
+    },
+    {
+      "label": "task-light",
+      "kind": "task",
+      "mode": "light",
+      "passed": true,
+      "checks_total": 21,
+      "checks_failed": []
+    }
+  ],
+  "details": [
+    {
+      "label": "main-light",
+      "kind": "main",
+      "mode": "light",
+      "base": "/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/docs/evidence/alpha27-macos/main-light",
+      "passed": true,
+      "total": 25,
+      "failed": [],
+      "checks": {
+        "log_has_prelude_line": true,
+        "prelude_ok": true,
+        "state_json": true,
+        "state_bridge": true,
+        "state_version": true,
+        "png_signature": true,
+        "png_dimensions": true,
+        "theme_matches_mode": true,
+        "selected_desktop": true,
+        "windows": true,
+        "shot_captured": true,
+        "controls": true,
+        "step:click:new-desktop": true,
+        "step:click:open-actions": true,
+        "step:click:launch": true,
+        "step:window-captured": true,
+        "step:drawer-closed": true,
+        "step:click:scan": true,
+        "step:controls-scanned": true,
+        "step:click:control-row": true,
+        "step:click:find": true,
+        "step:found": true,
+        "step:click:invoke": true,
+        "step:invoked": true,
+        "result_note": true
+      },
+      "steps": [
+        "click:new-desktop",
+        "click:open-actions",
+        "click:launch",
+        "window-captured",
+        "drawer-closed",
+        "click:scan",
+        "controls-scanned",
+        "click:control-row",
+        "click:find",
+        "found",
+        "click:invoke",
+        "invoked"
+      ],
+      "note": "invoke · 界面已变化",
+      "state": {
+        "theme": "light",
+        "version": "26.0.0-alpha.27",
+        "selected_desktop": "vdmcp-4099-0",
+        "windows": 1,
+        "shot": {
+          "width": 480,
+          "height": 352
+        },
+        "shot_seq": 4,
+        "controls": 5,
+        "task": {
+          "task_id": null,
+          "desktop": null,
+          "state": null,
+          "last_run": null,
+          "shot": null,
+          "sse_state": "unknown",
+          "sse_events": 0,
+          "reconcile_count": 0
+        }
+      },
+      "png": {
+        "width": 1120,
+        "height": 688,
+        "bytes": 101804
+      }
+    },
+    {
+      "label": "main-dark",
+      "kind": "main",
+      "mode": "dark",
+      "base": "/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/docs/evidence/alpha27-macos/main-dark",
+      "passed": true,
+      "total": 26,
+      "failed": [],
+      "checks": {
+        "log_has_prelude_line": true,
+        "prelude_ok": true,
+        "state_json": true,
+        "state_bridge": true,
+        "state_version": true,
+        "png_signature": true,
+        "png_dimensions": true,
+        "theme_matches_mode": true,
+        "selected_desktop": true,
+        "windows": true,
+        "shot_captured": true,
+        "controls": true,
+        "step:click:new-desktop": true,
+        "step:click:open-actions": true,
+        "step:click:launch": true,
+        "step:window-captured": true,
+        "step:drawer-closed": true,
+        "step:click:scan": true,
+        "step:controls-scanned": true,
+        "step:click:control-row": true,
+        "step:click:find": true,
+        "step:found": true,
+        "step:click:invoke": true,
+        "step:invoked": true,
+        "dark_activity_tab": true,
+        "result_note": true
+      },
+      "steps": [
+        "theme:dark",
+        "click:new-desktop",
+        "click:open-actions",
+        "click:launch",
+        "window-captured",
+        "drawer-closed",
+        "click:scan",
+        "controls-scanned",
+        "click:control-row",
+        "click:find",
+        "found",
+        "click:invoke",
+        "invoked",
+        "tab:activity"
+      ],
+      "note": "invoke · 界面已变化",
+      "state": {
+        "theme": "dark",
+        "version": "26.0.0-alpha.27",
+        "selected_desktop": "vdmcp-4321-0",
+        "windows": 1,
+        "shot": {
+          "width": 480,
+          "height": 352
+        },
+        "shot_seq": 4,
+        "controls": 5,
+        "task": {
+          "task_id": null,
+          "desktop": null,
+          "state": null,
+          "last_run": null,
+          "shot": null,
+          "sse_state": "unknown",
+          "sse_events": 0,
+          "reconcile_count": 0
+        }
+      },
+      "png": {
+        "width": 1120,
+        "height": 688,
+        "bytes": 114487
+      }
+    },
+    {
+      "label": "task-light",
+      "kind": "task",
+      "mode": "light",
+      "base": "/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/docs/evidence/alpha27-macos/task-light",
+      "passed": true,
+      "total": 21,
+      "failed": [],
+      "checks": {
+        "log_has_prelude_line": true,
+        "prelude_ok": true,
+        "state_json": true,
+        "state_bridge": true,
+        "state_version": true,
+        "png_signature": true,
+        "png_dimensions": true,
+        "theme_matches_mode": true,
+        "task_id": true,
+        "task_desktop": true,
+        "task_state_open": true,
+        "task_last_run": true,
+        "task_shot_captured": true,
+        "task_sse_connected": true,
+        "task_sse_events": true,
+        "step:click:task-start": true,
+        "step:task-started": true,
+        "step:click:task-run": true,
+        "step:task-run:6/6:ok": true,
+        "step:click:task-shot": true,
+        "step:task-shot": true
+      },
+      "steps": [
+        "theme:light",
+        "tab:task",
+        "click:task-start",
+        "task-started",
+        "click:task-run",
+        "task-run:6/6:ok",
+        "click:task-shot",
+        "task-shot"
+      ],
+      "note": null,
+      "state": {
+        "theme": "light",
+        "version": "26.0.0-alpha.27",
+        "selected_desktop": null,
+        "windows": 0,
+        "shot": null,
+        "shot_seq": 0,
+        "controls": null,
+        "task": {
+          "task_id": "task-1",
+          "desktop": "vdmcp-4625-0",
+          "state": "open",
+          "last_run": {
+            "executed": 6,
+            "total": 6,
+            "ok": true
+          },
+          "shot": {
+            "width": 480,
+            "height": 352
+          },
+          "sse_state": "connected",
+          "sse_events": 9,
+          "reconcile_count": 1
+        }
+      },
+      "png": {
+        "width": 1120,
+        "height": 688,
+        "bytes": 76028
+      }
+    }
+  ]
+}

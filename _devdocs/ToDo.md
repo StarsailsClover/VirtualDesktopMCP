@@ -376,3 +376,21 @@
 完成记录（2027-01-02，Alpha 26，版本 `26.0.0-alpha.26`）：无生产代码改动——新自测证明 macOS 注册表桌面的 `Desktop::open` + 实时 pid 列表重读、HTTP 传输守卫与会话生命周期、Harness 任务桌面被第三进程附着全部按设计工作。证据在 `docs/evidence/alpha26-macos/`（`http/http-report.json` 44/44，`task-1-1.png` 10065 B 为 `Count: 1`，`task-1-2.png` 10157 B 为 `Count: 2`）。
 
 局限：仍未在个人 Apple 硬件上运行；无 DMG、Developer ID 签名与公证；macOS 上打包版监视台端到端驱动桌面未覆盖（其 env 烟测只证明启动与版本/路径）；Windows Authenticode 仍阻塞于受信任证书。
+
+## v26.0 Alpha 27（macOS 打包版监视台端到端）
+
+- [x] 设计文档 `_devdocs/alpha27-macos-monitor-e2e.md`：范围（打包 `.app` 由真实 DOM prelude 驱动主流程浅色/深色与任务台）、检查矩阵、风险（TCC 归属、屏幕钳制、主题持久化、单实例锁）
+- [x] 新增 `monitor/scripts/verify-packaged-e2e.mjs`：解析 `<base>.log` 最后一条 `smoke prelude: {...}`、`<base>.json` 终态快照、`<base>.png` 头与尺寸（≥1000×600）；通用 8 项 + main 专属（桌面/窗口/截屏/控件/12 步标记/结果文案，深色加活动页签）+ task 专属（任务/桌面/状态/6/6/任务截屏/SSE 连接/事件数/6 步标记）；写 `report.json`，失败退出非零
+- [x] 新增 `monitor/tests/verify-packaged-e2e.test.mjs`（9 个单测：prelude 行解析、PNG 头、run 规格、浅/深主流程、版本/未变化/缺步/小图失败、缺文件、任务 SSE、轮询 0 事件失败、汇总与 CLI 退出码 0/1）；`npm test` 51/51
+- [x] CI macOS job：打包 env 烟测后依次运行打包版 `VirtualDesktopMCP.app` 的 `main-light`（`prelude-e2e.js` light）、`main-dark`（`prelude-e2e.js` dark）、`task-light`（`prelude-task-e2e.js` light），输出 `docs/evidence/alpha27-macos/`；新增校验步骤写 `report.json` / `verify.log`；新增 artifact `macos-monitor-e2e`
+- [x] `prelude-task-e2e.js` 目标文案改为平台中立（`E2E：启动探针，点击 Increment 并确认 Count: 1`）
+- [x] 版本升至 `26.0.0-alpha.27`（Cargo.toml / Cargo.lock 7 处 / monitor/package.json / package-lock 2 处 / mcp-client.cjs / harness-http.cjs）
+- [x] 本机验证：`npm test` 51/51、`npm run build` 通过、`node --check` 通过、`cargo check --workspace` 通过（版本 alpha.27）、PyYAML 解析工作流（修正步骤名中的未加引号冒号）
+- [x] CI 实跑首轮全绿：run `53298758659`（commit `a07baf74d56cd50ca0436dd0064b0ba307cd16f7`），linux 1 分 7 秒 / windows 1 分 32 秒 / macos 3 分 20 秒（12:45:56→12:49:16Z，排队约 5 分钟；job `165059567883`，macos-26-arm64 20261215.0569.1，macOS 26.7.3 25G342）；release 构建 1 分 06 秒、工作区测试 56、监视台 51/51、打包 env 烟测 `ok:true`（`26.0.0-alpha.27`，packaged arm64）；`doctor` ok、macos/mcp/harness/http smoke 全部 PASS；**`packaged e2e: PASS 72/72 checks`**：`main-light` 25/25（桌面 `vdmcp-4099-0`、windows 1、实时截屏 480×352、shot_seq 4、5 控件、`invoke · 界面已变化`、重截到 `Count: 1`）、`main-dark` 26/26（`theme:dark`、`tab:activity`、桌面 `vdmcp-4321-0`、探针 pid 4327）、`task-light` 21/21（`task-1` 于 `vdmcp-4625-0`，6/6 用时 1270 ms —— launch 510 / windows 0 / scan 29 / find 11 / act 704 / expect 13 —— pid 4627 窗口 0x70，任务截屏 480×352，`sse_state: connected`、`sse_events: 9`、`reconcile_count: 1`，历史 `ok:true 6/6 今天`）；打包应用子进程继承 runner 的 Accessibility + Screen Recording 授权
+- [x] 文档与证据：`_devdocs/alpha27-macos-monitor-e2e.md` §4/§5、`docs/evidence/alpha27-macos/README.md` 及 16 个证据文件、CHANGELOG、README EN/ZH、ARCHITECTURE、经验库
+
+完成记录（2027-01-02，Alpha 27，版本 `26.0.0-alpha.27`）：零生产代码改动——打包版 `.app` 用与 Windows 相同的真实渲染层 prelude 走通主流程（浅色/深色）与任务台，新增校验脚本与单测。证据在 `docs/evidence/alpha27-macos/`。
+
+观察（未修）：macOS 抽屉仍显示 Windows 风格文案（`exe 路径，如 C:\Windows\System32\notepad.e…`、`在当前私有桌面启动`、底部 `UIA 就绪`），仅观感问题；runner 屏幕把窗口钳到 1120×688。
+
+局限：仍未在个人 Apple 硬件上运行；无 DMG、Developer ID 签名与公证；Windows Authenticode 仍阻塞于受信任证书。
