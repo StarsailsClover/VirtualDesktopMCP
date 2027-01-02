@@ -20,6 +20,9 @@ import {
 } from "lucide-react";
 import type { ActResult, EnvInfo, FindResult, StatusInfo } from "../types";
 import type { ActionSection } from "./WindowStage";
+import { hostPlatform, platformCopy } from "../copy";
+
+const COPY = platformCopy(hostPlatform());
 
 export interface ActionsFocus {
   section: ActionSection;
@@ -342,7 +345,7 @@ export function Inspector(props: Props) {
               className="input mono"
               value={path}
               onChange={(e) => setPath(e.target.value)}
-              placeholder="exe 路径，如 C:\Windows\System32\notepad.exe"
+              placeholder={COPY.launchPlaceholder}
               aria-label="程序路径"
               disabled={!desktop}
               spellCheck={false}
@@ -364,14 +367,14 @@ export function Inspector(props: Props) {
               data-action="launch"
             >
               {launching ? <LoaderCircle size={14} className="spin" /> : <Rocket size={14} />}
-              {desktop ? "在当前私有桌面启动" : "先新建或选择一个桌面"}
+              {desktop ? COPY.launchButton : COPY.launchNoDesktop}
             </button>
           </form>
         </section>
       </div>
 
       <footer className="insp-foot">
-        <span>{status ? (status.uia_supported ? "UIA 就绪" : "UIA 不可用") : "—"}</span>
+        <span>{status ? (status.uia_supported ? COPY.engineReady : COPY.engineUnavailable) : "—"}</span>
         <span>
           {env ? `${env.platform} · Electron ${env.electron}` : "—"}
         </span>

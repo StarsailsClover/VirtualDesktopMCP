@@ -66,6 +66,7 @@
     { op: "expect", kind: "text", text: "Count: 1" },
   ];
   const planEl = await until("任务计划输入框", () => document.getElementById("vdmcp-task-plan"));
+  const planPlaceholder = planEl.getAttribute("placeholder") || "";
   setValue(planEl, JSON.stringify(plan, null, 2));
   await sleep(150);
 
@@ -145,5 +146,6 @@
     steps.push("tab:activity");
   }
 
-  return { ok: true, steps, runline, state: snapshot() };
+  const copy = { planPlaceholder, startTitle: startBtn.getAttribute("title") || "" };
+  return { ok: true, steps, runline, copy, state: snapshot() };
 })();

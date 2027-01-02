@@ -134,6 +134,17 @@
   steps.push("invoked");
 
   const note = document.querySelector(".inspector .result-note")?.textContent ?? "";
+  // Alpha 28: platform-sensitive copy actually rendered by the packaged app
+  // (checked by scripts/verify-packaged-e2e.mjs --macos-copy).
+  const clean = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+  const copy = {
+    launchPlaceholder: clean(pathInput.getAttribute("placeholder")),
+    launchButton: clean(launchBtn.textContent),
+    engine: clean(document.querySelector(".insp-foot span")?.textContent),
+    scanTitle: clean(scanBtn.getAttribute("title")),
+    sideNote: clean(document.querySelector(".side-note")?.textContent),
+    sideNoteTitle: clean(document.querySelector(".side-note")?.getAttribute("title")),
+  };
   const state = snapshot();
 
   // 5. 深色截图：切到「活动」标签展示操作日志（抽屉保持打开）
@@ -143,5 +154,5 @@
     steps.push("tab:activity");
   }
 
-  return { ok: true, steps, note, state };
+  return { ok: true, steps, note, copy, state };
 })();

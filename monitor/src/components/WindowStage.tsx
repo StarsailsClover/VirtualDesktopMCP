@@ -16,10 +16,12 @@ import {
 import type { Control, DesktopInfo, ShotMeta, WindowInfo } from "../types";
 import { hwndHex, shortTitle } from "../api";
 
+import { hostPlatform, platformCopy } from "../copy";
+
 // Shortcut hint follows the host convention: ⌘ K on macOS, Ctrl K elsewhere.
-const IS_MAC =
-  typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent || "");
+const IS_MAC = hostPlatform() === "darwin";
 const PALETTE_HINT = IS_MAC ? "⌘ K" : "Ctrl K";
+const COPY = platformCopy(hostPlatform());
 
 export interface ShotState {
   url: string;
@@ -158,7 +160,7 @@ export function WindowStage(props: Props) {
       {!error && !platformSupported && (
         <div className="banner banner-warn" role="status">
           <CircleAlert size={14} />
-          <span>当前系统不支持私有桌面（仅支持 Windows）。</span>
+          <span>{COPY.unsupportedBanner}</span>
         </div>
       )}
 
@@ -168,11 +170,11 @@ export function WindowStage(props: Props) {
             <span className="empty-icon" aria-hidden="true">
               <Monitor size={18} />
             </span>
-            <h3 className="empty-title">还没有私有桌面</h3>
-            <p className="empty-text">供 Agent 启动程序并操作窗口，不占用你的主桌面。</p>
+            <h3 className="empty-title">{COPY.stageEmptyTitle}</h3>
+            <p className="empty-text">{COPY.stageAgentText}</p>
             <button type="button" className="btn btn-primary" onClick={onNewDesktop} disabled={busy === "open"}>
               {busy === "open" ? <LoaderCircle size={14} className="spin" /> : <Monitor size={14} />}
-              新建私有桌面
+              {COPY.newDesktop}
             </button>
           </div>
         ) : loadingWindows && !shot ? (
@@ -186,7 +188,7 @@ export function WindowStage(props: Props) {
               <AppWindow size={18} />
             </span>
             <h3 className="empty-title">桌面里还没有窗口</h3>
-            <p className="empty-text">在「操作」中启动程序，窗口只会出现在这个私有桌面里。</p>
+            <p className="empty-text">{COPY.stageNoWindowText}</p>
             <button type="button" className="btn" onClick={onFocusLaunch}>
               <Play size={13} />
               启动程序

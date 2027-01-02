@@ -8,6 +8,9 @@ import type { ActivityItem, ActivityKind, Control, TaskTab } from "../types";
 import { fmtTime } from "../api";
 import { TaskPanel } from "./TaskPanel";
 import { controlStateText, type ShotState } from "./WindowStage";
+import { hostPlatform, platformCopy } from "../copy";
+
+const COPY = platformCopy(hostPlatform());
 
 interface Props {
   desktop: string | null;
@@ -126,7 +129,7 @@ export function Dock(props: Props) {
             onClick={onScan}
             disabled={!hwnd || scanning}
             data-action="scan"
-            title="扫描控件（UIA）"
+            title={COPY.scanTitle}
             aria-label="扫描控件"
           >
             {scanning ? <LoaderCircle size={15} className="spin" /> : <ScanSearch size={15} />}
@@ -142,7 +145,7 @@ export function Dock(props: Props) {
             controls.length === 0 ? (
               <div className="dock-empty">
                 <Info size={14} />
-                这个窗口没有可访问的 UIA 控件。
+                {COPY.scanEmpty}
               </div>
             ) : (
               <>

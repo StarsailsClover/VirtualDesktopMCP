@@ -53,6 +53,9 @@ import type {
 } from "../types";
 
 /** Alpha 13: how often the task console polls `vd_task_status {}` while a plan runs (SSE fallback). */
+import { hostPlatform, platformCopy } from "../copy";
+
+const COPY = platformCopy(hostPlatform());
 const POLL_INTERVAL_MS = 300;
 /** Alpha 20: safety reconciliation cadence while the harness SSE stream is connected. */
 const RECONCILE_INTERVAL_MS = 5000;
@@ -201,7 +204,7 @@ interface TaskShot {
   saved?: string;
 }
 
-const PLAN_PLACEHOLDER = '例如：[{"op":"launch","path":"C:\\\\path\\\\to\\\\app.exe"},{"op":"scan"}]';
+const PLAN_PLACEHOLDER = COPY.planPlaceholder;
 
 /** Tool errors from vd_task_run / vd_task_step carry the JSON payload as text. */
 function parseToolPayload(message: string): Record<string, unknown> | null {
@@ -650,7 +653,7 @@ export function TaskPanel({
     selectedRef.current = t.task_id;
     setSelectedId(t.task_id);
     setTasks((prev) => [...prev, t]);
-    onLog("ok", `任务 ${t.task_id} 已开始（私有桌面 ${t.desktop}）`);
+    onLog("ok", `任务 ${t.task_id} 已开始（${COPY.desktopNoun} ${t.desktop}）`);
     await refresh(t.task_id, true, false);
     onTasksChanged();
   }
@@ -1465,7 +1468,7 @@ export function TaskPanel({
                   data-action="task-start"
                   onClick={() => void handleStart()}
                   disabled={!!busy}
-                  title="让内嵌 Harness 新建一个私有桌面并开始新任务（可同时存在多个任务）"
+                  title={`让内嵌 Harness 新建一个${COPY.desktopNoun}并开始新任务（可同时存在多个任务）`}
                 >
                   {busy === "start" ? <LoaderCircle size={13} className="spin" /> : <Play size={13} />}
                   开始任务

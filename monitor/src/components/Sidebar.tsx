@@ -5,6 +5,9 @@
 
 import { Link2, LoaderCircle, Monitor, Moon, Plus, RefreshCw, Sun, Unplug, X } from "lucide-react";
 import type { EnvInfo, DesktopInfo, StatusInfo, TaskInfo } from "../types";
+import { hostPlatform, platformCopy } from "../copy";
+
+const COPY = platformCopy(hostPlatform());
 export type Theme = "light" | "dark";
 
 interface Props {
@@ -53,7 +56,7 @@ export function Sidebar(props: Props) {
   const pendingTasks = tasks.filter((t) => t.desktop && !attachedNames.has(t.desktop));
 
   return (
-    <aside className="rail sidebar" aria-label="私有桌面">
+    <aside className="rail sidebar" aria-label={COPY.desktopNoun}>
       <div className="side-brand">
         <span className="brand-mark" aria-hidden="true">
           <Monitor size={15} strokeWidth={1.8} />
@@ -74,8 +77,8 @@ export function Sidebar(props: Props) {
               onClick={onNew}
               data-action="new-desktop"
               disabled={creating || closing}
-              title="新建私有桌面"
-              aria-label="新建私有桌面"
+              title={COPY.newDesktop}
+              aria-label={COPY.newDesktop}
             >
               {creating ? <LoaderCircle size={15} className="spin" /> : <Plus size={15} />}
             </button>
@@ -83,7 +86,7 @@ export function Sidebar(props: Props) {
 
           <div className="desktop-list" role="listbox" aria-label="桌面列表">
             {desktops.length === 0 ? (
-              <p className="side-empty">还没有私有桌面。</p>
+              <p className="side-empty">{COPY.noDesktops}</p>
             ) : (
               desktops.map((d) => {
                 const active = d.name === selected;
@@ -161,8 +164,8 @@ export function Sidebar(props: Props) {
       </div>
 
       <div className="side-foot">
-        <p className="side-note" title="私有桌面只隔离窗口的输入与可见性，不是安全沙箱；不会占用你主桌面的鼠标和键盘。">
-          隔离输入与可见性，非安全沙箱
+        <p className="side-note" title={COPY.isolationNote}>
+          {COPY.isolationShort}
         </p>
         <div className="side-foot-row">
           <span className="side-status" role="status" aria-live="polite" title={error ?? status?.server ?? undefined}>

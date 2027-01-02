@@ -14,7 +14,11 @@
 //
 //   node scripts/verify-packaged-e2e.mjs --version <appVersion> \
 //        --run <label>:<main|task>:<light|dark>:<base path without extension>... \
-//        [--out <summary.json>] [--min-width 1000] [--min-height 600]
+//        [--out <summary.json>] [--min-width 1000] [--min-height 600] [--macos-copy]
+//
+// Alpha 28: --macos-copy additionally asserts the macOS platform copy captured
+// by the preludes (no Windows-only "私有桌面" / UIA / .exe / C:\ wording; AX
+// engine labels; shared-desktop-session note; POSIX path examples).
 //
 // Exits non-zero if any check fails.
 
@@ -140,6 +144,18 @@ export function verifyRun(run, version, opts = {}) {
     for (const step of MAIN_STEPS) add(`step:${step}`, steps.includes(step));
     if (mode === "dark") add("dark_activity_tab", steps.includes("tab:activity"));
     add("result_note", typeof prelude?.note === "string" && prelude.note.includes("已变化"));
+    if (opts.macosCopy) {
+      const copy = prelude?.copy ?? {};
+      const fields = ["launchPlaceholder", "launchButton", "engine", "scanTitle", "sideNote", "sideNoteTitle"];
+      const all = fields.map((k) => copy[k]).filter((v) => typeof v === "string").join("\n");
+      add("copy_fields", fields.every((k) => typeof copy[k] === "string" && copy[k].length > 0));
+      add("copy_no_windows_wording", all.length > 0 && !/私有桌面|UIA|exe 路径|C:\\|\.exe/i.test(all));
+      add("copy_launch_placeholder_macos", /^程序路径，如 \/usr\/bin\//.test(copy.launchPlaceholder ?? ""));
+      add("copy_launch_button_macos", (copy.launchButton ?? "").includes("在当前桌面会话启动"));
+      add("copy_engine_ax", (copy.engine ?? "").includes("AX 就绪"));
+      add("copy_scan_title_ax", (copy.scanTitle ?? "").includes("AX"));
+      add("copy_side_note_shared", (copy.sideNote ?? "").includes("共享桌面会话") && (copy.sideNoteTitle ?? "").includes("共享桌面会话"));
+    }
   } else if (kind === "task") {
     const task = state?.task ?? {};
     add("task_id", typeof task.task_id === "string" && task.task_id.length > 0);
@@ -153,6 +169,12 @@ export function verifyRun(run, version, opts = {}) {
     add("task_sse_connected", task.sse_state === "connected");
     add("task_sse_events", Number(task.sse_events) >= 1);
     for (const step of TASK_STEPS) add(`step:${step}`, steps.includes(step));
+    if (opts.macosCopy) {
+      const copy = prelude?.copy ?? {};
+      const plan = copy.planPlaceholder ?? "";
+      add("copy_plan_placeholder_macos", plan.includes("/usr/bin/say") && !/app\.exe|C:\\|\.exe/i.test(plan));
+      add("copy_task_start_title_session", (copy.startTitle ?? "").includes("桌面会话") && !(copy.startTitle ?? "").includes("私有桌面"));
+    }
   } else {
     add("known_kind", false);
   }
@@ -170,6 +192,7 @@ export function verifyRun(run, version, opts = {}) {
     checks,
     steps,
     note: typeof prelude?.note === "string" ? prelude.note : null,
+    copy: prelude?.copy && typeof prelude.copy === "object" ? prelude.copy : null,
     state: state
       ? {
           theme: state.theme,
@@ -229,7 +252,7 @@ export function summarize(results, version) {
 }
 
 function parseArgs(argv) {
-  const out = { version: "", runs: [], out: null, minWidth: 1000, minHeight: 600 };
+  const out = { version: "", runs: [], out: null, minWidth: 1000, minHeight: 600, macosCopy: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--version") out.version = argv[++i] ?? "";
@@ -237,9 +260,10 @@ function parseArgs(argv) {
     else if (a === "--out") out.out = argv[++i] ?? null;
     else if (a === "--min-width") out.minWidth = Number(argv[++i]) || 1000;
     else if (a === "--min-height") out.minHeight = Number(argv[++i]) || 600;
+    else if (a === "--macos-copy") out.macosCopy = true;
     else if (a === "--help" || a === "-h") {
       console.log(
-        "usage: verify-packaged-e2e.mjs --version <ver> --run <label>:<main|task>:<light|dark>:<base> [...] [--out <json>] [--min-width N] [--min-height N]",
+        "usage: verify-packaged-e2e.mjs --version <ver> --run <label>:<main|task>:<light|dark>:<base> [...] [--out <json>] [--min-width N] [--min-height N] [--macos-copy]",
       );
       process.exit(0);
     } else {
@@ -269,7 +293,9 @@ function main() {
     }
     runs.push(parsed);
   }
-  const results = runs.map((r) => verifyRun(r, args.version, { minWidth: args.minWidth, minHeight: args.minHeight }));
+  const results = runs.map((r) =>
+    verifyRun(r, args.version, { minWidth: args.minWidth, minHeight: args.minHeight, macosCopy: args.macosCopy }),
+  );
   for (const r of results) {
     const mark = r.passed ? "PASS" : "FAIL";
     console.log(`packaged e2e ${r.label}: ${mark} (${r.total - r.failed.length}/${r.total} checks)`);

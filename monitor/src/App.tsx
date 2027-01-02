@@ -27,6 +27,7 @@ import { Dock } from "./components/Dock";
 import { Inspector, type ActionsFocus } from "./components/Inspector";
 import { CommandPalette, type PaletteCommand } from "./components/CommandPalette";
 import { getTaskSnapshot } from "./components/TaskPanel";
+import { hostPlatform, platformCopy } from "./copy";
 import "./styles/tokens.css";
 import "./styles/app.css";
 
@@ -34,6 +35,7 @@ const THEME_KEY = "vdmcp-monitor-theme";
 const LIVE_KEY = "vdmcp-monitor-live";
 /** Alpha 10 live refresh: how often the stage quietly re-polls windows + frame. */
 const LIVE_INTERVAL_MS = 1200;
+const COPY = platformCopy(hostPlatform());
 
 function initialLive(): boolean {
   try {
@@ -313,7 +315,7 @@ export default function App() {
         setControls(null);
         setFind(null);
         setLastAct(null);
-        pushLog("info", "状态已刷新，当前没有私有桌面");
+        pushLog("info", `状态已刷新，当前没有${COPY.desktopNoun}`);
       }
       return;
     }
@@ -349,7 +351,7 @@ export default function App() {
       pushLog("err", `新建桌面失败：${errText(r)}`);
       return;
     }
-    pushLog("ok", `已创建私有桌面 ${r.data.desktop}`);
+    pushLog("ok", `已创建${COPY.desktopNoun} ${r.data.desktop}`);
     await refreshStatusOnly();
     await selectDesktop(r.data.desktop);
   }
@@ -637,7 +639,7 @@ export default function App() {
     {
       id: "new-desktop",
       group: "操作",
-      label: "新建私有桌面",
+      label: COPY.newDesktop,
       icon: "plus",
       keywords: "new create desktop open 桌面",
       run: () => void handleNewDesktop(),

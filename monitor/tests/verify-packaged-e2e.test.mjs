@@ -16,7 +16,7 @@ import { parsePreludeLine, parseRunSpec, pngInfo, verifyRun, summarize } from ".
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const script = path.join(here, "..", "scripts", "verify-packaged-e2e.mjs");
-const VERSION = "26.0.0-alpha.27";
+const VERSION = "26.0.0-alpha.28";
 
 function pngBuffer(width, height) {
   const b = Buffer.alloc(33);
@@ -90,10 +90,11 @@ function taskState(mode, over = {}) {
   };
 }
 
-function writeRun(dir, label, { state, steps, note, pngWidth = 1120, pngHeight = 688, extraLog = "" }) {
+function writeRun(dir, label, { state, steps, note, copy, pngWidth = 1120, pngHeight = 688, extraLog = "" }) {
   const base = path.join(dir, label);
   const prelude = { ok: true, steps };
   if (note !== undefined) prelude.note = note;
+  if (copy !== undefined) prelude.copy = copy;
   fs.writeFileSync(base + ".log", `app started\nsmoke prelude: ${JSON.stringify(prelude)}\n${extraLog}`, "utf8");
   fs.writeFileSync(base + ".json", JSON.stringify(state), "utf8");
   fs.writeFileSync(base + ".png", pngBuffer(pngWidth, pngHeight));
@@ -265,4 +266,117 @@ test("summarize aggregates run results; CLI exits 0 on pass and 1 on failure", (
   );
   assert.equal(badCli.status, 1);
   assert.match(badCli.stdout, /state_version/);
+});
+
+const MACOS_MAIN_COPY = {
+  launchPlaceholder: "程序路径，如 /usr/bin/say",
+  launchButton: "在当前桌面会话启动",
+  engine: "AX 就绪 darwin · Electron 39.0.0",
+  scanTitle: "扫描控件（AX）",
+  sideNote: "共享桌面会话，非安全沙箱",
+  sideNoteTitle:
+    "macOS 使用当前用户的共享桌面会话：窗口会出现在你可见的桌面上，不做输入与可见性隔离，也不是安全沙箱。",
+};
+
+const WINDOWS_MAIN_COPY = {
+  launchPlaceholder: "exe 路径，如 C:\\Windows\\System32\\notepad.exe",
+  launchButton: "在当前私有桌面启动",
+  engine: "UIA 就绪 win32 · Electron 39.0.0",
+  scanTitle: "扫描控件（UIA）",
+  sideNote: "隔离输入与可见性，非安全沙箱",
+  sideNoteTitle: "私有桌面只隔离窗口的输入与可见性，不是安全沙箱；不会占用你主桌面的鼠标和键盘。",
+};
+
+test("macos-copy: macOS copy passes and Windows wording is rejected", () => {
+  const dir = tmpDir();
+  const macBase = writeRun(dir, "main-mac", {
+    state: mainState("light"),
+    steps: MAIN_STEPS,
+    note: "invoke · 界面已变化",
+    copy: MACOS_MAIN_COPY,
+  });
+  const off = verifyRun({ label: "main-mac", kind: "main", mode: "light", base: macBase }, VERSION);
+  assert.equal(off.passed, true, `without --macos-copy failed: ${off.failed.join(", ")}`);
+  assert.equal(off.checks.copy_fields, undefined);
+  const mac = verifyRun({ label: "main-mac", kind: "main", mode: "light", base: macBase }, VERSION, { macosCopy: true });
+  assert.equal(mac.passed, true, `macos-copy failed: ${mac.failed.join(", ")}`);
+  for (const name of [
+    "copy_fields",
+    "copy_no_windows_wording",
+    "copy_launch_placeholder_macos",
+    "copy_launch_button_macos",
+    "copy_engine_ax",
+    "copy_scan_title_ax",
+    "copy_side_note_shared",
+  ]) {
+    assert.equal(mac.checks[name], true, name);
+  }
+  assert.deepEqual(mac.copy, MACOS_MAIN_COPY);
+
+  const winBase = writeRun(dir, "main-win-copy", {
+    state: mainState("light"),
+    steps: MAIN_STEPS,
+    note: "invoke · 界面已变化",
+    copy: WINDOWS_MAIN_COPY,
+  });
+  const win = verifyRun({ label: "main-win-copy", kind: "main", mode: "light", base: winBase }, VERSION, { macosCopy: true });
+  assert.equal(win.passed, false);
+  for (const name of [
+    "copy_no_windows_wording",
+    "copy_launch_placeholder_macos",
+    "copy_launch_button_macos",
+    "copy_engine_ax",
+    "copy_scan_title_ax",
+    "copy_side_note_shared",
+  ]) {
+    assert.equal(win.checks[name], false, name);
+  }
+
+  const noCopyBase = writeRun(dir, "main-no-copy", {
+    state: mainState("light"),
+    steps: MAIN_STEPS,
+    note: "invoke · 界面已变化",
+  });
+  const noCopy = verifyRun({ label: "main-no-copy", kind: "main", mode: "light", base: noCopyBase }, VERSION, { macosCopy: true });
+  assert.equal(noCopy.passed, false);
+  assert.equal(noCopy.checks.copy_fields, false);
+  assert.equal(noCopy.copy, null);
+});
+
+test("macos-copy: task run checks the plan placeholder and task-start title", () => {
+  const dir = tmpDir();
+  const macBase = writeRun(dir, "task-mac", {
+    state: taskState("light"),
+    steps: TASK_STEPS,
+    copy: {
+      planPlaceholder: '例如：[{"op":"launch","path":"/usr/bin/say"},{"op":"scan"}]',
+      startTitle: "让内嵌 Harness 新建一个桌面会话并开始新任务（可同时存在多个任务）",
+    },
+  });
+  const mac = verifyRun({ label: "task-mac", kind: "task", mode: "light", base: macBase }, VERSION, { macosCopy: true });
+  assert.equal(mac.passed, true, `macos-copy failed: ${mac.failed.join(", ")}`);
+  assert.equal(mac.checks.copy_plan_placeholder_macos, true);
+  assert.equal(mac.checks.copy_task_start_title_session, true);
+
+  const winBase = writeRun(dir, "task-win-copy", {
+    state: taskState("light"),
+    steps: TASK_STEPS,
+    copy: {
+      planPlaceholder: '例如：[{"op":"launch","path":"C:\\\\path\\\\to\\\\app.exe"},{"op":"scan"}]',
+      startTitle: "让内嵌 Harness 新建一个私有桌面并开始新任务（可同时存在多个任务）",
+    },
+  });
+  const win = verifyRun({ label: "task-win-copy", kind: "task", mode: "light", base: winBase }, VERSION, { macosCopy: true });
+  assert.equal(win.passed, false);
+  assert.equal(win.checks.copy_plan_placeholder_macos, false);
+  assert.equal(win.checks.copy_task_start_title_session, false);
+  assert.deepEqual(win.failed.sort(), ["copy_plan_placeholder_macos", "copy_task_start_title_session"]);
+
+  const cli = spawnSync(
+    process.execPath,
+    [script, "--version", VERSION, "--macos-copy", "--run", `task-mac:task:light:${macBase}`],
+    { encoding: "utf8" },
+  );
+  assert.equal(cli.status, 0, cli.stderr + cli.stdout);
+  assert.match(cli.stdout, /packaged e2e: PASS/);
 });

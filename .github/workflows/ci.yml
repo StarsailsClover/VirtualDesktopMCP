@@ -128,7 +128,7 @@ jobs:
           TARGET="$GITHUB_WORKSPACE/target/release/vdmcp-target"
           test -x "$EXE"
           test -x "$TARGET"
-          OUT_DIR="$GITHUB_WORKSPACE/docs/evidence/alpha27-macos"
+          OUT_DIR="$GITHUB_WORKSPACE/docs/evidence/alpha28-macos"
           mkdir -p "$OUT_DIR"
           echo "app: $APP"
           run_smoke() {
@@ -145,13 +145,14 @@ jobs:
           run_smoke main-light prelude-e2e.js light
           run_smoke main-dark prelude-e2e.js dark
           run_smoke task-light prelude-task-e2e.js light
-      - name: Verify packaged monitor E2E reports (macOS)
+      - name: "Verify packaged monitor E2E reports (macOS, Alpha 28 copy checks)"
         working-directory: monitor
         run: |
           set -euo pipefail
-          OUT_DIR="$GITHUB_WORKSPACE/docs/evidence/alpha27-macos"
+          OUT_DIR="$GITHUB_WORKSPACE/docs/evidence/alpha28-macos"
           VERSION="$(node -p "require('./package.json').version")"
           node scripts/verify-packaged-e2e.mjs --version "$VERSION" \
+            --macos-copy \
             --run "main-light:main:light:$OUT_DIR/main-light" \
             --run "main-dark:main:dark:$OUT_DIR/main-dark" \
             --run "task-light:task:light:$OUT_DIR/task-light" \
@@ -161,7 +162,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: macos-monitor-e2e
-          path: docs/evidence/alpha27-macos/
+          path: docs/evidence/alpha28-macos/
           if-no-files-found: warn
       - name: Upload packaged env evidence
         if: always()
