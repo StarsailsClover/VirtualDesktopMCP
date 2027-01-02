@@ -50,6 +50,19 @@ const K_CG_EVENT_MOUSE_MOVED: u32 = 5;
 const K_CG_MOUSE_BUTTON_LEFT: u32 = 0;
 const K_CG_MOUSE_BUTTON_RIGHT: u32 = 1;
 
+// CGEventPostToPid skips the window server, so AppKit drops pointer events that
+// carry no window address. The undocumented fields 51/58 plus the HID source
+// state relabel (45) are what make background clicks land; see
+// `stamp_window_event`.
+const K_CG_EVENT_SOURCE_STATE_PRIVATE: i32 = -1;
+const K_CG_EVENT_SOURCE_STATE_HID: i64 = 1;
+const K_CG_EVENT_TARGET_PID_FIELD: u32 = 40;
+const K_CG_EVENT_SOURCE_STATE_FIELD: u32 = 45;
+const K_CG_EVENT_TARGET_WINDOW_FIELD: u32 = 51;
+const K_CG_EVENT_WINDOW_ROUTING_FIELD: u32 = 58;
+const K_CG_MOUSE_WINDOW_UNDER_POINTER_FIELD: u32 = 91;
+const K_CG_MOUSE_WINDOW_HANDLER_FIELD: u32 = 92;
+
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 struct CGPoint {
@@ -102,6 +115,9 @@ unsafe extern "C" {
     fn CGEventCreateKeyboardEvent(source: CFTypeRef, virtual_key: u16, key_down: bool) -> CFTypeRef;
     fn CGEventKeyboardSetUnicodeString(event: CFTypeRef, string_length: usize, unicode_string: *const u16);
     fn CGEventPostToPid(pid: i32, event: CFTypeRef);
+    fn CGEventSourceCreate(state_id: i32) -> CFTypeRef;
+    fn CGEventSetIntegerValueField(event: CFTypeRef, field: u32, value: i64);
+    fn CGEventSetFlags(event: CFTypeRef, flags: u64);
     fn CGPreflightScreenCaptureAccess() -> bool;
 }
 
@@ -560,14 +576,22 @@ impl Desktop {
     fn post_mouse(&self, hwnd: i64, x: i32, y: i32, events: &[(u32, u32)]) -> Result<()> {
         let win = self.window_by_id(hwnd)?;
         let point = CGPoint { x: f64::from(win.rect.left) + f64::from(x), y: f64::from(win.rect.top) + f64::from(y) };
-        for &(kind, button) in events {
-            unsafe {
-                let ev = CGEventCreateMouseEvent(std::ptr::null(), kind, point, button);
+        unsafe {
+            let source = CGEventSourceCreate(K_CG_EVENT_SOURCE_STATE_PRIVATE);
+            for &(kind, button) in events {
+                let ev = CGEventCreateMouseEvent(source, kind, point, button);
                 if ev.is_null() {
+                    if !source.is_null() {
+                        CFRelease(source);
+                    }
                     return Err(CoreError::Platform(format!("CGEventCreateMouseEvent({kind}) returned null")));
                 }
+                stamp_window_event(ev, win.pid, win.hwnd);
                 CGEventPostToPid(win.pid as i32, ev);
                 CFRelease(ev);
+            }
+            if !source.is_null() {
+                CFRelease(source);
             }
         }
         Ok(())
@@ -596,15 +620,24 @@ impl Desktop {
 
     fn post_key_unicode(&self, hwnd: i64, units: &[u16]) -> Result<()> {
         let win = self.window_by_id(hwnd)?;
-        for down in [true, false] {
-            unsafe {
-                let ev = CGEventCreateKeyboardEvent(std::ptr::null(), 0, down);
+        unsafe {
+            let source = CGEventSourceCreate(K_CG_EVENT_SOURCE_STATE_PRIVATE);
+            for down in [true, false] {
+                let ev = CGEventCreateKeyboardEvent(source, 0, down);
                 if ev.is_null() {
+                    if !source.is_null() {
+                        CFRelease(source);
+                    }
                     return Err(CoreError::Platform("CGEventCreateKeyboardEvent returned null".into()));
                 }
                 CGEventKeyboardSetUnicodeString(ev, units.len(), units.as_ptr());
+                CGEventSetFlags(ev, 0);
+                CGEventSetIntegerValueField(ev, K_CG_EVENT_TARGET_PID_FIELD, i64::from(win.pid));
                 CGEventPostToPid(win.pid as i32, ev);
                 CFRelease(ev);
+            }
+            if !source.is_null() {
+                CFRelease(source);
             }
         }
         Ok(())
@@ -634,12 +667,21 @@ impl Desktop {
         let code = keycode(key).ok_or_else(|| CoreError::InvalidInput(format!("unknown key name: {key:?}")))?;
         let win = self.window_by_id(hwnd)?;
         unsafe {
-            let ev = CGEventCreateKeyboardEvent(std::ptr::null(), code, down);
+            let source = CGEventSourceCreate(K_CG_EVENT_SOURCE_STATE_PRIVATE);
+            let ev = CGEventCreateKeyboardEvent(source, code, down);
             if ev.is_null() {
+                if !source.is_null() {
+                    CFRelease(source);
+                }
                 return Err(CoreError::Platform("CGEventCreateKeyboardEvent returned null".into()));
             }
+            CGEventSetFlags(ev, 0);
+            CGEventSetIntegerValueField(ev, K_CG_EVENT_TARGET_PID_FIELD, i64::from(win.pid));
             CGEventPostToPid(win.pid as i32, ev);
             CFRelease(ev);
+            if !source.is_null() {
+                CFRelease(source);
+            }
         }
         Ok(())
     }
@@ -655,6 +697,31 @@ impl Desktop {
         } else {
             Err(CoreError::Platform(format!("kill({pid}, SIGKILL): {}", std::io::Error::last_os_error())))
         }
+    }
+}
+
+/// Address a pointer event to one window of one process.
+///
+/// `CGEventPostToPid` bypasses the window server, so AppKit has no window to
+/// deliver the event to unless the event names it. Measured against a
+/// background AppKit app on macOS 26:
+///
+/// * fields 51 (target window number) and 58 (window-addressed routing) must
+///   both be set; either alone or neither delivers nothing;
+/// * fields 40 (target pid), 91/92 (window under pointer / window able to
+///   handle the event) round out the documented-adjacent address;
+/// * field 45 must be relabelled to the HID system state: a private event
+///   source stamps its own state id that the receiver cannot resolve, and the
+///   event is dropped;
+/// * the event location stays global top-left screen coordinates.
+unsafe fn stamp_window_event(event: CFTypeRef, pid: u32, window_id: i64) {
+    unsafe {
+        CGEventSetIntegerValueField(event, K_CG_EVENT_TARGET_PID_FIELD, i64::from(pid));
+        CGEventSetIntegerValueField(event, K_CG_EVENT_SOURCE_STATE_FIELD, K_CG_EVENT_SOURCE_STATE_HID);
+        CGEventSetIntegerValueField(event, K_CG_EVENT_TARGET_WINDOW_FIELD, window_id);
+        CGEventSetIntegerValueField(event, K_CG_EVENT_WINDOW_ROUTING_FIELD, 1);
+        CGEventSetIntegerValueField(event, K_CG_MOUSE_WINDOW_UNDER_POINTER_FIELD, window_id);
+        CGEventSetIntegerValueField(event, K_CG_MOUSE_WINDOW_HANDLER_FIELD, window_id);
     }
 }
 

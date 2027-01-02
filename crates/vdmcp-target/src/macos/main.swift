@@ -27,6 +27,9 @@ func logLine(_ s: String) {
 final class TargetView: NSView {
     override var acceptsFirstResponder: Bool { return true }
 
+    // Deliver the click even when the window is not key yet (background input).
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { return true }
+
     override func draw(_ dirtyRect: NSRect) {
         NSColor(calibratedRed: 0.176, green: 0.416, blue: 0.310, alpha: 1.0).setFill()
         bounds.fill()
