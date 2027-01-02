@@ -341,7 +341,8 @@ desktop without taking ownership:
   `target/release/{vdmcp-mcp,vdmcp-harness}[.exe]` to `resources/bin/`.
   Targets: Windows NSIS x64 (assisted installer, choosable directory, desktop
   shortcut), Linux AppImage (`virtualdesktopmcp`, `virtualdesktopmcp.desktop`),
-  macOS dmg (config only). Output goes to `monitor/release/` (git-ignored).
+  macOS dmg (config only at Alpha 9; Alpha 23 adds an unsigned `--dir` app
+  build in CI). Output goes to `monitor/release/` (git-ignored).
 - **Icon.** `monitor/scripts/make-icon.py` draws a white rounded tile with the
   Lucide `monitor` glyph (`#111111`, stroke 2, 4× supersampling) into
   `monitor/build/icon.svg|png|ico` and `monitor/electron/icon.png` (runtime
@@ -1475,14 +1476,39 @@ certificate status instead of claiming an unsigned build is signed.
   `packaged:true`. Evidence: `docs/evidence/alpha22/README.md`; design record:
   `_devdocs/alpha22-release.md`.
 
+## Alpha 23 — macOS CI baseline (in progress)
+
+- `.github/workflows/ci.yml` adds a `macos` job on `macos-latest` (GitHub
+  `macos-26-arm64`, macOS 26.7.3): `cargo build --workspace --release`,
+  `cargo test --workspace` (**50 passed**: core 7, harness lib 12,
+  `parallel_tasks` 5 — the other 6 cases are `#[cfg(target_os = "linux")]` —
+  http 10, mcp 10, uia 6), `vdmcpd doctor` (`platform_supported: false`),
+  monitor `npm ci` / `npm test` (**42/42**) / `npm run build`,
+  `CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist:mac -- --dir`, and a packaged
+  env smoke with `prelude-release-env.js`: `ok: true`, `appVersion:
+  26.0.0-alpha.22`, `platform: darwin`, `packaged: true`, both bundled
+  binaries under `VirtualDesktopMCP.app/Contents/Resources/bin/`. Artifact
+  `macos-packaged-env` carries png/json/log.
+- `WindowStage.tsx` shows `⌘ K` on macOS and `Ctrl K` elsewhere (key handling
+  already accepted `metaKey || ctrlKey`).
+- macOS desktop backend is still absent: `vdmcp-core` / `vdmcp-uia` compile
+  `stub.rs` on non-Windows and return `unsupported`; `vdmcp-target` is Win32
+  only. macOS has no private-desktop object, so an Accessibility / CGEvent /
+  screen-capture backend would run in the shared user session and needs
+  TCC grants. Details: `_devdocs/alpha23-macos.md`, evidence:
+  `docs/evidence/alpha23-macos-runner/`.
+- Next layers text below is updated accordingly.
+
 ## Next layers (not yet implemented)
+- macOS desktop backend (Accessibility / CGEvent / screen capture) and
+  real-hardware verification with TCC grants (Accessibility + Screen
+  Recording) plus an AppKit probe app; no Mac is attached yet — CI baseline
+  only; Developer ID signing/notarization for a distributable DMG.
 - Windows Authenticode signing: blocked on a trusted code-signing certificate
   (no cert in either machine's Windows stores, no cert file/secrets entry, no
   `WIN_CSC_LINK`/`CSC_LINK`); rerun `npm run dist:win` with `WIN_CSC_LINK` +
   `CSC_KEY_PASSWORD` (or `win.signtoolOptions`) then
   `verify-win-signing.ps1 -RequireValid` until all 4 artifacts report `Valid`.
-- macOS desktop backend (Accessibility / CGEvent / screen capture) and
-  verification on real hardware.
 - Optional: custom name / reuse for the harness host desktop, diagnostics
   bundle, per-step history rerun, EN/ZH UI switch.
 

@@ -1,0 +1,1095 @@
+Current runner version: '2.338.2'
+##[group]Runner Image Provisioner
+Hosted Compute Agent
+Version: 20261207.648
+Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+Build Date: 2026-12-07T12:11:09Z
+Worker ID: {dfeefa9c-f0d4-47b1-a2fc-dce158c6ad22}
+Region: westus
+Cloud: MacCloud
+##[endgroup]
+##[group]Operating System
+macOS
+26.7.3
+25G342
+##[endgroup]
+##[group]Runner Image
+Image: macos-26-arm64
+Version: 20261215.0569.1
+Included Software: https://github.com/actions/runner-images/blob/macos-26-arm64/20261215.0569/images/macos/macos-26-arm64-Readme.md
+Image Release: https://github.com/actions/runner-images/releases/tag/macos-26-arm64%2F20261215.0569
+##[endgroup]
+##[group]GITHUB_TOKEN Permissions
+Contents: read
+Metadata: read
+##[endgroup]
+Secret source: Actions
+Cache mode: write
+Prepare workflow directory
+Prepare all required actions
+Getting action download info
+Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+Download action repository 'dtolnay/rust-toolchain@stable' (SHA:e3de266d830a87de7ef0d2a8fd0427848d6e58f1)
+Download action repository 'actions/setup-node@v4' (SHA:49933ea5288caeca8642d1e84afbd3f7d6820020)
+Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+Complete job name: macos
+##[group]Run actions/checkout@v4
+with:
+  persist-credentials: false
+  repository: StarsailsClover/VirtualDesktopMCP
+  token: ***
+  ssh-strict: true
+  ssh-user: git
+  clean: true
+  sparse-checkout-cone-mode: true
+  fetch-depth: 1
+  fetch-tags: false
+  show-progress: true
+  lfs: false
+  submodules: false
+  set-safe-directory: true
+  allow-unsafe-pr-checkout: false
+##[endgroup]
+Syncing repository: StarsailsClover/VirtualDesktopMCP
+##[group]Getting Git version info
+Working directory is '/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP'
+[command]/opt/homebrew/bin/git version
+git version 2.56.1
+##[endgroup]
+Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/e1960e6b-6c8b-494f-b4d8-aa8ac222f719/.gitconfig'
+Temporarily overriding HOME='/Users/runner/work/_temp/e1960e6b-6c8b-494f-b4d8-aa8ac222f719' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP
+Deleting the contents of '/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP'
+##[group]Initializing the repository
+[command]/opt/homebrew/bin/git init /Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/.git/
+[command]/opt/homebrew/bin/git remote add origin https://github.com/StarsailsClover/VirtualDesktopMCP
+##[endgroup]
+##[group]Disabling automatic garbage collection
+[command]/opt/homebrew/bin/git config --local gc.auto 0
+##[endgroup]
+##[group]Setting up auth
+[command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+[command]/opt/homebrew/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+##[endgroup]
+##[group]Fetching the repository
+[command]/opt/homebrew/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +3af464f63189652883053ce910ae11803a49f607:refs/remotes/origin/v26.0
+From https://github.com/StarsailsClover/VirtualDesktopMCP
+ * [new ref]         3af464f63189652883053ce910ae11803a49f607 -> origin/v26.0
+##[endgroup]
+##[group]Determining the checkout info
+##[endgroup]
+[command]/opt/homebrew/bin/git sparse-checkout disable
+[command]/opt/homebrew/bin/git config --local --unset-all extensions.worktreeConfig
+##[group]Checking out the ref
+[command]/opt/homebrew/bin/git checkout --progress --force -B v26.0 refs/remotes/origin/v26.0
+Switched to a new branch 'v26.0'
+branch 'v26.0' set up to track 'origin/v26.0'.
+##[endgroup]
+[command]/opt/homebrew/bin/git log -1 --format=%H
+3af464f63189652883053ce910ae11803a49f607
+##[group]Removing auth
+[command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+[command]/opt/homebrew/bin/git config --local --unset-all http.https://github.com/.extraheader
+[command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+##[endgroup]
+##[group]Run dtolnay/rust-toolchain@stable
+with:
+  toolchain: stable
+##[endgroup]
+##[start-action display=Parse toolchain version;id=__dtolnay_rust-toolchain.parse]
+##[group]Run if [[ -z $toolchain ]]; then
+if [[ -z $toolchain ]]; then
+  # GitHub does not enforce `required: true` inputs itself. https://github.com/actions/runner/issues/1070
+  echo "'toolchain' is a required input" >&2
+  exit 1
+elif [[ $toolchain =~ ^stable' '[0-9]+' '(year|month|week|day)s?' 'ago$ ]]; then
+  if [[ macOS == macOS ]]; then
+    echo "toolchain=1.$((($(date -v-$(sed 's/stable \([0-9]*\) \(.\).*/\1\2/' <<< $toolchain) +%s)/60/60/24-16569)/7/6))" >> $GITHUB_OUTPUT
+  else
+    echo "toolchain=1.$((($(date --date "${toolchain#stable }" +%s)/60/60/24-16569)/7/6))" >> $GITHUB_OUTPUT
+  fi
+elif [[ $toolchain =~ ^stable' 'minus' '[0-9]+' 'releases?$ ]]; then
+  echo "toolchain=1.$((($(date +%s)/60/60/24-16569)/7/6-${toolchain//[^0-9]/}))" >> $GITHUB_OUTPUT
+elif [[ $toolchain =~ ^1\.[0-9]+$ ]]; then
+  echo "toolchain=1.$((i=${toolchain#1.}, c=($(date +%s)/60/60/24-16569)/7/6, i+9*i*(10*i<=c)+90*i*(100*i<=c)))" >> $GITHUB_OUTPUT
+else
+  delimiter=EOF
+  while [[ $toolchain == *$delimiter* ]]; do delimiter+=_; done
+  printf 'toolchain<<%s\n%s\n%s\n' "$delimiter" "$toolchain" "$delimiter" >> $GITHUB_OUTPUT
+fi
+shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  toolchain: stable
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.parse;outcome=success;conclusion=success;duration_ms=240]
+##[start-action display=Set $CARGO_HOME;id=__dtolnay_rust-toolchain.__run]
+##[group]Run echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
+echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
+shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run;outcome=success;conclusion=success;duration_ms=38]
+##[start-action display=Install rustup if needed;id=__dtolnay_rust-toolchain.__run_2]
+##[group]Run if ! command -v rustup &>/dev/null; then
+if ! command -v rustup &>/dev/null; then
+  curl --proto '=https' --tlsv1.2 --retry 10 --retry-connrefused --location --silent --show-error --fail https://sh.rustup.rs | sh -s -- --default-toolchain none -y
+  echo "$CARGO_HOME/bin" >> $GITHUB_PATH
+fi
+shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  CARGO_HOME: /Users/runner/.cargo
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_2;outcome=success;conclusion=success;duration_ms=34]
+##[start-action display=Install rustup if needed on windows;id=__dtolnay_rust-toolchain.__run_3]
+##[end-action id=__dtolnay_rust-toolchain.__run_3;outcome=skipped;conclusion=skipped;duration_ms=0]
+##[start-action display=rustup toolchain install stable;id=__dtolnay_rust-toolchain.__run_4]
+##[group]Run set -f  # split targets and components on commas and whitespace, without glob expansion
+set -f  # split targets and components on commas and whitespace, without glob expansion
+flags=()
+for t in ${targets//,/ }; do flags+=(--target "$t"); done
+for c in ${components//,/ }; do flags+=(--component "$c"); done
+if [[ $toolchain == nightly && -n $components ]]; then flags+=(--allow-downgrade); fi
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+for attempt in 1 2 3 4 5; do
+  if rustup toolchain install "$toolchain" "${flags[@]}" --profile minimal --no-self-update --force-non-host 2>&1 | tee "$log"; then
+    break
+  else
+    status=$?
+  fi
+  if [[ $attempt == 5 ]] || ! grep -Fq 'checksum failed for ' "$log" \
+      || ! grep -Fq 'this is likely due to an ongoing update of the official release server' "$log"; then
+    exit "$status"
+  fi
+  echo "Retrying rustup toolchain install in 30 seconds (retry $attempt of 4)" >&2
+  sleep 30
+done
+shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  CARGO_HOME: /Users/runner/.cargo
+  toolchain: stable
+  targets: 
+  components: 
+  RUSTUP_PERMIT_COPY_RENAME: 1
+##[endgroup]
+info: syncing channel updates for stable-aarch64-apple-darwin
+info: latest update on 2026-12-24 for version 1.101.0 (4fe83d837 2026-12-22)
+info: removing previous version of component rustfmt
+info: removing previous version of component clippy
+info: removing previous version of component cargo
+info: removing previous version of component rust-std
+info: removing previous version of component rustc
+info: downloading 5 components
+
+  stable-aarch64-apple-darwin updated - rustc 1.101.0 (4fe83d837 2026-12-22) (from rustc 1.100.1 (20ddd0171 2026-11-25))
+
+info: self-update is disabled for this build of rustup
+info: any updates to rustup will need to be fetched with your system package manager
+##[end-action id=__dtolnay_rust-toolchain.__run_4;outcome=success;conclusion=success;duration_ms=8944]
+##[start-action display=rustup default stable;id=__dtolnay_rust-toolchain.__run_5]
+##[group]Run rustup default "$toolchain" --force-non-host
+rustup default "$toolchain" --force-non-host
+shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  CARGO_HOME: /Users/runner/.cargo
+  toolchain: stable
+##[endgroup]
+info: using existing install for stable-aarch64-apple-darwin
+info: default toolchain set to stable-aarch64-apple-darwin
+
+  stable-aarch64-apple-darwin unchanged - rustc 1.101.0 (4fe83d837 2026-12-22)
+
+##[end-action id=__dtolnay_rust-toolchain.__run_5;outcome=success;conclusion=success;duration_ms=177]
+##[start-action display=Create cachekey;id=__dtolnay_rust-toolchain.rustc-version]
+##[group]Run DATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')
+DATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')
+HASH=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-hash: //p')
+echo "cachekey=$(echo $DATE$HASH | head -c12)" >> $GITHUB_OUTPUT
+shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  CARGO_HOME: /Users/runner/.cargo
+  toolchain: stable
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.rustc-version;outcome=success;conclusion=success;duration_ms=183]
+##[start-action display=Disable incremental compilation;id=__dtolnay_rust-toolchain.__run_6]
+##[group]Run if [ -z "${CARGO_INCREMENTAL+set}" ]; then
+if [ -z "${CARGO_INCREMENTAL+set}" ]; then
+  echo CARGO_INCREMENTAL=0 >> $GITHUB_ENV
+fi
+shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  CARGO_HOME: /Users/runner/.cargo
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_6;outcome=success;conclusion=success;duration_ms=43]
+##[start-action display=Enable colors in Cargo output;id=__dtolnay_rust-toolchain.__run_7]
+##[group]Run if [ -z "${CARGO_TERM_COLOR+set}" ]; then
+if [ -z "${CARGO_TERM_COLOR+set}" ]; then
+  echo CARGO_TERM_COLOR=always >> $GITHUB_ENV
+fi
+shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  CARGO_HOME: /Users/runner/.cargo
+  CARGO_INCREMENTAL: 0
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_7;outcome=success;conclusion=success;duration_ms=44]
+##[start-action display=Enable Cargo sparse registry;id=__dtolnay_rust-toolchain.__run_8]
+##[group]Run # implemented in 1.66, stabilized in 1.68, made default in 1.70
+# implemented in 1.66, stabilized in 1.68, made default in 1.70
+if [ -z "${CARGO_REGISTRIES_CRATES_IO_PROTOCOL+set}" -o -f "/Users/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol ]; then
+  if rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.6[89]\.'; then
+    touch "/Users/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol || true
+    echo CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse >> $GITHUB_ENV
+  elif rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.6[67]\.'; then
+    touch "/Users/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol || true
+    echo CARGO_REGISTRIES_CRATES_IO_PROTOCOL=git >> $GITHUB_ENV
+  fi
+fi
+shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  CARGO_HOME: /Users/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  toolchain: stable
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_8;outcome=success;conclusion=success;duration_ms=125]
+##[start-action display=Work around spurious network errors in curl 8.0;id=__dtolnay_rust-toolchain.__run_9]
+##[group]Run # https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation
+# https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation
+if rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.7[01]\.'; then
+  echo CARGO_HTTP_MULTIPLEXING=false >> $GITHUB_ENV
+fi
+shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  CARGO_HOME: /Users/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  toolchain: stable
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_9;outcome=success;conclusion=success;duration_ms=70]
+##[start-action display=rustc +stable --version --verbose;id=__dtolnay_rust-toolchain.__run_10]
+##[group]Run rustc +"$toolchain" --version --verbose
+rustc +"$toolchain" --version --verbose
+shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  CARGO_HOME: /Users/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  toolchain: stable
+##[endgroup]
+rustc 1.101.0 (4fe83d837 2026-12-22)
+binary: rustc
+commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25
+commit-date: 2026-12-22
+host: aarch64-apple-darwin
+release: 1.101.0
+LLVM version: 23.1.8
+##[end-action id=__dtolnay_rust-toolchain.__run_10;outcome=success;conclusion=success;duration_ms=86]
+##[group]Run cargo build --workspace --release
+cargo build --workspace --release
+shell: /bin/bash -e {0}
+env:
+  CARGO_HOME: /Users/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+##[endgroup]
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded adler2 v2.0.1
+  Downloaded aho-corasick v1.1.5
+  Downloaded anstyle-parse v1.0.1
+  Downloaded anstyle-query v1.1.6
+  Downloaded bitflags v2.13.2
+  Downloaded cfg-if v1.0.5
+  Downloaded clap v4.6.10
+  Downloaded clap_builder v4.6.10
+  Downloaded clap_derive v4.6.9
+  Downloaded fdeflate v0.3.7
+  Downloaded heck v0.5.0
+  Downloaded is_terminal_polyfill v1.70.2
+  Downloaded itoa v1.0.19
+  Downloaded memchr v2.8.4
+  Downloaded miniz_oxide v0.8.9
+  Downloaded miniz_oxide v0.9.1
+  Downloaded png v0.18.1
+  Downloaded proc-macro2 v1.0.107
+  Downloaded quote v1.0.47
+  Downloaded regex v1.13.2
+  Downloaded regex-syntax v0.8.12
+  Downloaded serde v1.0.230
+  Downloaded serde_core v1.0.230
+  Downloaded serde_derive v1.0.230
+  Downloaded serde_json v1.0.157
+  Downloaded simd-adler32 v0.3.10
+  Downloaded strsim v0.11.1
+  Downloaded syn v3.0.10
+  Downloaded thiserror v2.0.21
+  Downloaded thiserror-impl v2.0.21
+  Downloaded unicode-ident v1.0.27
+  Downloaded utf8parse v0.2.2
+  Downloaded colorchoice v1.0.6
+  Downloaded zlib-rs v0.6.10
+  Downloaded zmij v1.0.23
+  Downloaded crc32fast v1.5.6
+  Downloaded clap_lex v1.1.2
+  Downloaded flate2 v1.1.11
+  Downloaded anstream v1.0.1
+  Downloaded anstyle v1.0.15
+  Downloaded anyhow v1.0.105
+  Downloaded regex-automata v0.4.19
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling serde_core v1.0.230
+   Compiling memchr v2.8.4
+   Compiling simd-adler32 v0.3.10
+   Compiling syn v3.0.10
+   Compiling zmij v1.0.23
+   Compiling crc32fast v1.5.6
+   Compiling adler2 v2.0.1
+   Compiling serde_json v1.0.157
+   Compiling itoa v1.0.19
+   Compiling thiserror v2.0.21
+   Compiling serde v1.0.230
+   Compiling cfg-if v1.0.5
+   Compiling miniz_oxide v0.9.1
+   Compiling thiserror-impl v2.0.21
+   Compiling serde_derive v1.0.230
+   Compiling aho-corasick v1.1.5
+   Compiling regex-syntax v0.8.12
+   Compiling regex-automata v0.4.19
+   Compiling flate2 v1.1.11
+   Compiling miniz_oxide v0.8.9
+   Compiling fdeflate v0.3.7
+   Compiling bitflags v2.13.2
+   Compiling utf8parse v0.2.2
+   Compiling anstyle-parse v1.0.1
+   Compiling png v0.18.1
+   Compiling regex v1.13.2
+   Compiling vdmcp-http v26.0.0-alpha.22 (/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/crates/vdmcp-http)
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling colorchoice v1.0.6
+   Compiling anstyle-query v1.1.6
+   Compiling anstyle v1.0.15
+   Compiling vdmcp-core v26.0.0-alpha.22 (/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/crates/vdmcp-core)
+   Compiling anstream v1.0.1
+   Compiling vdmcp-uia v26.0.0-alpha.22 (/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/crates/vdmcp-uia)
+   Compiling anyhow v1.0.105
+   Compiling heck v0.5.0
+   Compiling strsim v0.11.1
+   Compiling clap_lex v1.1.2
+   Compiling clap_builder v4.6.10
+   Compiling clap_derive v4.6.9
+   Compiling vdmcp-mcp v26.0.0-alpha.22 (/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/crates/vdmcp-mcp)
+   Compiling vdmcp-harness v26.0.0-alpha.22 (/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/crates/vdmcp-harness)
+   Compiling clap v4.6.10
+   Compiling vdmcpd v26.0.0-alpha.22 (/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/crates/vdmcpd)
+   Compiling vdmcp-target v26.0.0-alpha.22 (/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/crates/vdmcp-target)
+    Finished `release` profile [optimized] target(s) in 37.07s
+##[group]Run cargo test --workspace
+cargo test --workspace
+shell: /bin/bash -e {0}
+env:
+  CARGO_HOME: /Users/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+##[endgroup]
+   Compiling serde_core v1.0.230
+   Compiling memchr v2.8.4
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling zmij v1.0.23
+   Compiling syn v3.0.10
+   Compiling serde_json v1.0.157
+   Compiling itoa v1.0.19
+   Compiling thiserror v2.0.21
+   Compiling serde v1.0.230
+   Compiling simd-adler32 v0.3.10
+   Compiling adler2 v2.0.1
+   Compiling crc32fast v1.5.6
+   Compiling cfg-if v1.0.5
+   Compiling vdmcp-http v26.0.0-alpha.22 (/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/crates/vdmcp-http)
+   Compiling miniz_oxide v0.9.1
+   Compiling aho-corasick v1.1.5
+   Compiling thiserror-impl v2.0.21
+   Compiling serde_derive v1.0.230
+   Compiling regex-syntax v0.8.12
+   Compiling flate2 v1.1.11
+   Compiling miniz_oxide v0.8.9
+   Compiling fdeflate v0.3.7
+   Compiling bitflags v2.13.2
+   Compiling regex-automata v0.4.19
+   Compiling png v0.18.1
+   Compiling utf8parse v0.2.2
+   Compiling anstyle-parse v1.0.1
+   Compiling vdmcp-harness v26.0.0-alpha.22 (/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/crates/vdmcp-harness)
+   Compiling vdmcp-core v26.0.0-alpha.22 (/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/crates/vdmcp-core)
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling colorchoice v1.0.6
+   Compiling anstyle-query v1.1.6
+   Compiling regex v1.13.2
+   Compiling anstyle v1.0.15
+   Compiling anstream v1.0.1
+   Compiling vdmcp-uia v26.0.0-alpha.22 (/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/crates/vdmcp-uia)
+   Compiling heck v0.5.0
+   Compiling strsim v0.11.1
+   Compiling clap_lex v1.1.2
+   Compiling anyhow v1.0.105
+   Compiling clap_builder v4.6.10
+   Compiling vdmcp-mcp v26.0.0-alpha.22 (/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/crates/vdmcp-mcp)
+   Compiling clap_derive v4.6.9
+   Compiling clap v4.6.10
+warning: associated function `with_max` is never used
+   --> crates/vdmcp-harness/tests/parallel_tasks.rs:105:8
+    |
+ 97 | impl Client {
+    | ----------- associated function in this implementation
+...
+105 |     fn with_max(max_running: usize) -> Self {
+    |        ^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `vdmcp-harness` (test "parallel_tasks") generated 1 warning
+   Compiling vdmcpd v26.0.0-alpha.22 (/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/crates/vdmcpd)
+   Compiling vdmcp-target v26.0.0-alpha.22 (/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/crates/vdmcp-target)
+    Finished `test` profile [unoptimized] target(s) in 14.00s
+     Running unittests src/lib.rs (target/debug/build/vdmcp-core/1c8901345f834fc0/out/vdmcp_core-1c8901345f834fc0)
+
+running 7 tests
+test tests::rect_area ... ok
+     Running unittests src/lib.rs (target/debug/build/vdmcp-harness/ead04d6381fab7de/out/vdmcp_harness-ead04d6381fab7de)
+test tests::pack_xy_packs_low_words ... ok
+test tests::system_helper_classes_are_filtered ... ok
+test tests::vdmcp_desktop_names ... ok
+test tests::visible_window_filter ... ok
+test tests::vk_names ... ok
+test tests::png_roundtrip_header ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 12 tests
+test tests::base64_decode_roundtrip ... ok
+test tests::missing_inner_server_is_a_tool_error_not_a_crash ... ok
+test tests::notifications_get_no_response_and_protocol_errors_work ... ok
+test tests::path_resolution_walks_objects_and_arrays ... ok
+test tests::http_transport_serves_task_tools_and_ends_sessions ... ok
+test tests::step_history_is_capped_but_counts_and_last_error_stay_cumulative ... ok
+test tests::task_errors_are_tool_errors ... ok
+test tests::task_limit_and_goal_length_are_bounded ... ok
+test tests::plan_step_count_is_bounded ... ok
+test tests::tools_list_and_initialize ... ok
+test tests::trim_result_replaces_heavy_arrays ... ok
+test tests::http_sse_stream_receives_cap_notification ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/main.rs (target/debug/build/vdmcp-harness/1abe3d67bf4b9b9b/out/vdmcp_harness-1abe3d67bf4b9b9b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/parallel_tasks.rs (target/debug/build/vdmcp-harness/5346ad06a5aef081/out/parallel_tasks-5346ad06a5aef081)
+
+running 5 tests
+test argument_errors_for_wait_are_tool_errors ... ok
+test sync_run_failures_and_idle_wait_semantics ... ok
+test close_cancels_a_running_plan_promptly ... ok
+test tasks_are_independent_and_closing_a_task_releases_it_and_its_child ... ok
+test two_tasks_run_plans_concurrently_and_wait_reports_progress ... ok
+     Running unittests src/lib.rs (target/debug/build/vdmcp-http/06c0effbd6d2e7a8/out/vdmcp_http-06c0effbd6d2e7a8)
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.41s
+
+
+running 10 tests
+test tests::local_origin_classification ... ok
+test tests::bearer_token_is_enforced_when_configured ... ok
+test tests::loopback_addr_classification ... ok
+test tests::rejects_bad_bodies_origins_paths_and_versions ... ok
+test tests::session_handler_is_dropped_on_delete ... ok
+test tests::initialize_session_tools_notification_and_delete ... ok
+test tests::sse_queue_is_bounded_and_detaches_only_on_disconnect ... ok
+test tests::sessions_are_isolated_and_ids_unique ... ok
+test tests::session_limit_returns_429_and_delete_frees_a_slot ... ok
+     Running unittests src/lib.rs (target/debug/build/vdmcp-mcp/091032525c981b4c/out/vdmcp_mcp-091032525c981b4c)
+test tests::sse_stream_pushes_server_initiated_messages_and_heartbeats ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+
+running 10 tests
+test tests::attach_accepts_scheme_names_and_fails_cleanly_when_missing ... ok
+test tests::bad_arguments_are_tool_errors_not_protocol_errors ... ok
+test tests::base64_roundtrip_known_vectors ... ok
+test tests::attach_rejects_names_outside_the_vdmcp_scheme ... ok
+test tests::notifications_get_no_response_and_unknown_methods_error ... ok
+test tests::open_rejects_names_outside_the_vdmcp_scheme ... ok
+test tests::open_reports_unsupported_on_this_platform ... ok
+test tests::status_succeeds_without_desktops ... ok
+test tests::initialize_echoes_protocol_and_lists_tools ... ok
+     Running unittests src/main.rs (target/debug/build/vdmcp-mcp/77d8d258db95b13a/out/vdmcp_mcp-77d8d258db95b13a)
+test http::tests::real_server_speaks_streamable_http_end_to_end ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 0 tests
+     Running unittests src/main.rs (target/debug/build/vdmcp-target/15aa1bbf4f17e478/out/vdmcp_target-15aa1bbf4f17e478)
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/vdmcp-uia/ef9a036f3a1b0b20/out/vdmcp_uia-ef9a036f3a1b0b20)
+
+     Running unittests src/main.rs (target/debug/build/vdmcpd/aa010e6b8097a778/out/vdmcp-aa010e6b8097a778)
+running 6 tests
+   Doc-tests vdmcp_core
+test tests::legacy_pane_mapping ... ok
+test tests::matches_by_automation_id ... ok
+test tests::decisive_vs_ambiguous ... ok
+test tests::normalises_text ... ok
+test tests::scoring_matches_primapoint_numbers ... ok
+test tests::builds_candidates_like_primapoint ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests vdmcp_harness
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests vdmcp_http
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests vdmcp_mcp
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests vdmcp_uia
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+##[group]Run cargo run -p vdmcpd --release -- doctor
+cargo run -p vdmcpd --release -- doctor
+shell: /bin/bash -e {0}
+env:
+  CARGO_HOME: /Users/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+##[endgroup]
+    Finished `release` profile [optimized] target(s) in 0.15s
+     Running `target/release/vdmcp doctor`
+platform_supported: false
+verdict: unsupported (Windows-only backend)
+##[group]Run actions/setup-node@v4
+with:
+  node-version: 22
+  cache: npm
+  cache-dependency-path: monitor/package-lock.json
+  always-auth: false
+  check-latest: false
+  token: ***
+env:
+  CARGO_HOME: /Users/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+##[endgroup]
+Found in cache @ /Users/runner/hostedtoolcache/node/22.24.0/arm64
+(node:2859) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+##[group]Environment details
+node: v22.24.0
+npm: 10.9.9
+yarn: 1.22.22
+##[endgroup]
+[command]/Users/runner/hostedtoolcache/node/22.24.0/arm64/bin/npm config get cache
+/Users/runner/.npm
+Cache hit for: node-cache-macOS-arm64-npm-4d6799c0f0f9a470c60b3295e4872aaccda8940e69cc85c2293b10a4eb9feda2
+(node:2859) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Received 49825656 of 49825656 (100.0%), 45.7 MBs/sec
+Cache Size: ~48 MB (49825656 B)
+[command]/opt/homebrew/bin/gtar -xf /Users/runner/work/_temp/61912004-16a5-4106-9465-a6e16b3489fa/cache.tzst -P -C /Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP --delay-directory-restore --use-compress-program unzstd
+Cache restored successfully
+Cache restored from key: node-cache-macOS-arm64-npm-4d6799c0f0f9a470c60b3295e4872aaccda8940e69cc85c2293b10a4eb9feda2
+##[group]Run npm ci
+npm ci
+shell: /bin/bash -e {0}
+env:
+  CARGO_HOME: /Users/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+##[endgroup]
+npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+npm warn deprecated rimraf@2.6.3: Rimraf versions prior to v4 are no longer supported
+npm warn deprecated glob@7.2.3: Glob versions prior to v9 are no longer supported
+npm warn deprecated boolean@3.2.0: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+
+added 305 packages, and audited 306 packages in 5s
+
+54 packages are looking for funding
+  run `npm fund` for details
+
+8 vulnerabilities (7 moderate, 1 high)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+##[group]Run npm test
+npm test
+shell: /bin/bash -e {0}
+env:
+  CARGO_HOME: /Users/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+##[endgroup]
+
+> vdmcp-monitor@26.0.0-alpha.22 test
+> node --test tests/*.test.mjs
+
+TAP version 13
+# Subtest: isLoopbackUrl accepts only http loopback origins
+ok 1 - isLoopbackUrl accepts only http loopback origins
+  ---
+  duration_ms: 0.963667
+  type: 'test'
+  ...
+# Subtest: handshake opens a session + SSE stream, calls tools, and delivers notifications
+ok 2 - handshake opens a session + SSE stream, calls tools, and delivers notifications
+  ---
+  duration_ms: 110.356083
+  type: 'test'
+  ...
+# Subtest: SSE drop reconnects on the same session and resumes notifications
+ok 3 - SSE drop reconnects on the same session and resumes notifications
+  ---
+  duration_ms: 218.797833
+  type: 'test'
+  ...
+# Subtest: mismatched server identity is rejected and the child is killed
+ok 4 - mismatched server identity is rejected and the child is killed
+  ---
+  duration_ms: 60.347375
+  type: 'test'
+  ...
+# Subtest: server death rejects in-flight calls and the next call restarts with a fresh session
+ok 5 - server death rejects in-flight calls and the next call restarts with a fresh session
+  ---
+  duration_ms: 171.345916
+  type: 'test'
+  ...
+# Subtest: stop rejects in-flight calls, kills the harness and leaves it restartable
+ok 6 - stop rejects in-flight calls, kills the harness and leaves it restartable
+  ---
+  duration_ms: 177.784208
+  type: 'test'
+  ...
+# Subtest: startup timeout fails cleanly when a binary never prints the ready line
+ok 7 - startup timeout fails cleanly when a binary never prints the ready line
+  ---
+  duration_ms: 354.069083
+  type: 'test'
+  ...
+# Subtest: oversized POST response is rejected without killing the session
+ok 8 - oversized POST response is rejected without killing the session
+  ---
+  duration_ms: 117.319833
+  type: 'test'
+  ...
+# Subtest: SSE parser keeps normal frames and drops an oversized unterminated buffer
+ok 9 - SSE parser keeps normal frames and drops an oversized unterminated buffer
+  ---
+  duration_ms: 3.870708
+  type: 'test'
+  ...
+# Subtest: normalizeToolResult parses a JSON text block
+ok 10 - normalizeToolResult parses a JSON text block
+  ---
+  duration_ms: 1.851167
+  type: 'test'
+  ...
+# Subtest: normalizeToolResult keeps plain text as a string
+ok 11 - normalizeToolResult keeps plain text as a string
+  ---
+  duration_ms: 0.178291
+  type: 'test'
+  ...
+# Subtest: normalizeToolResult turns an image block into a data URL (default mime png)
+ok 12 - normalizeToolResult turns an image block into a data URL (default mime png)
+  ---
+  duration_ms: 0.079334
+  type: 'test'
+  ...
+# Subtest: normalizeToolResult throws a toolError carrying the server message
+ok 13 - normalizeToolResult throws a toolError carrying the server message
+  ---
+  duration_ms: 0.23975
+  type: 'test'
+  ...
+# Subtest: normalizeToolResult rejects empty results
+ok 14 - normalizeToolResult rejects empty results
+  ---
+  duration_ms: 0.079791
+  type: 'test'
+  ...
+# Subtest: resolveServerPath prefers $VDMCP_MCP_SERVER over repo builds
+ok 15 - resolveServerPath prefers $VDMCP_MCP_SERVER over repo builds
+  ---
+  duration_ms: 1.834833
+  type: 'test'
+  ...
+# Subtest: resolveServerPath falls back release → debug → null and uses .exe on win32
+ok 16 - resolveServerPath falls back release → debug → null and uses .exe on win32
+  ---
+  duration_ms: 2.186
+  type: 'test'
+  ...
+# Subtest: resolveServerPath prefers packaged resources/bin over repo builds but not the env override
+ok 17 - resolveServerPath prefers packaged resources/bin over repo builds but not the env override
+  ---
+  duration_ms: 2.838625
+  type: 'test'
+  ...
+# Subtest: resolveHarnessPath finds the harness in packaged resources
+ok 18 - resolveHarnessPath finds the harness in packaged resources
+  ---
+  duration_ms: 1.01775
+  type: 'test'
+  ...
+# Subtest: resolveHarnessPath mirrors the server lookup with its own env override
+ok 19 - resolveHarnessPath mirrors the server lookup with its own env override
+  ---
+  duration_ms: 2.435666
+  type: 'test'
+  ...
+# Subtest: client accepts a second server identity (vdmcp-harness) and rejects a mismatched one
+ok 20 - client accepts a second server identity (vdmcp-harness) and rejects a mismatched one
+  ---
+  duration_ms: 124.496542
+  type: 'test'
+  ...
+# Subtest: client handshakes once, then routes tools/call results (data + image)
+ok 21 - client handshakes once, then routes tools/call results (data + image)
+  ---
+  duration_ms: 68.897959
+  type: 'test'
+  ...
+# Subtest: client surfaces isError tool results and JSON-RPC errors as rejected promises
+ok 22 - client surfaces isError tool results and JSON-RPC errors as rejected promises
+  ---
+  duration_ms: 46.13425
+  type: 'test'
+  ...
+# Subtest: client times out a hung request and keeps serving later calls
+ok 23 - client times out a hung request and keeps serving later calls
+  ---
+  duration_ms: 657.762959
+  type: 'test'
+  ...
+# Subtest: client rejects pending calls when the server dies and restarts on the next call
+ok 24 - client rejects pending calls when the server dies and restarts on the next call
+  ---
+  duration_ms: 118.551292
+  type: 'test'
+  ...
+# Subtest: client fails cleanly when the command does not exist
+ok 25 - client fails cleanly when the command does not exist
+  ---
+  duration_ms: 1.671791
+  type: 'test'
+  ...
+# Subtest: client.stop() kills the server and rejects in-flight calls
+ok 26 - client.stop() kills the server and rejects in-flight calls
+  ---
+  duration_ms: 49.372792
+  type: 'test'
+  ...
+# Subtest: stdio client aborts and rejects pending work when a child emits an oversized line
+ok 27 - stdio client aborts and rejects pending work when a child emits an oversized line
+  ---
+  duration_ms: 974.02475
+  type: 'test'
+  ...
+# Subtest: production trust accepts only the exact built index.html file URL
+ok 28 - production trust accepts only the exact built index.html file URL
+  ---
+  duration_ms: 1.361375
+  type: 'test'
+  ...
+# Subtest: development trust requires the exact dev origin (no prefix bypass)
+ok 29 - development trust requires the exact dev origin (no prefix bypass)
+  ---
+  duration_ms: 0.538291
+  type: 'test'
+  ...
+# Subtest: IPC sender must be the top-level frame with a trusted URL
+ok 30 - IPC sender must be the top-level frame with a trusted URL
+  ---
+  duration_ms: 0.163875
+  type: 'test'
+  ...
+# Subtest: missing store reads as an empty list and clear is idempotent
+ok 31 - missing store reads as an empty list and clear is idempotent
+  ---
+  duration_ms: 1.807667
+  type: 'test'
+  ...
+# Subtest: records finished runs newest first with generated ids and sanitised fields
+ok 32 - records finished runs newest first with generated ids and sanitised fields
+  ---
+  duration_ms: 2.338959
+  type: 'test'
+  ...
+# Subtest: same finished run is deduplicated; label updates keep id and timestamp
+ok 33 - same finished run is deduplicated; label updates keep id and timestamp
+  ---
+  duration_ms: 3.561875
+  type: 'test'
+  ...
+# Subtest: a new run of the same task (or a new harness session) is a separate entry
+ok 34 - a new run of the same task (or a new harness session) is a separate entry
+  ---
+  duration_ms: 2.063666
+  type: 'test'
+  ...
+# Subtest: cancelled runs keep no failed step; invalid payloads are rejected
+ok 35 - cancelled runs keep no failed step; invalid payloads are rejected
+  ---
+  duration_ms: 1.958583
+  type: 'test'
+  ...
+# Subtest: history is capped at MAX_ENTRIES and survives a corrupt file
+ok 36 - history is capped at MAX_ENTRIES and survives a corrupt file
+  ---
+  duration_ms: 41.90675
+  type: 'test'
+  ...
+# Subtest: failure reason is capped, optional for legacy records and backfilled on dedupe
+ok 37 - failure reason is capped, optional for legacy records and backfilled on dedupe
+  ---
+  duration_ms: 3.403916
+  type: 'test'
+  ...
+# Subtest: JSON export snapshots the whole store with metadata into a .json file
+ok 38 - JSON export snapshots the whole store with metadata into a .json file
+  ---
+  duration_ms: 4.531958
+  type: 'test'
+  ...
+# Subtest: CSV export has a UTF-8 BOM, CRLF rows, header and RFC 4180 escaping
+ok 39 - CSV export has a UTF-8 BOM, CRLF rows, header and RFC 4180 escaping
+  ---
+  duration_ms: 3.937
+  type: 'test'
+  ...
+# Subtest: export rejects unknown formats, keeps name collisions unique, allows an empty store and leaves files after clear
+ok 40 - export rejects unknown formats, keeps name collisions unique, allows an empty store and leaves files after clear
+  ---
+  duration_ms: 2.645417
+  type: 'test'
+  ...
+# Subtest: legacy records without a failure reason export null / empty cells
+ok 41 - legacy records without a failure reason export null / empty cells
+  ---
+  duration_ms: 0.397125
+  type: 'test'
+  ...
+# Subtest: oversized history store is ignored instead of parsed into memory
+ok 42 - oversized history store is ignored instead of parsed into memory
+  ---
+  duration_ms: 2.827083
+  type: 'test'
+  ...
+1..42
+# tests 42
+# suites 0
+# pass 42
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2131.763166
+##[group]Run npm run build
+npm run build
+shell: /bin/bash -e {0}
+env:
+  CARGO_HOME: /Users/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+##[endgroup]
+
+> vdmcp-monitor@26.0.0-alpha.22 build
+> tsc --noEmit && vite build
+
+vite v8.4.5 building client environment for production...
+transforming...
+✓ 2237 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.67 kB │ gzip:  0.42 kB
+dist/assets/index-CDlA_Bsp.css   35.56 kB │ gzip:  7.09 kB
+dist/assets/index-E2gr6HOv.js   295.03 kB │ gzip: 91.94 kB
+
+✓ built in 279ms
+##[group]Run npm run dist:mac -- --dir
+npm run dist:mac -- --dir
+shell: /bin/bash -e {0}
+env:
+  CARGO_HOME: /Users/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CSC_IDENTITY_AUTO_DISCOVERY: false
+##[endgroup]
+
+> vdmcp-monitor@26.0.0-alpha.22 dist:mac
+> electron-builder --mac --dir
+
+  • electron-builder  version=26.18.0 os=25.6.0
+  • Implicit publishing triggered by CI detection. This behavior will be disabled in electron-builder v27. Please use --publish explicitly.
+  • loaded configuration  file=package.json ("build" field)
+  • executing @electron/rebuild  electronVersion=45.8.2 arch=arm64 buildFromSource=false workspaceRoot=/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/monitor projectDir=./ appDir=./
+  • installing native dependencies  arch=arm64
+  • completed installing native dependencies
+  • packaging       platform=darwin arch=arm64 electron=45.8.2 appOutDir=release/mac-arm64
+  • downloaded      label=electron progress=100%
+  • downloaded electron zip extracted successfully  output=/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/monitor/release/mac-arm64
+  • searching for node modules  pm=npm searchDir=/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/monitor
+  • no node modules found in collection, trying next search directory  pm=npm searchDir=/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/monitor
+  • searching for node modules  pm=traversal searchDir=/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/monitor
+  • using manual traversal of node_modules to build dependency tree
+  • no node modules found in collection, trying next search directory  pm=traversal searchDir=/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/monitor
+  • no node modules returned while searching directories  searchDirectories=[""]
+  • downloaded      label=icons-bundle.tar.gz progress=100%
+  • skipped macOS application code signing  reason=, see https://electron.build/code-signing CSC_IDENTITY_AUTO_DISCOVERY=false
+##[group]Run set -euo pipefail
+set -euo pipefail
+APP="$(find release -maxdepth 3 -name 'VirtualDesktopMCP.app' -print -quit)"
+test -n "$APP"
+EXE="$APP/Contents/MacOS/VirtualDesktopMCP"
+test -x "$EXE"
+echo "app: $APP"
+OUT="$GITHUB_WORKSPACE/docs/evidence/alpha23-macos-runner/packaged-env"
+mkdir -p "$(dirname "$OUT")"
+LOG="$OUT.log"
+VDMCP_MONITOR_SMOKE_OUT="$OUT.png" \
+VDMCP_MONITOR_SMOKE_INFO="$OUT.json" \
+VDMCP_MONITOR_SMOKE_DELAY=2600 \
+VDMCP_MONITOR_DISABLE_GPU=1 \
+VDMCP_MONITOR_SMOKE_PRELUDE="$PWD/scripts/prelude-release-env.js" \
+VDMCP_MONITOR_SMOKE_OPTS='{"target":"","mode":"release"}' \
+"$EXE" >"$LOG" 2>&1
+cat "$LOG"
+test -f "$OUT.png"
+test -f "$OUT.json"
+grep -q 'smoke prelude:' "$LOG"
+shell: /bin/bash -e {0}
+env:
+  CARGO_HOME: /Users/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+##[endgroup]
+app: release/mac-arm64/VirtualDesktopMCP.app
+smoke prelude: {"ok":true,"appVersion":"26.0.0-alpha.22","electron":"45.8.2","chrome":"156.0.8078.159","node":"24.24.0","platform":"darwin","serverPath":"/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/monitor/release/mac-arm64/VirtualDesktopMCP.app/Contents/Resources/bin/vdmcp-mcp","harnessPath":"/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/monitor/release/mac-arm64/VirtualDesktopMCP.app/Contents/Resources/bin/vdmcp-harness","packaged":true,"resourcesDir":"/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/monitor/release/mac-arm64/VirtualDesktopMCP.app/Contents/Resources"}
+##[group]Run actions/upload-artifact@v4
+with:
+  name: macos-packaged-env
+  path: docs/evidence/alpha23-macos-runner/packaged-env.png
+docs/evidence/alpha23-macos-runner/packaged-env.json
+docs/evidence/alpha23-macos-runner/packaged-env.log
+
+  if-no-files-found: warn
+  compression-level: 6
+  overwrite: false
+  include-hidden-files: false
+env:
+  CARGO_HOME: /Users/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+##[endgroup]
+(node:3374) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+Multiple search paths detected. Calculating the least common ancestor of all paths
+The least common ancestor is /Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/docs/evidence/alpha23-macos-runner. This will be the root directory of the artifact
+With the provided path, there will be 3 files uploaded
+Artifact name is valid!
+Root directory input is valid!
+Beginning upload of artifact content to blob storage
+(node:3374) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Uploaded bytes 38558
+Finished uploading artifact content to blob storage!
+SHA256 digest of uploaded artifact zip is 8c22573175087ca64589c0e955553fab3fe0b2903704ca7b7582f7968a259b70
+Finalizing artifact upload
+Artifact macos-packaged-env.zip successfully finalized. Artifact ID 18463182138
+Artifact macos-packaged-env has been successfully uploaded! Final size is 38558 bytes. Artifact ID is 18463182138
+Artifact download URL: https://github.com/StarsailsClover/VirtualDesktopMCP/actions/runs/53290829778/artifacts/18463182138
+Post job cleanup.
+(node:3410) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+Cache hit occurred on the primary key node-cache-macOS-arm64-npm-4d6799c0f0f9a470c60b3295e4872aaccda8940e69cc85c2293b10a4eb9feda2, not saving cache.
+Post job cleanup.
+[command]/opt/homebrew/bin/git version
+git version 2.56.1
+Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/948d9754-614b-4e06-9983-2c2527a1b964/.gitconfig'
+Temporarily overriding HOME='/Users/runner/work/_temp/948d9754-614b-4e06-9983-2c2527a1b964' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP
+[command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+Cleaning up orphan processes
+##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
