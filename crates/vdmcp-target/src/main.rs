@@ -1,19 +1,78 @@
 // SPDX-License-Identifier: LicenseRef-AGPLNC-3.0
 // Copyright (c) 2026 StarsailsClover
-//! Probe window for the smoke tests: a small Win32 window that
-//! - paints a solid colour + label (so PrintWindow has something to show),
-//! - hosts native child controls for the UIA smoke (Button "Increment",
-//!   CheckBox "Enable me", Static "Count: N", Edit with control id 101),
-//! - logs clicks / characters / keys / button / checkbox / edit changes to a
-//!   file given by `--log`,
-//! - mirrors typed text into its window title.
+//! Probe window for the smoke tests:
+//! - Windows: a small Win32 window that paints a solid colour + label (so
+//!   PrintWindow has something to show), hosts native child controls for the
+//!   UIA smoke (Button "Increment", CheckBox "Enable me", Static "Count: N",
+//!   Edit with control id 101), logs clicks / characters / keys / button /
+//!   checkbox / edit changes to a file given by `--log`, and mirrors typed
+//!   text into its window title.
+//! - macOS: the same probe as an AppKit app (`src/macos/main.swift`, compiled
+//!   by `build.rs` with `swiftc` into an embedded helper that this binary
+//!   `exec`s). The Edit field carries the accessibility identifier `101`;
+//!   click coordinates are frame-relative with a top-left origin.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(target_os = "macos")))]
 fn main() {
-    eprintln!("vdmcp-target is a Windows-only probe");
+    eprintln!("vdmcp-target is a Windows/macOS probe (not available on this platform)");
     std::process::exit(2);
+}
+
+#[cfg(target_os = "macos")]
+fn main() {
+    mac_imp::run();
+}
+
+#[cfg(target_os = "macos")]
+mod mac_imp {
+    //! Embeds the `swiftc`-built AppKit probe helper and `exec`s it, so the
+    //! process keeps its pid (the pid vdmcp records as the window owner).
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::process::CommandExt;
+
+    const HELPER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/vdmcp-target-probe"));
+
+    fn fnv1a(bytes: &[u8]) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in bytes {
+            h ^= u64::from(*b);
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h
+    }
+
+    pub fn run() {
+        if HELPER.is_empty() {
+            eprintln!("vdmcp-target: macOS probe helper was not built (swiftc/swift unavailable at build time)");
+            std::process::exit(2);
+        }
+        let dir = std::env::temp_dir().join("vdmcp-target-probe");
+        let path = dir.join(format!("probe-{:016x}", fnv1a(HELPER)));
+        let need_write = std::fs::metadata(&path).map(|m| m.len() != HELPER.len() as u64).unwrap_or(true);
+        if need_write {
+            if let Err(e) = std::fs::create_dir_all(&dir) {
+                eprintln!("vdmcp-target: create {}: {e}", dir.display());
+                std::process::exit(2);
+            }
+            let tmp = dir.join(format!("probe-{:016x}.tmp.{}", fnv1a(HELPER), std::process::id()));
+            if let Err(e) = std::fs::write(&tmp, HELPER) {
+                eprintln!("vdmcp-target: write helper: {e}");
+                std::process::exit(2);
+            }
+            let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755));
+            if let Err(e) = std::fs::rename(&tmp, &path) {
+                eprintln!("vdmcp-target: install helper: {e}");
+                std::process::exit(2);
+            }
+        }
+        let _ = std::io::stderr().flush();
+        let err = std::process::Command::new(&path).args(std::env::args_os().skip(1)).exec();
+        eprintln!("vdmcp-target: exec {}: {err}", path.display());
+        std::process::exit(2);
+    }
 }
 
 #[cfg(windows)]

@@ -8,7 +8,9 @@
 //! uniqueness thresholds, type mapping) lives here so it can be unit-tested on
 //! any platform. The Windows implementation (`win.rs`) wraps a Rust-native
 //! `IUIAutomation` client and reuses these rules; the rules are ported from
-//! PrimaPoint's `electron/uia.cjs`.
+//! PrimaPoint's `electron/uia.cjs`. The macOS implementation (`mac.rs`) walks
+//! the Accessibility (`AXUIElement`) tree of the target app and maps AX roles
+//! onto the same control types; it needs the Accessibility TCC permission.
 //!
 //! Notes for private (non-active) desktops:
 //! - Controls are scanned from a window handle (`ElementFromHandle`), never by
@@ -21,15 +23,19 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
-#[cfg(not(windows))]
-mod stub;
 #[cfg(windows)]
 mod win;
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(not(any(windows, target_os = "macos")))]
+mod stub;
 
-#[cfg(not(windows))]
-pub use stub::Uia;
 #[cfg(windows)]
 pub use win::Uia;
+#[cfg(target_os = "macos")]
+pub use mac::Uia;
+#[cfg(not(any(windows, target_os = "macos")))]
+pub use stub::Uia;
 
 /// Errors returned by the UIA layer.
 #[derive(Debug, thiserror::Error)]
@@ -44,8 +50,10 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// Whether this build has a UI Automation backend (Windows `IUIAutomation`;
+/// macOS Accessibility / `AXUIElement`).
 pub const fn platform_supported() -> bool {
-    cfg!(windows)
+    cfg!(windows) || cfg!(target_os = "macos")
 }
 
 /// One interactive control discovered in a window's UIA tree.

@@ -140,7 +140,7 @@ pub fn tool_defs() -> Value {
         },
         {
             "name": "vd_open",
-            "description": "Create a private virtual desktop (a hidden Windows desktop object in WinSta0; programs launched on it never appear on the user's screen and the user's mouse/keyboard are untouched). Returns its name for use in other tools.",
+            "description": "Create a virtual desktop and return its name for use in other tools. On Windows this is a private desktop object in WinSta0 (programs never appear on the user's screen and the user's mouse/keyboard are untouched). On macOS this is a shared-desktop session: programs launched on it appear on the current user desktop and are driven through Accessibility / CGEvent / screen capture, which need one-time TCC permissions (Accessibility + Screen Recording).",
             "inputSchema": {
                 "type": "object",
                 "properties": { "name": { "type": "string", "description": "Optional desktop name: must match vdmcp-<name> where <name> is 1–48 ASCII letters, digits, '-', '_' or '.' (e.g. vdmcp-editor); shared with vd_attach. Default: unique vdmcp-<pid>-<n>." } },
@@ -191,7 +191,7 @@ pub fn tool_defs() -> Value {
         },
         {
             "name": "vd_screenshot",
-            "description": "Capture a window on a managed virtual desktop via PrintWindow(PW_RENDERFULLCONTENT) and return it as a PNG image content block plus a text metadata block.",
+            "description": "Capture a window on a managed virtual desktop (Windows: PrintWindow with PW_RENDERFULLCONTENT; macOS: screencapture -l, needs Screen Recording) and return it as a PNG image content block plus a text metadata block.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "window": hwnd_schema, "desktop": { "type": "string" } },
@@ -221,7 +221,7 @@ pub fn tool_defs() -> Value {
         },
         {
             "name": "vd_act",
-            "description": "Find a control in the window, probe its stability (two scans settle_ms apart, ≤ 4 px movement), perform the action (invoke = Invoke → Toggle → SelectionItem → LegacyIAccessible → client-relative PostMessage click; set_value = ValuePattern.SetValue), then rescan and report whether the window's control signature changed.",
+            "description": "Find a control in the window, probe its stability (two scans settle_ms apart, ≤ 4 px movement), perform the action (Windows: Invoke → Toggle → SelectionItem → LegacyIAccessible → client-relative PostMessage click, set_value = ValuePattern.SetValue; macOS: AXPress / AXValue via the Accessibility API), then rescan and report whether the window's control signature changed.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -240,7 +240,7 @@ pub fn tool_defs() -> Value {
         },
         {
             "name": "vd_input",
-            "description": "Post raw input to a window on a managed virtual desktop (client coordinates; never SendInput): click / move / text (WM_CHAR) / key (WM_KEYDOWN) / release_key (WM_KEYUP).",
+            "description": "Post raw input to a window on a managed virtual desktop (client coordinates; Windows: PostMessage never SendInput — click / move / text WM_CHAR / key WM_KEYDOWN / release_key WM_KEYUP; macOS: CGEventPostToPid to the owning process — text is Unicode keyboard events, client coordinates are relative to the CG window frame from its top-left corner, needs Accessibility).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -809,7 +809,7 @@ impl Server {
                     "protocolVersion": client_version,
                     "capabilities": { "tools": { "listChanged": false } },
                     "serverInfo": { "name": SERVER_NAME, "version": VERSION },
-                    "instructions": "VirtualDesktopMCP: create a private Windows desktop with vd_open, launch programs on it with vd_launch (they never appear on the user's screen), inspect with vd_windows / vd_screenshot / vd_scan / vd_find, act with vd_act or vd_input, and clean up with vd_close / vd_close_desktop. vd_attach joins an existing vdmcp-<pid>-<n> desktop created by another session (for example a harness task desktop); vd_close_desktop only detaches from it."
+                    "instructions": "VirtualDesktopMCP: create a virtual desktop with vd_open, launch programs on it with vd_launch, inspect with vd_windows / vd_screenshot / vd_scan / vd_find, act with vd_act or vd_input, and clean up with vd_close / vd_close_desktop. On Windows a desktop is a private hidden desktop object (WinSta0). On macOS a desktop is a shared-desktop session: apps appear on the current user desktop and need Accessibility + Screen Recording TCC permissions. vd_attach joins an existing vdmcp-<pid>-<n> desktop created by another session (for example a harness task desktop); vd_close_desktop only detaches from it."
                 }))
             }
             "ping" => Ok(json!({})),
@@ -968,9 +968,10 @@ mod tests {
             let msg = v["result"]["content"][0]["text"].as_str().unwrap();
             assert!(msg.contains("invalid desktop name"), "name {bad:?}: {msg}");
         }
-        // A valid custom name passes validation; on non-Windows it then reports
-        // the platform as unsupported instead of an invalid name.
-        #[cfg(not(windows))]
+        // A valid custom name passes validation; on platforms without a desktop
+        // backend it then reports the platform as unsupported instead of an
+        // invalid name.
+        #[cfg(not(any(windows, target_os = "macos")))]
         {
             let v = call(&mut s, 50, "tools/call", json!({"name": "vd_open", "arguments": {"name": "vdmcp-editor"}}));
             assert_eq!(v["result"]["isError"], true);
@@ -979,7 +980,7 @@ mod tests {
         }
     }
 
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     #[test]
     fn open_reports_unsupported_on_this_platform() {
         let mut s = Server::new();

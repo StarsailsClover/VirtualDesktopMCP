@@ -51,8 +51,15 @@ jobs:
         run: cargo build --workspace --release
       - name: Rust tests
         run: cargo test --workspace
-      - name: Doctor (desktop backend is Windows-only today)
-        run: cargo run -p vdmcpd --release -- doctor
+      - name: Doctor (desktop backend + TCC permissions)
+        run: |
+          set -euo pipefail
+          mkdir -p docs/evidence/alpha24-macos
+          cargo run -p vdmcpd --release -- doctor | tee docs/evidence/alpha24-macos/doctor.log
+      - name: macOS shared-desktop smoke (launch, window discovery, TCC-gated capture/AX/input)
+        run: |
+          set -euo pipefail
+          ./target/release/vdmcp desktop macos-smoke --target ./target/release/vdmcp-target --out docs/evidence/alpha24-macos --timeout 20 | tee docs/evidence/alpha24-macos/smoke.log
 
       - uses: actions/setup-node@v4
         with:
@@ -105,6 +112,13 @@ jobs:
             docs/evidence/alpha23-macos-runner/packaged-env.png
             docs/evidence/alpha23-macos-runner/packaged-env.json
             docs/evidence/alpha23-macos-runner/packaged-env.log
+          if-no-files-found: warn
+      - name: Upload macOS desktop smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-desktop-smoke
+          path: docs/evidence/alpha24-macos/
           if-no-files-found: warn
 
   windows:

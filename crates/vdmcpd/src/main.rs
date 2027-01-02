@@ -86,6 +86,22 @@ enum DesktopCommand {
         #[arg(long, default_value_t = 15)]
         timeout: u64,
     },
+    /// macOS shared-desktop self test: open a desktop registry entry, launch
+    /// the AppKit probe, discover its window via CGWindowList, and run the
+    /// capture / Accessibility / CGEvent checks when the TCC permissions are
+    /// granted (otherwise they are reported as skipped). Writes
+    /// `macos-smoke-report.json` to `--out`.
+    MacosSmoke {
+        /// Path to the probe executable (vdmcp-target).
+        #[arg(long)]
+        target: PathBuf,
+        /// Directory for smoke artifacts (report, target log, capture png).
+        #[arg(long, default_value = ".")]
+        out: PathBuf,
+        /// Seconds to wait for the target window.
+        #[arg(long, default_value_t = 15)]
+        timeout: u64,
+    },
     /// End-to-end self test: create a desktop, launch the target window on it,
     /// capture it, post input to it and verify nothing leaked to the user's desktop.
     Smoke {
@@ -131,6 +147,9 @@ fn main() {
             DesktopCommand::UiaSmoke { target, out, keep, timeout } => {
                 desktop_uia_smoke(&target, &out, keep, timeout)
             }
+            DesktopCommand::MacosSmoke { target, out, timeout } => {
+                desktop_macos_smoke(&target, &out, timeout)
+            }
         },
     };
     if let Err(err) = result {
@@ -142,18 +161,32 @@ fn main() {
 fn doctor() -> Result<()> {
     println!("platform_supported: {}", platform_supported());
     if !platform_supported() {
-        println!("verdict: unsupported (Windows-only backend)");
+        println!("verdict: unsupported (desktop backend supports Windows and macOS)");
         return Ok(());
     }
+    let backend = if cfg!(windows) {
+        "windows private desktop (WinSta0 / CreateDesktopW)"
+    } else {
+        "macos shared desktop (CGWindowList + CGEventPostToPid + screencapture, AXUIElement UI trees)"
+    };
+    println!("backend: {backend}");
+    let perms = vdmcp_core::permissions();
+    println!("permissions: accessibility={} screen_recording={}", perms.accessibility, perms.screen_recording);
     let desktops = station_desktops().context("enumerate desktops")?;
     println!("station_desktops: {}", desktops.join(", "));
     let name = Desktop::unique_name("vdmcp-doctor");
-    let probe = Desktop::create(&name).context("CreateDesktop probe")?;
+    let probe = Desktop::create(&name).context("desktop create probe")?;
     let verified = probe.verify()?;
     println!("probe_desktop: {name} (verified: {verified})");
     drop(probe);
     if verified != name {
         bail!("desktop name readback mismatch: {verified} != {name}");
+    }
+    if cfg!(target_os = "macos") && !(perms.accessibility && perms.screen_recording) {
+        println!(
+            "verdict: partial (desktop registry ok; TCC permissions missing: grant Accessibility + Screen Recording in System Settings → Privacy & Security for the app running vdmcp, then restart it)"
+        );
+        return Ok(());
     }
     println!("verdict: ok");
     Ok(())
@@ -161,7 +194,7 @@ fn doctor() -> Result<()> {
 
 fn desktop_list() -> Result<()> {
     if !platform_supported() {
-        bail!("unsupported on this platform (Windows-only backend)");
+        bail!("unsupported on this platform (desktop backend supports Windows and macOS)");
     }
     for d in station_desktops()? {
         println!("{d}");
@@ -171,7 +204,7 @@ fn desktop_list() -> Result<()> {
 
 fn desktop_smoke(target: &PathBuf, out: &PathBuf, keep: bool, timeout_secs: u64) -> Result<()> {
     if !platform_supported() {
-        bail!("unsupported on this platform (Windows-only backend)");
+        bail!("unsupported on this platform (desktop backend supports Windows and macOS)");
     }
     let target = std::fs::canonicalize(target)
         .with_context(|| format!("canonicalize target {}", target.display()))?;
@@ -269,7 +302,7 @@ fn desktop_smoke(target: &PathBuf, out: &PathBuf, keep: bool, timeout_secs: u64)
 
 fn desktop_uia_smoke(target: &PathBuf, out: &PathBuf, keep: bool, timeout_secs: u64) -> Result<()> {
     if !platform_supported() || !vdmcp_uia::platform_supported() {
-        bail!("unsupported on this platform (Windows-only backend)");
+        bail!("unsupported on this platform (desktop backend supports Windows and macOS)");
     }
     let target = std::fs::canonicalize(target)
         .with_context(|| format!("canonicalize target {}", target.display()))?;
@@ -545,7 +578,7 @@ fn b64_decode(s: &str) -> Option<Vec<u8>> {
 
 fn desktop_mcp_smoke(server: &PathBuf, target: &PathBuf, out: &PathBuf, timeout_secs: u64) -> Result<()> {
     if !platform_supported() {
-        bail!("unsupported on this platform (Windows-only backend)");
+        bail!("unsupported on this platform (desktop backend supports Windows and macOS)");
     }
     let server = std::fs::canonicalize(server).with_context(|| format!("canonicalize server {}", server.display()))?;
     let target = std::fs::canonicalize(target).with_context(|| format!("canonicalize target {}", target.display()))?;
@@ -779,7 +812,7 @@ fn desktop_mcp_smoke(server: &PathBuf, target: &PathBuf, out: &PathBuf, timeout_
 
 fn desktop_harness_smoke(harness: &PathBuf, target: &PathBuf, out: &PathBuf, timeout_secs: u64) -> Result<()> {
     if !platform_supported() {
-        bail!("unsupported on this platform (Windows-only backend)");
+        bail!("unsupported on this platform (desktop backend supports Windows and macOS)");
     }
     let harness = std::fs::canonicalize(harness)
         .with_context(|| format!("canonicalize harness {}", harness.display()))?;
@@ -1009,5 +1042,239 @@ fn desktop_harness_smoke(harness: &PathBuf, target: &PathBuf, out: &PathBuf, tim
         bail!("harness smoke checks failed");
     }
     println!("harness smoke: PASS");
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// macOS shared-desktop smoke
+// ---------------------------------------------------------------------------
+
+fn desktop_macos_smoke(target: &PathBuf, out: &PathBuf, timeout_secs: u64) -> Result<()> {
+    if !cfg!(target_os = "macos") {
+        bail!("macos-smoke is only available on macOS");
+    }
+    if !platform_supported() {
+        bail!("unsupported on this platform");
+    }
+    let target = std::fs::canonicalize(target)
+        .with_context(|| format!("canonicalize target {}", target.display()))?;
+    std::fs::create_dir_all(out).with_context(|| format!("create out dir {}", out.display()))?;
+    let out = std::fs::canonicalize(out)?;
+    let log = out.join("macos-target.log");
+    let _ = std::fs::remove_file(&log);
+    let perms = vdmcp_core::permissions();
+    println!("permissions: accessibility={} screen_recording={}", perms.accessibility, perms.screen_recording);
+
+    let name = Desktop::unique_name("vdmcp-mac");
+    let desktop = Desktop::create(&name).with_context(|| format!("desktop create ({name})"))?;
+    let verified = desktop.verify()?;
+    println!("desktop: {} -> {}", desktop.qualified_name(), verified);
+
+    let pid = desktop
+        .launch(&target, &["--log".into(), log.to_string_lossy().into_owned()], Some(&out))
+        .context("launch probe on the shared desktop")?;
+    println!("pid: {pid}");
+    let win = desktop
+        .wait_for_window(pid, Duration::from_secs(timeout_secs))?
+        .with_context(|| format!("probe pid {pid} did not show a window within {timeout_secs}s"))?;
+    println!("window: {}", win.label());
+
+    let windows = desktop.windows()?;
+    let listed = windows.iter().any(|w| w.hwnd == win.hwnd);
+    let attached = Desktop::open(&name).map(|d| d.verify().map(|v| v == name).unwrap_or(false)).unwrap_or(false);
+
+    let mut checks = serde_json::Map::new();
+    checks.insert("desktop_verified".into(), json!(verified == name));
+    checks.insert("process_launched".into(), json!(pid != 0));
+    checks.insert("window_found".into(), json!(win.rect.width() > 40 && win.rect.height() > 40));
+    checks.insert("window_listed_on_desktop".into(), json!(listed));
+    checks.insert("open_attached_verify".into(), json!(attached));
+
+    let mut tcc = serde_json::Map::new();
+
+    // Capture (needs Screen Recording).
+    if perms.screen_recording {
+        match desktop.capture(win.hwnd) {
+            Ok(frame) => {
+                let colours = frame.distinct_colours();
+                let png = frame.to_png()?;
+                let png_path = out.join("macos-smoke-capture.png");
+                std::fs::write(&png_path, &png)?;
+                println!(
+                    "capture: {}x{} distinct_colours={} -> {}",
+                    frame.width,
+                    frame.height,
+                    colours,
+                    png_path.display()
+                );
+                tcc.insert(
+                    "capture".into(),
+                    json!({"ran": true, "ok": colours > 1, "width": frame.width, "height": frame.height, "distinct_colours": colours}),
+                );
+            }
+            Err(e) => {
+                println!("capture failed: {e}");
+                tcc.insert("capture".into(), json!({"ran": true, "ok": false, "error": e.to_string()}));
+            }
+        }
+    } else {
+        tcc.insert("capture".into(), json!({"ran": false, "skipped": "Screen Recording permission not granted"}));
+    }
+
+    // AX tree scan + AXPress + AXValue (needs Accessibility).
+    if perms.accessibility {
+        match vdmcp_uia::Uia::new() {
+            Ok(uia) => match uia.scan(win.hwnd, 400) {
+                Ok(controls) => {
+                    let names: Vec<String> = controls
+                        .iter()
+                        .map(|c| format!("{}:{:?}", c.control_type, c.name))
+                        .collect();
+                    println!("ax scan: {} controls: {}", controls.len(), names.join(", "));
+                    let has_button = controls.iter().any(|c| c.name == "Increment" && c.control_type == "Button");
+                    let has_check = controls.iter().any(|c| c.name == "Enable me" && c.control_type == "CheckBox");
+                    let has_text = controls.iter().any(|c| c.name == "Count: 0" && c.control_type == "Text");
+                    let has_edit = controls
+                        .iter()
+                        .any(|c| c.control_type == "Edit" && c.automation_id == "101");
+                    let m = vdmcp_uia::match_control("点击 Increment 按钮", &controls);
+                    let mut invoked: Option<bool> = None;
+                    if let Some(c) = &m.found {
+                        match uia.invoke(win.hwnd, c) {
+                            Ok(a) => {
+                                println!("invoke: method={} ok={}", a.method, a.ok);
+                                invoked = Some(a.ok);
+                            }
+                            Err(e) => println!("invoke failed: {e}"),
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(500));
+                    let log_text = std::fs::read_to_string(&log).unwrap_or_default();
+                    let button_clicked = log_text.contains("button 1");
+                    let mut set_ok = false;
+                    let mut edit_value = String::new();
+                    if let Some(ed) = controls
+                        .iter()
+                        .find(|c| c.control_type == "Edit" && c.automation_id == "101")
+                    {
+                        if let Ok(a) = uia.set_value(win.hwnd, ed, "vdmcp ok") {
+                            set_ok = a.ok;
+                        }
+                        if let Ok(v) = uia.get_value(win.hwnd, ed) {
+                            edit_value = v.clone();
+                            set_ok = set_ok && v == "vdmcp ok";
+                        }
+                    }
+                    let ax_ok = has_button
+                        && has_check
+                        && has_text
+                        && has_edit
+                        && m.found.is_some()
+                        && invoked == Some(true)
+                        && button_clicked
+                        && set_ok;
+                    println!(
+                        "ax checks: button={has_button} checkbox={has_check} text={has_text} edit={has_edit} match={:?} invoked={invoked:?} button_clicked={button_clicked} set_value={set_ok} value={edit_value:?}",
+                        m.found.as_ref().map(|c| c.name.clone())
+                    );
+                    tcc.insert(
+                        "ax".into(),
+                        json!({
+                            "ran": true, "ok": ax_ok, "controls": controls.len(),
+                            "button": has_button, "checkbox": has_check, "text": has_text, "edit": has_edit,
+                            "match": m.found.as_ref().map(|c| c.name.clone()), "invoked": invoked,
+                            "button_clicked": button_clicked, "set_value": set_ok, "edit_value": edit_value,
+                        }),
+                    );
+                }
+                Err(e) => {
+                    println!("ax scan failed: {e}");
+                    tcc.insert("ax".into(), json!({"ran": true, "ok": false, "error": e.to_string()}));
+                }
+            },
+            Err(e) => {
+                println!("ax init failed: {e}");
+                tcc.insert("ax".into(), json!({"ran": true, "ok": false, "error": e.to_string()}));
+            }
+        }
+    } else {
+        tcc.insert("ax".into(), json!({"ran": false, "skipped": "Accessibility permission not granted"}));
+    }
+
+    // CGEventPostToPid click + Unicode keyboard text (needs Accessibility).
+    if perms.accessibility {
+        let mut input_error: Option<String> = None;
+        if let Err(e) = desktop.move_client(win.hwnd, 60, 40) {
+            input_error = Some(e.to_string());
+        }
+        if input_error.is_none() {
+            if let Err(e) = desktop.click_client(win.hwnd, 60, 40, MouseButton::Left) {
+                input_error = Some(e.to_string());
+            }
+        }
+        std::thread::sleep(Duration::from_millis(250));
+        if input_error.is_none() {
+            if let Err(e) = desktop.type_text(win.hwnd, "vdmcp ok") {
+                input_error = Some(e.to_string());
+            }
+        }
+        std::thread::sleep(Duration::from_millis(700));
+        let log_text = std::fs::read_to_string(&log).unwrap_or_default();
+        let click_logged = log_text.contains("click 60 40 left");
+        let text_logged = log_text.contains("text vdmcp ok");
+        let title_now = desktop
+            .windows_of(pid)
+            .ok()
+            .and_then(|v| v.into_iter().next())
+            .map(|w| w.title)
+            .unwrap_or_default();
+        let title_ok = title_now.contains("vdmcp ok");
+        let title_check = if perms.screen_recording {
+            "checked"
+        } else {
+            "skipped (window names need Screen Recording)"
+        };
+        let input_ok = input_error.is_none() && click_logged && text_logged && (title_ok || !perms.screen_recording);
+        println!(
+            "input: click_logged={click_logged} text_logged={text_logged} title={title_now:?} ({title_check}) error={input_error:?}"
+        );
+        tcc.insert(
+            "input".into(),
+            json!({
+                "ran": true, "ok": input_ok, "click_logged": click_logged, "text_logged": text_logged,
+                "title_updated": title_ok, "title_check": title_check, "error": input_error,
+            }),
+        );
+    } else {
+        tcc.insert("input".into(), json!({"ran": false, "skipped": "Accessibility permission not granted"}));
+    }
+
+    let _ = Desktop::kill(pid);
+    std::thread::sleep(Duration::from_millis(300));
+    drop(desktop);
+    let cleaned = Desktop::open(&name).is_err();
+    checks.insert("registry_cleanup".into(), json!(cleaned));
+
+    let passed = checks.values().all(|v| v.as_bool() == Some(true));
+    let report = json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "backend": "macos-shared-desktop",
+        "desktop": name,
+        "pid": pid,
+        "window": win,
+        "permissions": { "accessibility": perms.accessibility, "screen_recording": perms.screen_recording },
+        "checks": checks,
+        "tcc_checks": tcc,
+        "log": std::fs::read_to_string(&log).unwrap_or_default(),
+        "passed": passed,
+    });
+    let report_path = out.join("macos-smoke-report.json");
+    std::fs::write(&report_path, serde_json::to_vec_pretty(&report)?)?;
+    println!("report: {}", report_path.display());
+    println!("{}", serde_json::to_string_pretty(&report["checks"])?);
+    if !passed {
+        bail!("macos smoke checks failed");
+    }
+    println!("macos smoke: PASS (required checks)");
     Ok(())
 }

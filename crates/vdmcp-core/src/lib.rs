@@ -18,21 +18,31 @@
 //! `SendInput` (which targets the *active* desktop and would hit the user's
 //! screen).
 //!
-//! On non-Windows targets the same API exists and returns
+//! On macOS there is no private-desktop object: the same API exists with
+//! **shared-desktop** semantics (`mac.rs`) — a named registry of the processes
+//! launched on it, driven through `CGWindowList`, `CGEventPostToPid` and
+//! `screencapture`. Launched apps appear on the user's desktop and the calling
+//! app needs one-time Accessibility / Screen Recording permissions.
+//!
+//! On every other target the same API exists and returns
 //! [`CoreError::Unsupported`].
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-#[cfg(not(windows))]
-mod stub;
 #[cfg(windows)]
 mod win;
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(not(any(windows, target_os = "macos")))]
+mod stub;
 
-#[cfg(not(windows))]
-pub use stub::{Desktop, current_desktop_windows, station_desktops};
 #[cfg(windows)]
 pub use win::{Desktop, current_desktop_windows, station_desktops};
+#[cfg(target_os = "macos")]
+pub use mac::{Desktop, current_desktop_windows, station_desktops};
+#[cfg(not(any(windows, target_os = "macos")))]
+pub use stub::{Desktop, current_desktop_windows, station_desktops};
 
 /// Whether `name` is a desktop managed by VirtualDesktopMCP: the literal
 /// prefix `vdmcp-` followed by 1–48 characters from `[A-Za-z0-9._-]`.
@@ -99,9 +109,35 @@ pub enum CoreError {
 
 pub type Result<T> = std::result::Result<T, CoreError>;
 
-/// Whether this build can create private desktops.
+/// Whether this build has a desktop backend (Windows private desktops; macOS
+/// shared-desktop sessions).
 pub const fn platform_supported() -> bool {
-    cfg!(windows)
+    cfg!(windows) || cfg!(target_os = "macos")
+}
+
+/// Permissions the desktop backend needs from the OS. Windows needs none (both
+/// flags are `true`); macOS reports its TCC state (Accessibility for input and
+/// UI trees, Screen Recording for capture); other platforms report `false`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Permissions {
+    pub accessibility: bool,
+    pub screen_recording: bool,
+}
+
+/// Current permission state for this build's backend.
+pub fn permissions() -> Permissions {
+    #[cfg(windows)]
+    {
+        Permissions { accessibility: true, screen_recording: true }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        mac::permissions()
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        Permissions { accessibility: false, screen_recording: false }
+    }
 }
 
 /// A rectangle in pixels (screen coordinates for window rects, client-relative
