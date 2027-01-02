@@ -1645,13 +1645,53 @@ certificate status instead of claiming an unsigned build is signed.
   C:\Windows\System32\notepad.e…`, launch button `在当前私有桌面启动`,
   footer `UIA 就绪`.
 
+## Alpha 28 — platform-neutral UI copy on macOS
+
+- `monitor/src/copy.ts` is the single table for platform-sensitive renderer
+  copy: `PlatformCopy` (17 keys), `WINDOWS_COPY` (byte-identical to the old
+  literals), `MACOS_COPY`, `OTHER_COPY`, `detectPlatform(nav)` /
+  `hostPlatform()` (navigator probe: Windows → `win32`, Mac → `darwin`, else
+  `linux`) and `platformCopy(platform)` (accepts `darwin`/`macos`,
+  `win32`/`windows`, anything else → other). The renderer modules read
+  `const COPY = platformCopy(hostPlatform())` at module load, so no hook or
+  context is needed.
+- macOS wording: desktop noun `桌面会话` (`新建桌面会话`, `还没有桌面会话。`),
+  launch placeholder `程序路径，如 /usr/bin/say`, launch button `在当前桌面会话
+  启动`, engine footer `AX 就绪` / `AX 不可用`, scan tooltip `扫描控件（AX）`,
+  empty controls `这个窗口没有可访问的 AX 控件。`, sidebar note `共享桌面会话，
+  非安全沙箱` (tooltip explains the shared desktop session, no input/visibility
+  isolation, not a sandbox), task plan example with `/usr/bin/say`, unsupported
+  banner `当前系统不支持桌面后端（支持 Windows 与 macOS）。`. Windows keeps
+  `私有桌面` / `UIA` / `notepad.exe`, so the Windows-only
+  `prelude-palette-e2e.js` (expects `新建私有桌面`) is unaffected.
+- Copy is verified where it matters — in the packaged app on the macOS runner:
+  `prelude-e2e.js` captures `launchPlaceholder`, `launchButton`, `engine`,
+  `scanTitle`, `sideNote`, `sideNoteTitle`; `prelude-task-e2e.js` captures
+  `planPlaceholder` and `startTitle`; both return them as `prelude.copy`.
+  `verify-packaged-e2e.mjs --macos-copy` adds 7 checks per main run (`copy_fields`,
+  `copy_no_windows_wording`, `copy_launch_placeholder_macos`,
+  `copy_launch_button_macos`, `copy_engine_ax`, `copy_scan_title_ax`,
+  `copy_side_note_shared`) and 2 for task runs (`copy_plan_placeholder_macos`,
+  `copy_task_start_title_session`); without the flag the 72 Alpha 27 checks are
+  unchanged. Unit tests: `tests/platform-copy.test.mjs` (4) + 2 new verifier
+  tests, monitor `npm test` 57/57.
+- Run `53301881390` (commit `0309773`): all three jobs green (linux 49 s,
+  windows 1 m 47 s, macos 2 m 42 s; macOS 26.7.3), **`packaged e2e: PASS 88/88
+  checks`** — `main-light` 32/32 (`vdmcp-3967-0`, shot 480×352, `shot_seq: 5`,
+  5 controls, PNG 100153 B), `main-dark` 33/33 (`vdmcp-4190-0`, `theme:dark` +
+  `tab:activity`, `shot_seq: 4`, PNG 112348 B), `task-light` 23/23 (`task-1` on
+  `vdmcp-4412-0`, pid 4414 window 108, 6/6 in 990 ms, task shot 480×352,
+  `sse_state: connected`, `sse_events: 9`, `reconcile_count: 1`, PNG 75271 B).
+  Captured copy matched the macOS table exactly (`程序路径，如 /usr/bin/say`,
+  `在当前桌面会话启动`, `AX 就绪`, `扫描控件（AX）`, `共享桌面会话，非安全沙箱`,
+  `/usr/bin/say` plan example, `…新建一个桌面会话…` task-start tooltip).
+  Evidence: `docs/evidence/alpha28-macos/`; design:
+  `_devdocs/alpha28-macos-copy.md`.
+
 ## Next layers (not yet implemented)
 - macOS real-hardware verification (TCC grants for a user-facing app, DMG,
   Developer ID signing + notarization); the backend and the MCP / Harness
   end-to-end path run and pass on the GitHub macOS runner.
-- Platform-neutral UI copy on macOS: the actions drawer still shows Windows
-  wording (launch path placeholder `exe 路径，如 C:\Windows\...`, launch button
-  `在当前私有桌面启动`, footer `UIA 就绪`).
 - Windows Authenticode signing: blocked on a trusted code-signing certificate
   (no cert in either machine's Windows stores, no cert file/secrets entry, no
   `WIN_CSC_LINK`/`CSC_LINK`); rerun `npm run dist:win` with `WIN_CSC_LINK` +

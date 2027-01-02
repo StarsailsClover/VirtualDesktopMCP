@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "70cc5b2d-5c44-45af-9864-b52bfe285012",
+      "task_id": "task-1",
+      "goal": "E2E：启动探针，点击 Increment 并确认 Count: 1",
+      "desktop": "vdmcp-4412-0",
+      "ok": true,
+      "cancelled": false,
+      "executed": 6,
+      "total": 6,
+      "ms": 990,
+      "failed_step": null,
+      "recorded_at": 1798895547228
+    }
+  ]
+}

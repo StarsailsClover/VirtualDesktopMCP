@@ -394,3 +394,23 @@
 观察（未修）：macOS 抽屉仍显示 Windows 风格文案（`exe 路径，如 C:\Windows\System32\notepad.e…`、`在当前私有桌面启动`、底部 `UIA 就绪`），仅观感问题；runner 屏幕把窗口钳到 1120×688。
 
 局限：仍未在个人 Apple 硬件上运行；无 DMG、Developer ID 签名与公证；Windows Authenticode 仍阻塞于受信任证书。
+
+
+## v26.0 Alpha 28（macOS 界面文案去 Windows 化）
+
+- [x] 设计文档 `_devdocs/alpha28-macos-copy.md`：范围（新增文案表 + 组件替换 + 打包版 macOS 实跑文案断言）、文案对照表、检查矩阵、风险（Windows 命令面板 `新建私有桌面` 不变以保 `prelude-palette-e2e.js`）
+- [x] 新增 `monitor/src/copy.ts`：`PlatformCopy`（17 键）、`WINDOWS_COPY`（与原字面量逐字一致）/ `MACOS_COPY` / `OTHER_COPY`、`detectPlatform(nav)`、`hostPlatform()`、`platformCopy(platform)`（接受 `darwin`/`macos`、`win32`/`windows`，其余回退 other）
+- [x] 接入组件：`Inspector.tsx`（启动占位符 / 启动按钮 / 无桌面按钮 / 页脚引擎状态）、`Dock.tsx`（扫描 title 与空控件文案）、`Sidebar.tsx`（aria-label、新建桌面 title/aria-label、空列表、隔离说明与 tooltip）、`TaskPanel.tsx`（计划占位符、任务开始日志、开始按钮 title）、`WindowStage.tsx`（不支持横幅、空舞台标题/正文/按钮、无窗口正文；`IS_MAC` 改由 `hostPlatform()` 推导）、`App.tsx`（状态日志、创建日志、命令面板标签）
+- [x] macOS 文案：`桌面会话` / `新建桌面会话`、占位符 `程序路径，如 /usr/bin/say`、按钮 `在当前桌面会话启动`、引擎 `AX 就绪` / `AX 不可用`、`扫描控件（AX）`、`共享桌面会话，非安全沙箱`、任务计划示例含 `/usr/bin/say`、不支持横幅 `当前系统不支持桌面后端（支持 Windows 与 macOS）。`；Windows 文案逐字不变；其他平台中性文案
+- [x] 新增 `monitor/tests/platform-copy.test.mjs`（4 个单测：detectPlatform、Windows 文案逐字不变、macOS 文案无 `私有桌面`/`UIA`/`exe 路径`/`C:\`/`.exe`/`主桌面`、三平台键集一致且非空 + env 字符串与未知平台回退）
+- [x] 文案捕获：`prelude-e2e.js` 捕获实际渲染的 `launchPlaceholder`/`launchButton`/`engine`/`scanTitle`/`sideNote`/`sideNoteTitle` 到 `prelude.copy`；`prelude-task-e2e.js` 捕获 `planPlaceholder` 与 `startTitle`
+- [x] `verify-packaged-e2e.mjs` 新增 `--macos-copy`：主流程 +7 项（`copy_fields`、`copy_no_windows_wording`、`copy_launch_placeholder_macos`、`copy_launch_button_macos`、`copy_engine_ax`、`copy_scan_title_ax`、`copy_side_note_shared`），任务 +2 项（`copy_plan_placeholder_macos`、`copy_task_start_title_session`）；报告回显 `copy`；不带参数时仍为 Alpha 27 的 72 项；`verify-packaged-e2e.test.mjs` +2 个单测（含 CLI `--macos-copy`），`VERSION` → alpha.28
+- [x] CI macOS job：打包 E2E 输出目录改为 `docs/evidence/alpha28-macos/`，校验步骤加 `--macos-copy`（步骤名含冒号已加引号），artifact `macos-monitor-e2e` 指向新目录
+- [x] 版本升至 `26.0.0-alpha.28`（Cargo.toml / Cargo.lock 7 处 / monitor/package.json / package-lock 2 处 / mcp-client.cjs / harness-http.cjs）
+- [x] 本机验证：`npm test` 57/57、`npm run build` 通过、`cargo check --workspace` 通过、`node --check` 通过、PyYAML 解析工作流通过、`grep` 确认 Windows 措辞仅存于 `src/copy.ts`
+- [x] CI 实跑首跑全绿：run `53301881390`（commit `0309773c1522e6cf92277dcb6c64b29891142e9a`），linux 49 秒（13:10:00→13:10:49Z）/ windows 1 分 47 秒（→13:11:47Z）/ macos 2 分 42 秒（13:10:01→13:12:43Z，job `165069347792`，macos-26-arm64，macOS 26.7.3 25G342，Electron 45.8.2）；release 构建 49.74 s、工作区测试 56、监视台 57/57（Linux/Windows 同样 Rust 56 + npm 57/57）、打包 env `ok: true`（26.0.0-alpha.28）、doctor / macos / mcp / harness / http smoke 全 PASS、**`packaged e2e: PASS 88/88 checks`**（main-light 32/32、main-dark 33/33、task-light 23/23）
+- [x] 文档与证据：`docs/evidence/alpha28-macos/README.md` 及 16 个证据文件（含 SHA-256 表、清洗后的 `macos-ci.log`）、CHANGELOG、README EN/ZH、ARCHITECTURE、`_devdocs/alpha28-macos-copy.md` §4/§5、经验库
+
+完成记录（2027-01-02，Alpha 28，版本 `26.0.0-alpha.28`）：打包版 macOS 监视台实际渲染的文案已全部平台化——从 `prelude.copy` 捕获：`程序路径，如 /usr/bin/say`、`在当前桌面会话启动`、`AX 就绪`、`扫描控件（AX）`、`共享桌面会话，非安全沙箱`（tooltip 说明共享桌面会话不做隔离且非沙箱）、任务计划示例 `/usr/bin/say`、任务开始 tooltip `…新建一个桌面会话…`；Windows 文案逐字未变（palette 仍能匹配 `新建私有桌面`）。16 项新文案断言全真，88/88 项打包版 E2E 首跑全绿。
+
+局限：仍未在个人 Apple 硬件上运行；无 DMG、Developer ID 签名与公证；Windows Authenticode 仍阻塞于受信任证书；runner 窗口仍钳制在 1120×688。

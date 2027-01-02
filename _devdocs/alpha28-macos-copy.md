@@ -90,4 +90,33 @@ Linux VM (Node v22.24.0, Rust workspace), at version `26.0.0-alpha.28`:
 
 ## 5. CI run
 
-Pending.
+Run `53301881390` (commit `0309773`), all three jobs green first try:
+
+| Job | ID | Window (UTC) | Duration |
+| --- | --- | --- | ---: |
+| linux | 165069347817 | 13:10:00 → 13:10:49 | 49 s |
+| windows | 165069347517 | 13:10:00 → 13:11:47 | 1 m 47 s |
+| macos | 165069347792 | 13:10:01 → 13:12:43 | 2 m 42 s |
+
+macOS (`macos-26-arm64`, macOS 26.7.3 25G342, Electron 45.8.2): release build
+49.74 s, workspace tests 56, monitor 57/57, unsigned `dist:mac -- --dir`,
+packaged env smoke `ok: true` (`26.0.0-alpha.28`), `doctor` ok, `macos smoke`
+/ `mcp smoke` / `harness smoke` / `http smoke` all PASS. Packaged E2E with
+`--macos-copy`: **`packaged e2e: PASS 88/88 checks`** — `main-light` 32/32
+(desktop `vdmcp-3967-0`, shot 480×352, `shot_seq: 5`, 5 controls, PNG 100153 B),
+`main-dark` 33/33 (`vdmcp-4190-0`, `theme:dark` + `tab:activity`, `shot_seq: 4`,
+PNG 112348 B), `task-light` 23/23 (`task-1` on `vdmcp-4412-0`, 6/6 in 990 ms,
+task shot 480×352, `sse_state: connected`, `sse_events: 9`,
+`reconcile_count: 1`, PNG 75271 B). All 16 new copy checks true; the copy
+captured from the real packaged app:
+
+- `launchPlaceholder`: `程序路径，如 /usr/bin/say`
+- `launchButton`: `在当前桌面会话启动`
+- `engine`: `AX 就绪`
+- `scanTitle`: `扫描控件（AX）`
+- `sideNote` / `sideNoteTitle`: `共享桌面会话，非安全沙箱` / `macOS 使用当前用户的共享桌面会话：窗口会出现在你可见的桌面上，不做输入与可见性隔离，也不是安全沙箱。`
+- `planPlaceholder`: `例如：[{"op":"launch","path":"/usr/bin/say"},{"op":"scan"}]`
+- `startTitle`: `让内嵌 Harness 新建一个桌面会话并开始新任务（可同时存在多个任务）`
+
+Linux and Windows jobs: Rust 56 passed, monitor 57/57. Evidence:
+`docs/evidence/alpha28-macos/` (17 files incl. README with SHA-256 table).

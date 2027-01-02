@@ -1,0 +1,304 @@
+{
+  "version": "26.0.0-alpha.28",
+  "passed": true,
+  "runs": 3,
+  "checks_total": 88,
+  "checks_failed": 0,
+  "summary": [
+    {
+      "label": "main-light",
+      "kind": "main",
+      "mode": "light",
+      "passed": true,
+      "checks_total": 32,
+      "checks_failed": []
+    },
+    {
+      "label": "main-dark",
+      "kind": "main",
+      "mode": "dark",
+      "passed": true,
+      "checks_total": 33,
+      "checks_failed": []
+    },
+    {
+      "label": "task-light",
+      "kind": "task",
+      "mode": "light",
+      "passed": true,
+      "checks_total": 23,
+      "checks_failed": []
+    }
+  ],
+  "details": [
+    {
+      "label": "main-light",
+      "kind": "main",
+      "mode": "light",
+      "base": "/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/docs/evidence/alpha28-macos/main-light",
+      "passed": true,
+      "total": 32,
+      "failed": [],
+      "checks": {
+        "log_has_prelude_line": true,
+        "prelude_ok": true,
+        "state_json": true,
+        "state_bridge": true,
+        "state_version": true,
+        "png_signature": true,
+        "png_dimensions": true,
+        "theme_matches_mode": true,
+        "selected_desktop": true,
+        "windows": true,
+        "shot_captured": true,
+        "controls": true,
+        "step:click:new-desktop": true,
+        "step:click:open-actions": true,
+        "step:click:launch": true,
+        "step:window-captured": true,
+        "step:drawer-closed": true,
+        "step:click:scan": true,
+        "step:controls-scanned": true,
+        "step:click:control-row": true,
+        "step:click:find": true,
+        "step:found": true,
+        "step:click:invoke": true,
+        "step:invoked": true,
+        "result_note": true,
+        "copy_fields": true,
+        "copy_no_windows_wording": true,
+        "copy_launch_placeholder_macos": true,
+        "copy_launch_button_macos": true,
+        "copy_engine_ax": true,
+        "copy_scan_title_ax": true,
+        "copy_side_note_shared": true
+      },
+      "steps": [
+        "click:new-desktop",
+        "click:open-actions",
+        "click:launch",
+        "window-captured",
+        "drawer-closed",
+        "click:scan",
+        "controls-scanned",
+        "click:control-row",
+        "click:find",
+        "found",
+        "click:invoke",
+        "invoked"
+      ],
+      "note": "invoke · 界面已变化",
+      "copy": {
+        "launchPlaceholder": "程序路径，如 /usr/bin/say",
+        "launchButton": "在当前桌面会话启动",
+        "engine": "AX 就绪",
+        "scanTitle": "扫描控件（AX）",
+        "sideNote": "共享桌面会话，非安全沙箱",
+        "sideNoteTitle": "macOS 使用当前用户的共享桌面会话：窗口会出现在你可见的桌面上，不做输入与可见性隔离，也不是安全沙箱。"
+      },
+      "state": {
+        "theme": "light",
+        "version": "26.0.0-alpha.28",
+        "selected_desktop": "vdmcp-3967-0",
+        "windows": 1,
+        "shot": {
+          "width": 480,
+          "height": 352
+        },
+        "shot_seq": 5,
+        "controls": 5,
+        "task": {
+          "task_id": null,
+          "desktop": null,
+          "state": null,
+          "last_run": null,
+          "shot": null,
+          "sse_state": "unknown",
+          "sse_events": 0,
+          "reconcile_count": 0
+        }
+      },
+      "png": {
+        "width": 1120,
+        "height": 688,
+        "bytes": 100153
+      }
+    },
+    {
+      "label": "main-dark",
+      "kind": "main",
+      "mode": "dark",
+      "base": "/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/docs/evidence/alpha28-macos/main-dark",
+      "passed": true,
+      "total": 33,
+      "failed": [],
+      "checks": {
+        "log_has_prelude_line": true,
+        "prelude_ok": true,
+        "state_json": true,
+        "state_bridge": true,
+        "state_version": true,
+        "png_signature": true,
+        "png_dimensions": true,
+        "theme_matches_mode": true,
+        "selected_desktop": true,
+        "windows": true,
+        "shot_captured": true,
+        "controls": true,
+        "step:click:new-desktop": true,
+        "step:click:open-actions": true,
+        "step:click:launch": true,
+        "step:window-captured": true,
+        "step:drawer-closed": true,
+        "step:click:scan": true,
+        "step:controls-scanned": true,
+        "step:click:control-row": true,
+        "step:click:find": true,
+        "step:found": true,
+        "step:click:invoke": true,
+        "step:invoked": true,
+        "dark_activity_tab": true,
+        "result_note": true,
+        "copy_fields": true,
+        "copy_no_windows_wording": true,
+        "copy_launch_placeholder_macos": true,
+        "copy_launch_button_macos": true,
+        "copy_engine_ax": true,
+        "copy_scan_title_ax": true,
+        "copy_side_note_shared": true
+      },
+      "steps": [
+        "theme:dark",
+        "click:new-desktop",
+        "click:open-actions",
+        "click:launch",
+        "window-captured",
+        "drawer-closed",
+        "click:scan",
+        "controls-scanned",
+        "click:control-row",
+        "click:find",
+        "found",
+        "click:invoke",
+        "invoked",
+        "tab:activity"
+      ],
+      "note": "invoke · 界面已变化",
+      "copy": {
+        "launchPlaceholder": "程序路径，如 /usr/bin/say",
+        "launchButton": "在当前桌面会话启动",
+        "engine": "AX 就绪",
+        "scanTitle": "扫描控件（AX）",
+        "sideNote": "共享桌面会话，非安全沙箱",
+        "sideNoteTitle": "macOS 使用当前用户的共享桌面会话：窗口会出现在你可见的桌面上，不做输入与可见性隔离，也不是安全沙箱。"
+      },
+      "state": {
+        "theme": "dark",
+        "version": "26.0.0-alpha.28",
+        "selected_desktop": "vdmcp-4190-0",
+        "windows": 1,
+        "shot": {
+          "width": 480,
+          "height": 352
+        },
+        "shot_seq": 4,
+        "controls": 5,
+        "task": {
+          "task_id": null,
+          "desktop": null,
+          "state": null,
+          "last_run": null,
+          "shot": null,
+          "sse_state": "unknown",
+          "sse_events": 0,
+          "reconcile_count": 0
+        }
+      },
+      "png": {
+        "width": 1120,
+        "height": 688,
+        "bytes": 112348
+      }
+    },
+    {
+      "label": "task-light",
+      "kind": "task",
+      "mode": "light",
+      "base": "/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/docs/evidence/alpha28-macos/task-light",
+      "passed": true,
+      "total": 23,
+      "failed": [],
+      "checks": {
+        "log_has_prelude_line": true,
+        "prelude_ok": true,
+        "state_json": true,
+        "state_bridge": true,
+        "state_version": true,
+        "png_signature": true,
+        "png_dimensions": true,
+        "theme_matches_mode": true,
+        "task_id": true,
+        "task_desktop": true,
+        "task_state_open": true,
+        "task_last_run": true,
+        "task_shot_captured": true,
+        "task_sse_connected": true,
+        "task_sse_events": true,
+        "step:click:task-start": true,
+        "step:task-started": true,
+        "step:click:task-run": true,
+        "step:task-run:6/6:ok": true,
+        "step:click:task-shot": true,
+        "step:task-shot": true,
+        "copy_plan_placeholder_macos": true,
+        "copy_task_start_title_session": true
+      },
+      "steps": [
+        "theme:light",
+        "tab:task",
+        "click:task-start",
+        "task-started",
+        "click:task-run",
+        "task-run:6/6:ok",
+        "click:task-shot",
+        "task-shot"
+      ],
+      "note": null,
+      "copy": {
+        "planPlaceholder": "例如：[{\"op\":\"launch\",\"path\":\"/usr/bin/say\"},{\"op\":\"scan\"}]",
+        "startTitle": "让内嵌 Harness 新建一个桌面会话并开始新任务（可同时存在多个任务）"
+      },
+      "state": {
+        "theme": "light",
+        "version": "26.0.0-alpha.28",
+        "selected_desktop": null,
+        "windows": 0,
+        "shot": null,
+        "shot_seq": 0,
+        "controls": null,
+        "task": {
+          "task_id": "task-1",
+          "desktop": "vdmcp-4412-0",
+          "state": "open",
+          "last_run": {
+            "executed": 6,
+            "total": 6,
+            "ok": true
+          },
+          "shot": {
+            "width": 480,
+            "height": 352
+          },
+          "sse_state": "connected",
+          "sse_events": 9,
+          "reconcile_count": 1
+        }
+      },
+      "png": {
+        "width": 1120,
+        "height": 688,
+        "bytes": 75271
+      }
+    }
+  ]
+}
