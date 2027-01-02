@@ -632,7 +632,9 @@ fn set_max_running_changes_the_cap_at_runtime() {
     let mut c = Client::with_max(1);
     let a = c.start("cap-a");
     let b = c.start("cap-b");
-    let long = json!([{"op": "sleep", "ms": 1500}]);
+    // Long enough that both plans are still running after several status / set_max_running
+    // round trips even on a slow machine (1500 ms flaked under load).
+    let long = json!([{"op": "sleep", "ms": 4000}]);
 
     // Invalid values are tool errors and leave the cap unchanged.
     for bad in [json!(0), json!(17), json!(-3), json!("2"), json!(2.5), json!(null)] {
@@ -675,9 +677,9 @@ fn set_max_running_changes_the_cap_at_runtime() {
     assert!(rd.is_error && rd.text().contains("max_running 1"), "{}", rd.text());
 
     // All running plans finish; afterwards the lowered cap is what applies.
-    let wa = c.call("vd_task_wait", json!({"task_id": a, "timeout_ms": 5000}));
+    let wa = c.call("vd_task_wait", json!({"task_id": a, "timeout_ms": 15000}));
     assert!(!wa.is_error, "{:?}", wa.payload);
-    let wb = c.call("vd_task_wait", json!({"task_id": b, "timeout_ms": 5000}));
+    let wb = c.call("vd_task_wait", json!({"task_id": b, "timeout_ms": 15000}));
     assert!(!wb.is_error, "{:?}", wb.payload);
     let st = c.call("vd_task_status", json!({}));
     assert_eq!(st.payload["running_count"], 0, "{:?}", st.payload);
