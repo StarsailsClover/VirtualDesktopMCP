@@ -319,4 +319,10 @@
 - [x] 在 GitHub `macos-latest` runner 实跑并归档证据到 `docs/evidence/alpha23-macos-runner/`
 - [x] 审计 macOS 后端差距：`vdmcp-core` / `vdmcp-uia` 仅 Windows 实现，macOS 走 `stub.rs` 返回 Unsupported；`vdmcp-target` 为 Win32-only；无 macOS 真机与 TCC（Accessibility / Screen Recording）授权环境
 - [x] 文档：`_devdocs/alpha23-macos.md`、CHANGELOG、README EN/ZH、ARCHITECTURE（Next layers）、ToDo 勾选
-- [ ] 提交、推送 `v26.0` 并核对远端 SHA
+- [x] 提交、推送 `v26.0` 并核对远端 SHA
+
+完成记录（2027-01-02，Alpha 23 基线，版本仍为 `26.0.0-alpha.22`）：提交 `8008ef2`（ci.yml 新增 macos job）、`3af464f`（WindowStage 命令面板提示按平台显示 `⌘ K` / `Ctrl K`）、`b9236e7`（证据与文档）。GitHub Actions run `53290829778` 三 job 全绿（linux 55 s、windows 1m58 s、macos 1m42 s，job `165034649732`，runner `macos-26-arm64` / macOS 26.7.3）；`cargo test --workspace` 50 passed（core 7、harness 12、parallel 5、http 10、mcp 10、uia 6），`npm test` 42/42，`vdmcpd doctor` 报 `platform_supported: false`，`dist:mac -- --dir` 产出未签名 `VirtualDesktopMCP.app`，打包版 env 烟测 `ok: true`（`appVersion 26.0.0-alpha.22`、`electron 45.8.2`、`platform darwin`、`packaged true`，截图 1120×688、提示 `⌘ K`、横幅“当前系统不支持私有桌面（仅支持 Windows）。”）。证据在 `docs/evidence/alpha23-macos-runner/`，设计记录 `_devdocs/alpha23-macos.md`。
+
+局限：macOS 桌面后端未实现（`vdmcp-core` / `vdmcp-uia` 在非 Windows 走 `stub.rs` 返回 `Unsupported`；`vdmcp-target` 为 Win32-only）；无 macOS 真机，无法自动授予 TCC（Accessibility / Screen Recording），也未验证 DMG、Developer ID 签名与公证；Windows Authenticode 仍阻塞于受信任证书。
+
+下一层候选：先定 macOS 语义（共享桌面 + TCC 授权，或虚拟化方案），再实现 macOS `vdmcp-core` 后端（窗口枚举 / 启动 / 截屏 / 输入 / 结束进程）、基于 AXUIElement 的 `vdmcp-uia` 与 AppKit 探针 App，最后在真机上按 `_devdocs/alpha23-macos.md` §4 清单验证。
