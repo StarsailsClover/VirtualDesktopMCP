@@ -16,6 +16,11 @@ import {
 import type { Control, DesktopInfo, ShotMeta, WindowInfo } from "../types";
 import { hwndHex, shortTitle } from "../api";
 
+// Shortcut hint follows the host convention: ⌘ K on macOS, Ctrl K elsewhere.
+const IS_MAC =
+  typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent || "");
+const PALETTE_HINT = IS_MAC ? "⌘ K" : "Ctrl K";
+
 export interface ShotState {
   url: string;
   meta: ShotMeta;
@@ -125,11 +130,11 @@ export function WindowStage(props: Props) {
             className="kbd-btn"
             onClick={onOpenPalette}
             data-action="open-palette"
-            title="命令面板（Ctrl K）"
+            title={`命令面板（${PALETTE_HINT}）`}
             aria-label="打开命令面板"
           >
             <Search size={13} />
-            <kbd>Ctrl K</kbd>
+            <kbd>{PALETTE_HINT}</kbd>
           </button>
           <button
             type="button"
