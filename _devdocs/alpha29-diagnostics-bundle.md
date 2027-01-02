@@ -93,4 +93,16 @@ Linux VM (Node v22.24.0, Rust workspace), version `26.0.0-alpha.29`:
 
 ## 5. CI run
 
-Pending.
+First run `53303329078` (commit `5a53c66`): linux green (53 s), windows green
+(1 m 53 s), macOS red — packaged e2e `112/113`, only `diag_main_log` failed
+(ring had no lines at export time). Fix commit `4e6aba0`: seed the ring with a
+boot line, log `diagnostics export requested` before building, and log the
+written bundle / failure after. Second run `53303798695` (commit `4e6aba0`):
+all three jobs green — linux 53 s, windows 1 m 55 s, macOS 3 m 08 s
+(`macos-26-arm64`, macOS 26.7.3 25G342, Electron 45.8.2); release 1 m 00 s,
+workspace tests 56, monitor 69/69; **`packaged e2e: PASS 113/113`** —
+`main-light` 32/32, `main-dark` 33/33, `task-light` 23/23, `diag-light` 25/25
+(desktop `vdmcp-4440-0`, zip `vdmcp-diagnostics-20270102-133527-531.zip`,
+3653 B: manifest 411 / env 1060 / snapshot 1399 / task-history 94 / main.log
+169; `python3 zipfile.testzip()` → `None`). Evidence:
+`docs/evidence/alpha29-macos/` (20 files incl. the zip under `exports/`).

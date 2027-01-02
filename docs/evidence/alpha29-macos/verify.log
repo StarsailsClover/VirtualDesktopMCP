@@ -1,0 +1,5 @@
+packaged e2e main-light: PASS (32/32 checks)
+packaged e2e main-dark: PASS (33/33 checks)
+packaged e2e task-light: PASS (23/23 checks)
+packaged e2e diag-light: PASS (25/25 checks)
+packaged e2e: PASS 113/113 checks

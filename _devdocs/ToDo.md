@@ -414,3 +414,22 @@
 完成记录（2027-01-02，Alpha 28，版本 `26.0.0-alpha.28`）：打包版 macOS 监视台实际渲染的文案已全部平台化——从 `prelude.copy` 捕获：`程序路径，如 /usr/bin/say`、`在当前桌面会话启动`、`AX 就绪`、`扫描控件（AX）`、`共享桌面会话，非安全沙箱`（tooltip 说明共享桌面会话不做隔离且非沙箱）、任务计划示例 `/usr/bin/say`、任务开始 tooltip `…新建一个桌面会话…`；Windows 文案逐字未变（palette 仍能匹配 `新建私有桌面`）。16 项新文案断言全真，88/88 项打包版 E2E 首跑全绿。
 
 局限：仍未在个人 Apple 硬件上运行；无 DMG、Developer ID 签名与公证；Windows Authenticode 仍阻塞于受信任证书；runner 窗口仍钳制在 1120×688。
+
+
+## v26.0 Alpha 29（监视台诊断包导出）
+
+- [x] 设计文档 `_devdocs/alpha29-diagnostics-bundle.md`：范围（纯 Node 诊断核心 + 主进程日志环 / IPC + 渲染层入口 + 打包版 macOS E2E 校验）、诊断包五条目格式与脱敏/限额、检查矩阵（diag 25 项）、风险
+- [x] 新增 `monitor/electron/diagnostics.cjs`（纯 Node）：`createLogRing`（2000 行 / 512 KiB，单行 ≤ 2000 字符，去 ANSI）、`sanitizeSnapshot`（256 KiB、字符串 ≤ 2000、数组/对象 ≤ 100、深度 ≤ 6、循环 `[circular]`、密钥键 → `[redacted]`、非对象/超限 `{ok:false,error}`）、`crc32`、`zipStore` / `parseStoreZip`（仅 stored、校验签名/CRC、UTF-8 名、固定 DOS 时间）、`bundleStamp`、`buildBundle`、`exportDiagnostics`（`vdmcp-diagnostics-<stamp>.zip`，冲突 `-2`/`-3`，临时文件 + rename）
+- [x] `monitor/electron/main.cjs`：console 环形包装（stdout 原样）、日志环播种启动行、`diagnosticsEnv()`、IPC `vdmcp:diagnostics:export`（`isTrustedSender`，导出目录 `VDMCP_MONITOR_EXPORT_DIR` → smoke `<out dir>/exports` → `<userData>/exports`，构建前记 `diagnostics export requested`，完成后记 written / failed）
+- [x] `preload.cjs` 冻结 `diagnostics.export(snapshot)`；`types.ts` `DiagnosticsExportReply` / `VdmcpBridge.diagnostics`；`api.ts` `exportDiagnostics()`；`App.tsx` `handleExportDiagnostics()`、palette 命令「导出诊断包」、`__VDMCP_SMOKE__().diagnostics`；`Sidebar.tsx` 页脚 `data-action="export-diagnostics"` 按钮；`CommandPalette.tsx` `Download` 图标
+- [x] 新增 `monitor/scripts/prelude-diagnostics-e2e.js`（新建桌面 → 活动标签 → 点击导出 → 等 `snapshot().diagnostics` → 读活动日志 `logSeen`）；`monitor/scripts/verify-packaged-e2e.mjs` 新增 `diag` 运行类型（25 项：4 步 + `prelude_log_seen` / `prelude_path` / `diag_export_dir` / `diag_zip_exists` / `diag_zip_valid` / `diag_entries` / `diag_manifest` / `diag_env` / `diag_env_platform_macos` / `diag_snapshot` / `diag_history` / `diag_main_log` / `diag_no_secrets`），报告回显 `diag {path, bytes, entries}`
+- [x] 单测：新增 `monitor/tests/diagnostics.test.mjs`（9 项）；`verify-packaged-e2e.test.mjs` +3 项 diag 用例（有效包含 `--macos-copy` 与不带参数；缺包/坏包/位置错/快照不符/缺导出步骤；未脱敏密钥）；监视台 `npm test` 69/69
+- [x] CI macOS job：输出目录 → `docs/evidence/alpha29-macos/`；新增 `run_smoke diag-light prelude-diagnostics-e2e.js light`；verify 增加 `--run "diag-light:diag:light:$OUT_DIR/diag-light"`；artifact 路径更新；YAML 校验通过
+- [x] 版本升至 `26.0.0-alpha.29`（Cargo.toml / Cargo.lock 7 处 / monitor/package.json / package-lock 2 处 / mcp-client.cjs / harness-http.cjs）
+- [x] 本机验证：`npm test` 69/69、`npm run build` 通过、`cargo check --workspace` 通过（26.0.0-alpha.29）、`node --check` 通过、PyYAML 解析工作流通过
+- [x] CI 实跑：首跑 run `53303329078`（commit `5a53c66`）linux/windows 绿、macOS 112/113 仅 `diag_main_log` 失败 → 修复 commit `4e6aba0`（日志环播种启动行并在 IPC 中记录导出请求/结果）→ run `53303798695` 三 job 全绿：linux 53 秒（13:27:33→13:28:26Z）、windows 1 分 55 秒（→13:29:27Z）、macos 3 分 08 秒（13:32:33→13:35:41Z，job `165075358354`），release 1 m 00 s、工作区测试 56、监视台 69/69、打包 env `ok: true`（26.0.0-alpha.29）、doctor / macos / mcp / harness / http smoke 全 PASS、**`packaged e2e: PASS 113/113`**（main-light 32/32、main-dark 33/33、task-light 23/23、diag-light 25/25）
+- [x] 文档与证据：`docs/evidence/alpha29-macos/`（20 文件：README 含 ZIP 条目表与 SHA-256 表、report.json、verify.log、四次运行产物、`exports/vdmcp-diagnostics-20270102-133527-531.zip` 3653 B、packaged-env.*、清洗后的 macos-ci.log）、CHANGELOG、README EN/ZH、ARCHITECTURE（新增 Alpha 29 节并从 Next layers 移除 diagnostics bundle）、`_devdocs/alpha29-diagnostics-bundle.md` §5、经验库 `EXP-20270102-008`
+
+完成记录（2027-01-02，Alpha 29，版本 `26.0.0-alpha.29`）：监视台新增一键「导出诊断包」，生成存储型 ZIP（`manifest.json` / `env.json` / `snapshot.json` / `task-history.json` / `main.log`）到导出目录；打包版 macOS runner 真实 DOM 驱动导出，校验 25/25 项，整体 113/113 项；ZIP 3653 B 经 Python `zipfile` 复核可读（CRC 全通过）。
+
+局限：仍未在个人 Apple 硬件上运行；无 DMG、Developer ID 签名与公证；Windows Authenticode 仍阻塞于受信任证书；`main.log` 为导出时快照（含启动行与导出请求，written 行进入下一个包）；ZIP 不压缩。

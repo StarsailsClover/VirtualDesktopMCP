@@ -1688,6 +1688,56 @@ certificate status instead of claiming an unsigned build is signed.
   Evidence: `docs/evidence/alpha28-macos/`; design:
   `_devdocs/alpha28-macos-copy.md`.
 
+## Alpha 29 — one-click diagnostics bundle
+
+- `monitor/electron/diagnostics.cjs` is pure Node (no Electron imports) so both
+  `node --test` and the packaged verifier can `require` it: `createLogRing`
+  (2000 lines / 512 KiB, line ≤ 2000 chars, ANSI stripped), `sanitizeSnapshot`
+  (256 KiB cap, strings ≤ 2000, arrays/objects ≤ 100, depth ≤ 6, cycles,
+  secret-looking keys → `[redacted]`), `crc32`, `zipStore` / `parseStoreZip`
+  (stored entries only, CRC-checked, UTF-8 names, fixed DOS timestamp),
+  `buildBundle`, `exportDiagnostics`.
+- One bundle = one stored ZIP `vdmcp-diagnostics-<YYYYMMDD-HHmmss-SSS>.zip`
+  (collision suffix `-2`/`-3`, temp+rename) in the exports directory
+  (`VDMCP_MONITOR_EXPORT_DIR` → smoke `<out dir>/exports` → `<userData>/exports`)
+  with five fixed entries: `manifest.json` (schema 1, tool `vdmcp-monitor`,
+  version, generated_at, platform, `files` byte sizes), `env.json` (main-process
+  env: versions, platform/arch, packaged, server/harness/resources paths,
+  userData, exportDir, historyFile, smoke, pid, log stats), `snapshot.json`
+  (renderer UI: `selected_desktop`, `app {version, theme, live, tab,
+  actions_open, palette_open}`, `env`, `status`, `windows`, `tasks`, last 60
+  `activity`), `task-history.json` (`{schema: 1, exported_at, count, entries}`
+  from `loadHistory`), `main.log` (console ring).
+- `main.cjs` wraps `console.log/info/warn/error` into the ring (stdout
+  untouched, so `smoke prelude:` lines still parse), seeds it with a boot line,
+  and serves IPC `vdmcp:diagnostics:export` behind `isTrustedSender`: the
+  renderer only sends the UI snapshot (via frozen `window.vdmcp.diagnostics.export`),
+  paths and filename are chosen in the main process. The handler logs
+  `diagnostics export requested` before building and the written file / failure
+  after.
+- UI: Sidebar footer icon button `data-action="export-diagnostics"` (spinner
+  while busy) and command palette command `导出诊断包` (`download` icon); on
+  success the activity tab gets `诊断包已导出：<path>` and
+  `__VDMCP_SMOKE__().diagnostics` records the last exported path.
+- Verification: `prelude-diagnostics-e2e.js` (new desktop → activity tab →
+  click export → wait for `snapshot().diagnostics` → read the activity log) plus
+  the `diag` run kind of `verify-packaged-e2e.mjs` — 25 checks: 4 steps,
+  `prelude_log_seen`, `prelude_path`, `diag_export_dir`, `diag_zip_exists`,
+  `diag_zip_valid`, `diag_entries`, `diag_manifest`, `diag_env`,
+  `diag_env_platform_macos` (with `--macos-copy`), `diag_snapshot`,
+  `diag_history`, `diag_main_log`, `diag_no_secrets`.
+- Unit tests: `tests/diagnostics.test.mjs` (9) + 3 diag tests in
+  `tests/verify-packaged-e2e.test.mjs`; monitor `npm test` 69/69.
+- Run `53303798695` (commit `4e6aba0`): all three jobs green (linux 53 s,
+  windows 1 m 55 s, macos 3 m 08 s), **`packaged e2e: PASS 113/113`** —
+  `diag-light` 25/25 (`vdmcp-4440-0`, zip
+  `vdmcp-diagnostics-20270102-133527-531.zip`, 3653 B: manifest 411 /
+  env 1060 / snapshot 1399 / task-history 94 / main.log 169). First run
+  `53303329078` (commit `5a53c66`) failed only `diag_main_log` (ring empty at
+  export time) and was fixed by seeding the ring with the boot line.
+  Evidence: `docs/evidence/alpha29-macos/`; design:
+  `_devdocs/alpha29-diagnostics-bundle.md`.
+
 ## Next layers (not yet implemented)
 - macOS real-hardware verification (TCC grants for a user-facing app, DMG,
   Developer ID signing + notarization); the backend and the MCP / Harness
@@ -1697,8 +1747,8 @@ certificate status instead of claiming an unsigned build is signed.
   `WIN_CSC_LINK`/`CSC_LINK`); rerun `npm run dist:win` with `WIN_CSC_LINK` +
   `CSC_KEY_PASSWORD` (or `win.signtoolOptions`) then
   `verify-win-signing.ps1 -RequireValid` until all 4 artifacts report `Valid`.
-- Optional: custom name / reuse for the harness host desktop, diagnostics
-  bundle, per-step history rerun, EN/ZH UI switch.
+- Optional: custom name / reuse for the harness host desktop, per-step
+  history rerun, EN/ZH UI switch.
 
 ## Measured quirks (Windows 11 10.0.28020, 125% scaling)
 
