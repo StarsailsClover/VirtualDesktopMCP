@@ -310,7 +310,7 @@ export function verifyRun(run, version, opts = {}) {
         stepOps[3] === "find" &&
         stepOps[4] === "act" &&
         stepOps[5] === "expect" &&
-        stepOps[6] === "act" &&
+        stepOps[6] === "scan" &&
         stepTexts.length === RESUME_PLAN_STEPS &&
         stepTexts.every((t) => typeof t === "string" && t.trim().length > 0) &&
         String(stepTexts[5]).includes("Count: 1"),

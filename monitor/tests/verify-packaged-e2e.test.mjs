@@ -689,7 +689,7 @@ const RESUME_STEPS = [
   "resume:2/2:ok",
   "history-recorded-2",
 ];
-const RESUME_OPS = ["launch", "windows", "scan", "find", "act", "expect", "act"];
+const RESUME_OPS = ["launch", "windows", "scan", "find", "act", "expect", "scan"];
 const RESUME_TEXTS = [
   "launch /Users/runner/work/VirtualDesktopMCP/target/release/vdmcp-target",
   "windows",
@@ -697,7 +697,7 @@ const RESUME_TEXTS = [
   "find Increment",
   "act Increment invoke",
   "expect text Count: 1",
-  "act Increment invoke",
+  "scan",
 ];
 
 function resumeRow(id, task_id, desktop, recorded_at, over = {}) {

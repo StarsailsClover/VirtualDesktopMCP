@@ -58,8 +58,9 @@
   await sleep(250);
 
   // 2. 填目标与 7 步计划（与 Alpha 31 verify 的 RESUME_* 常量保持一致）。
-  //    第 6 步是只读的 expect（首轮结束时 Count 恰好为 1），第 7 步再点一次
-  //    Increment（无断言）——因此从第 6 步续跑剩下的 2 步能全部通过。
+  //    第 5 步点击一次 Increment（Count → 1），第 6 步只读断言 Count: 1，
+  //    第 7 步是无副作用的 scan——因此首轮 7/7 之后计数仍是 1，从第 6 步续跑
+  //    剩下的 2 步（expect Count: 1 → scan）可以原样全部通过。
   const goal = "E2E：历史续跑：从第 6 步继续探针计划";
   const plan = [
     { op: "launch", path: opts.target },
@@ -68,7 +69,7 @@
     { op: "find", query: "Increment" },
     { op: "act", query: "Increment", action: "invoke" },
     { op: "expect", kind: "text", text: "Count: 1" },
-    { op: "act", query: "Increment", action: "invoke" },
+    { op: "scan" },
   ];
   const resumeIndex = 5; // 0-based → 第 6 步
   const resumeCount = plan.length - resumeIndex;
