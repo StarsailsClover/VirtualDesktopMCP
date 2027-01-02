@@ -1,0 +1,448 @@
+{
+  "checks": {
+    "attach_bad_name_rejected": true,
+    "attach_cleanup": true,
+    "attach_detach_only": true,
+    "attach_duplicate_rejected": true,
+    "attach_find": true,
+    "attach_fresh_task_desktop": true,
+    "attach_invoke": true,
+    "attach_listed_attached": true,
+    "attach_missing_desktop_rejected": true,
+    "attach_ok": true,
+    "attach_session_delete_204_404": true,
+    "attach_session_initialize": true,
+    "attach_task_session_ended": true,
+    "attach_windows": true,
+    "attached_invoke_on_task": true,
+    "attached_scans_task": true,
+    "attached_sees_task_window": true,
+    "harness_auth_required": true,
+    "harness_closes_task": true,
+    "harness_http_initialize": true,
+    "harness_http_ready": true,
+    "harness_http_tools_list": true,
+    "harness_missing_session_400": true,
+    "harness_session_ended": true,
+    "harness_task_open": true,
+    "harness_task_plan": true,
+    "harness_task_start": true,
+    "mcp_auth_required": true,
+    "mcp_foreign_origin_rejected": true,
+    "mcp_http_initialize": true,
+    "mcp_http_ready": true,
+    "mcp_http_tools_list": true,
+    "mcp_http_vd_launch": true,
+    "mcp_http_vd_open": true,
+    "mcp_http_vd_screenshot": true,
+    "mcp_http_vd_windows": true,
+    "mcp_missing_session_400": true,
+    "mcp_unknown_session_404": true,
+    "mcp_wrong_token_rejected": true,
+    "owner_controls_after_detach": true,
+    "owner_desktop_survives_detach": true,
+    "owner_sees_attached_action": true,
+    "task_sees_attached_action": true,
+    "task_survives_attach_detach": true
+  },
+  "desktop": "vdmcp-3324-0",
+  "harness": "/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/target/release/vdmcp-harness",
+  "harness_addr": "127.0.0.1:49320",
+  "hwnd": 54,
+  "mcp_addr": "127.0.0.1:49319",
+  "passed": true,
+  "pid": 3326,
+  "server": "/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/target/release/vdmcp-mcp",
+  "sessions": {
+    "a": "31c21ecabbb9ba741f24b2875f5c60e8",
+    "b": "5364911197a6a565ef290ba802c8e947",
+    "c": "5c7ec83ed7b5b40f32c6687afa105420",
+    "h": "88fc0cf71962787fe329b036e8c63074"
+  },
+  "steps": [
+    {
+      "auth_required": true,
+      "foreign_origin_rejected": true,
+      "foreign_origin_status": 403,
+      "no_auth_status": 401,
+      "step": "mcp http guards",
+      "wrong_token_rejected": true,
+      "wrong_token_status": 401
+    },
+    {
+      "ok": true,
+      "response": {
+        "id": 1,
+        "jsonrpc": "2.0",
+        "result": {
+          "capabilities": {
+            "tools": {
+              "listChanged": false
+            }
+          },
+          "instructions": "VirtualDesktopMCP: create a virtual desktop with vd_open, launch programs on it with vd_launch, inspect with vd_windows / vd_screenshot / vd_scan / vd_find, act with vd_act or vd_input, and clean up with vd_close / vd_close_desktop. On Windows a desktop is a private hidden desktop object (WinSta0). On macOS a desktop is a shared-desktop session: apps appear on the current user desktop and need Accessibility + Screen Recording TCC permissions. vd_attach joins an existing vdmcp-<pid>-<n> desktop created by another session (for example a harness task desktop); vd_close_desktop only detaches from it.",
+          "protocolVersion": "2025-06-18",
+          "serverInfo": {
+            "name": "vdmcp-mcp",
+            "version": "26.0.0-alpha.26"
+          }
+        }
+      },
+      "session": "31c21ecabbb9ba741f24b2875f5c60e8",
+      "step": "mcp session A initialize"
+    },
+    {
+      "ok": true,
+      "step": "mcp session A tools/list",
+      "tools": [
+        "vd_status",
+        "vd_open",
+        "vd_list",
+        "vd_attach",
+        "vd_windows",
+        "vd_launch",
+        "vd_screenshot",
+        "vd_scan",
+        "vd_find",
+        "vd_act",
+        "vd_input",
+        "vd_close",
+        "vd_close_desktop"
+      ]
+    },
+    {
+      "ok": true,
+      "result": {
+        "attached": false,
+        "desktop": "vdmcp-3324-0",
+        "ok": true,
+        "qualified_name": "vdmcp-3324-0",
+        "verified": "vdmcp-3324-0"
+      },
+      "step": "vd_open (session A)"
+    },
+    {
+      "hwnd": 54,
+      "ok": true,
+      "pid": 3326,
+      "step": "vd_launch (session A)"
+    },
+    {
+      "ok": true,
+      "result": {
+        "count": 1,
+        "desktop": "vdmcp-3324-0",
+        "windows": [
+          {
+            "hwnd": 54,
+            "pid": 3326,
+            "rect": {
+              "bottom": 668,
+              "left": 100,
+              "right": 580,
+              "top": 316
+            },
+            "title": "VDMCP Target",
+            "visible": true
+          }
+        ]
+      },
+      "step": "vd_windows (session A)"
+    },
+    {
+      "meta": {
+        "bytes": 10203,
+        "desktop": "vdmcp-3324-0",
+        "distinct_colours": 579,
+        "height": 352,
+        "ok": true,
+        "width": 480,
+        "window": 54
+      },
+      "ok": true,
+      "png_bytes": 10203,
+      "step": "vd_screenshot (session A)"
+    },
+    {
+      "ok": true,
+      "result": {
+        "attached": true,
+        "desktop": "vdmcp-3324-0",
+        "ok": true,
+        "qualified_name": "vdmcp-3324-0",
+        "verified": "vdmcp-3324-0",
+        "windows": 1
+      },
+      "step": "vd_attach (session B)"
+    },
+    {
+      "ok": true,
+      "result": {
+        "desktops": [
+          {
+            "attached": true,
+            "name": "vdmcp-3324-0",
+            "pids": [],
+            "qualified_name": "vdmcp-3324-0"
+          }
+        ]
+      },
+      "step": "vd_list (session B)"
+    },
+    {
+      "ok": true,
+      "result": {
+        "count": 1,
+        "desktop": "vdmcp-3324-0",
+        "windows": [
+          {
+            "hwnd": 54,
+            "pid": 3326,
+            "rect": {
+              "bottom": 668,
+              "left": 100,
+              "right": 580,
+              "top": 316
+            },
+            "title": "VDMCP Target",
+            "visible": true
+          }
+        ]
+      },
+      "step": "vd_windows (session B, attached)"
+    },
+    {
+      "found": "Increment",
+      "ok": true,
+      "score": 100,
+      "step": "vd_find (session B, attached)"
+    },
+    {
+      "changed": true,
+      "method": "invoke",
+      "ok": true,
+      "probe": {
+        "moved_px": 0.0,
+        "reason": "stable",
+        "stable": true
+      },
+      "step": "vd_act invoke (session B, attached)"
+    },
+    {
+      "ok": true,
+      "step": "vd_scan (session A, after B invoked)"
+    },
+    {
+      "bad_name": "desktop \"Default\" cannot be attached: only vdmcp-<name> desktops created by vd_open / vd_task_start may be attached",
+      "duplicate": "desktop \"vdmcp-3324-0\" is already managed by this session (attached or opened)",
+      "missing": "cannot open desktop \"vdmcp-999999-9\" (is the session that created it still running?): platform error: no such desktop: vdmcp-999999-9 (no vdmcp desktop registry entry; is it still open?)",
+      "step": "vd_attach negatives (session B)"
+    },
+    {
+      "ok": true,
+      "result": {
+        "attached": true,
+        "desktop": "vdmcp-3324-0",
+        "detached": true,
+        "killed": [],
+        "ok": true
+      },
+      "step": "vd_close_desktop (session B, detach)"
+    },
+    {
+      "ok": true,
+      "scan_count_1": true,
+      "step": "owner after detach",
+      "still_owns": true,
+      "windows": true
+    },
+    {
+      "act_changed": true,
+      "ok": true,
+      "step": "owner drives after detach"
+    },
+    {
+      "delete_status": 204,
+      "reuse_status": 404,
+      "step": "DELETE session B"
+    },
+    {
+      "delete_status": 204,
+      "ok": true,
+      "step": "cleanup (session A)",
+      "target_gone": true,
+      "vd_close": {
+        "ok": true,
+        "pid": 3326
+      },
+      "vd_close_desktop": {
+        "attached": false,
+        "desktop": "vdmcp-3324-0",
+        "detached": false,
+        "killed": [],
+        "ok": true
+      }
+    },
+    {
+      "no_auth_status": 401,
+      "ok": true,
+      "step": "harness http guard"
+    },
+    {
+      "ok": true,
+      "response": {
+        "id": 1,
+        "jsonrpc": "2.0",
+        "result": {
+          "capabilities": {
+            "tools": {
+              "listChanged": false
+            }
+          },
+          "instructions": "VirtualDesktopMCP task harness. Call vd_task_start to open a private desktop for a task, then drive it with vd_task_run (a list of steps: launch, find, act, input, expect, ...) or vd_task_step one step at a time. Every step is executed by calling vdmcp-mcp over MCP. Finish with vd_task_close.",
+          "protocolVersion": "2025-06-18",
+          "serverInfo": {
+            "name": "vdmcp-harness",
+            "version": "26.0.0-alpha.26"
+          }
+        }
+      },
+      "session": "88fc0cf71962787fe329b036e8c63074",
+      "step": "harness initialize"
+    },
+    {
+      "ok": true,
+      "step": "harness tools/list",
+      "tools": [
+        "vd_task_start",
+        "vd_task_run",
+        "vd_task_wait",
+        "vd_task_step",
+        "vd_task_status",
+        "vd_task_rename",
+        "vd_task_set_max_running",
+        "vd_task_screenshot",
+        "vd_task_close"
+      ]
+    },
+    {
+      "ok": true,
+      "result": {
+        "desktop": "vdmcp-3340-0",
+        "goal": "an attached MCP session increments the counter of a harness task desktop",
+        "ok": true,
+        "server": {
+          "name": "vdmcp-mcp",
+          "version": "26.0.0-alpha.26"
+        },
+        "state": "open",
+        "task_id": "task-1",
+        "tools": [
+          "vd_task_start",
+          "vd_task_run",
+          "vd_task_wait",
+          "vd_task_step",
+          "vd_task_status",
+          "vd_task_rename",
+          "vd_task_set_max_running",
+          "vd_task_screenshot",
+          "vd_task_close"
+        ],
+        "verified": true
+      },
+      "step": "vd_task_start (harness)"
+    },
+    {
+      "ok": true,
+      "result": {
+        "attached": true,
+        "desktop": "vdmcp-3340-0",
+        "ok": true,
+        "qualified_name": "vdmcp-3340-0",
+        "verified": "vdmcp-3340-0",
+        "windows": 0
+      },
+      "step": "vd_attach to fresh task desktop (session C)"
+    },
+    {
+      "executed": 6,
+      "failed": [],
+      "ok": true,
+      "step": "vd_task_run plan 1 (harness)",
+      "total": 6
+    },
+    {
+      "ok": true,
+      "pid": 3341,
+      "step": "vd_task_status (harness)",
+      "window": 63
+    },
+    {
+      "ok": true,
+      "result": {
+        "count": 1,
+        "desktop": "vdmcp-3340-0",
+        "windows": [
+          {
+            "hwnd": 63,
+            "pid": 3341,
+            "rect": {
+              "bottom": 668,
+              "left": 100,
+              "right": 580,
+              "top": 316
+            },
+            "title": "VDMCP Target",
+            "visible": true
+          }
+        ]
+      },
+      "step": "vd_windows on task desktop (session C)"
+    },
+    {
+      "ok": true,
+      "step": "vd_scan on task window (session C)"
+    },
+    {
+      "changed": true,
+      "method": "invoke",
+      "ok": true,
+      "step": "vd_act invoke on task window (session C)"
+    },
+    {
+      "executed": 2,
+      "failed": [],
+      "ok": true,
+      "step": "vd_task_run plan 2 (harness, expects Count: 2)",
+      "total": 2
+    },
+    {
+      "close_detached": true,
+      "list_empty": true,
+      "ok": true,
+      "step": "detach from task desktop (session C)",
+      "task_still_open": true
+    },
+    {
+      "forgotten": true,
+      "killed": [
+        3341
+      ],
+      "ok": true,
+      "step": "vd_task_close (harness)",
+      "target_gone": true
+    },
+    {
+      "delete_status": 204,
+      "reuse_status": 404,
+      "step": "DELETE harness session"
+    }
+  ],
+  "target": "/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/target/release/vdmcp-target",
+  "task_desktop": "vdmcp-3340-0",
+  "task_hwnd": 63,
+  "task_id": "task-1",
+  "task_pid": 3341,
+  "transport": "streamable-http",
+  "version": "26.0.0-alpha.26"
+}

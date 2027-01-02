@@ -29,10 +29,11 @@ tested on Windows or in-process on Linux:
 | --- | --- |
 | `crates/vdmcpd/src/main.rs` | new subcommand `vdmcp desktop http-smoke --server <vdmcp-mcp> --harness <vdmcp-harness> --target <vdmcp-target> --out <dir> [--timeout 15]`. A tiny blocking HTTP/1.1 client (`http_request` + `HttpMcp` session helper) drives two spawned services (`vdmcp-mcp --http 127.0.0.1:<p1>`, `vdmcp-harness --http 127.0.0.1:<p2> --server <vdmcp-mcp>`) with bearer tokens passed through `VDMCP_HTTP_TOKEN` / `VDMCP_HARNESS_HTTP_TOKEN` (not argv). |
 | `.github/workflows/ci.yml` | macOS job runs `desktop http-smoke` into `docs/evidence/alpha26-macos/http/` (log `http-smoke.log`) and uploads artifact `macos-http-smoke`. |
+| `crates/vdmcp-harness/tests/parallel_tasks.rs` | unrelated flake fix: `set_max_running_changes_the_cap_at_runtime` slept only 1.5 s in each plan, so under load both plans could finish before the later `set_max_running` / status calls (`running_count` 0 instead of 2). The sleep is now 4 s and the two waits allow 15 s. |
 | version | `26.0.0-alpha.26` everywhere. |
 
-No production code changes: this pass is verification-only. If the smoke finds
-a macOS defect in the backend/servers the fix lands here as well.
+No production code changes were needed: all four paths worked on macOS as
+written. The pass is verification-only (plus the test-headroom fix above).
 
 ## 2. What `desktop http-smoke` covers
 
@@ -94,15 +95,43 @@ contains the probe pid, `vd_task_status` errors (forgotten), probe gone; H
 
 ## 3. Local verification
 
-_Pending._
+- `cargo check -p vdmcpd` (Linux), `cargo check --workspace --target
+  aarch64-apple-darwin`, `cargo check --workspace --target x86_64-pc-windows-msvc`:
+  clean.
+- `cargo test --workspace` on the Linux VM: 56 passed. The pre-existing flaky
+  case `set_max_running_changes_the_cap_at_runtime` failed in 2 of 4 runs
+  because both 1.5 s sleeps finished before the later calls; after raising the
+  sleeps (see table) it passed 5/5 targeted runs and two full workspace runs.
+- Monitor: `npm test` 42/42.
+- Linux dry run (local only, not committed): the platform guard was removed in
+  a scratch copy so the smoke ran against Linux binaries without a desktop
+  backend. All transport-level checks were true (401 + realm on both services,
+  wrong token 401, foreign Origin 403, missing session 400, unknown session
+  404, initialize + 9/13 tools, four distinct sessions, `DELETE` 204 then 404)
+  and only the desktop-dependent checks were false. This caught a wrong
+  `--server` argument on the harness (it pointed at `vdmcp-harness` itself; the
+  harness answered "unexpected inner MCP server: vdmcp-harness") before CI.
 
 ## 4. CI run
 
-_Pending._
+Run `53297682796` (commit `0c9ae547cd0c9d29609092fc09cafbc8e22b240c`) — all
+three jobs green on the first try: linux 58 s, windows 1 m 48 s, macos 2 m 51 s
+(job `165056192419`, `macos-26-arm64` image `20261215.0569.1`, macOS 26.7.3
+25G342). Release build 1 m 04 s; workspace tests 56; monitor 42/42; packaged
+env smoke `ok: true` (`26.0.0-alpha.26`, packaged `arm64`). macOS job steps:
+`doctor` ok → `desktop macos-smoke` PASS → `desktop mcp-smoke` PASS → `desktop
+harness-smoke` PASS → **`desktop http-smoke` PASS — 44/44 checks** → package +
+env smoke. Details: desktop `vdmcp-3324-0` (probe pid 3326, window 0x36),
+harness task `task-1` on `vdmcp-3340-0` (probe pid 3341, window 0x3f); probe
+logs `button 1` / `button 2` on both; `http-mcp-screenshot.png` 10203 B,
+`task-1-1.png` 10065 B (Count: 1), `task-1-2.png` 10157 B (Count: 2). Evidence:
+`docs/evidence/alpha26-macos/`.
 
 ## 5. Known limits / next candidates
 
 - Still no personal Mac hardware run; no DMG / Developer ID signing.
 - Not covered on macOS yet: the packaged Electron monitor driving a desktop
   end-to-end (its env smoke only proves the app launches and reports version /
-  server paths); Windows Authenticode signing remains blocked on a certificate.
+  server paths; the HTTP/attach flow the monitor uses is now covered at the
+  MCP level by `desktop http-smoke`); Windows Authenticode signing remains
+  blocked on a certificate.

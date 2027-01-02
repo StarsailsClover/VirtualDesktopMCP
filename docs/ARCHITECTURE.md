@@ -1567,12 +1567,47 @@ certificate status instead of claiming an unsigned build is signed.
 - Not covered on macOS yet: `vd_attach` cross-session attach via the real MCP
   server, MCP over Streamable HTTP, packaged monitor driving a desktop.
 
+## Alpha 26 — Streamable HTTP + cross-session `vd_attach` on macOS
+
+- New `vdmcp desktop http-smoke --server <vdmcp-mcp> --harness <vdmcp-harness>
+  --target <vdmcp-target> --out <dir> [--timeout 15]` in `crates/vdmcpd`. A small
+  blocking HTTP/1.1 client (`http_request`, `HttpMcp`) drives two spawned
+  services on ephemeral loopback ports with per-run bearer tokens passed via
+  `VDMCP_HTTP_TOKEN` / `VDMCP_HARNESS_HTTP_TOKEN`, and checks both services'
+  guards (401 + `WWW-Authenticate` realm, wrong token, foreign `Origin` 403,
+  missing session 400, unknown session 404, `DELETE` 204 then 404).
+- Phase A (`vdmcp-mcp --http`): session A `initialize` → 13 tools → `vd_open`
+  → `vd_launch` probe → `vd_windows` → `vd_screenshot` PNG block; session B
+  `vd_attach` → attached + verified, `vd_list` marked attached, `vd_windows` /
+  `vd_find` / `vd_act` invoke → session A reads `Count: 1`; `Default` /
+  missing / duplicate attach rejected; B detach reports `attached: true,
+  detached: true, killed: []`, B list empty, A keeps desktop/window/control
+  (`Count: 2`); A closes everything and the probe is reaped (gone).
+- Phase B (`vdmcp-harness --http`): session H `vd_task_start {}` → `task-1` on
+  `vdmcp-<inner pid>-0`; session C on the `vdmcp-mcp --http` process (a third
+  process from the task-desktop owner) attaches before launch (`windows: 0`);
+  harness 6-step plan (`launch`, `windows`, `find`, `act invoke`, `expect text
+  "Count: 1"`, `screenshot`) passes 6/6; C sees the task window, scans
+  `Count: 1`, invokes; harness plan 2 (`expect text "Count: 2"`, `screenshot`)
+  passes 2/2; C detaches (task stays open, same pid/window); C `DELETE`
+  204/404; `vd_task_close` kills the probe (gone) and H `DELETE` 204/404.
+- No production code changes were needed: the macOS backend's registry-file
+  `Desktop::open` + live pid-list re-read already supports cross-process
+  attach. Run `53297682796` (commit `0c9ae547`): all three jobs green first
+  try (linux 58 s, windows 1 m 48 s, macos 2 m 51 s), `desktop http-smoke`
+  PASS 44/44 on the macOS runner; evidence `docs/evidence/alpha26-macos/`;
+  design `_devdocs/alpha26-macos-http-attach.md`.
+- Also fixed an unrelated flaky test: `parallel_tasks::
+  set_max_running_changes_the_cap_at_runtime` slept 1.5 s per plan, which under
+  load finished before the later calls; now 4 s with 15 s waits.
+
 ## Next layers (not yet implemented)
 - macOS real-hardware verification (TCC grants for a user-facing app, DMG,
   Developer ID signing + notarization); the backend and the MCP / Harness
   end-to-end path run and pass on the GitHub macOS runner.
-- macOS coverage for `vd_attach` cross-session attach, MCP over `--http`, and
-  the packaged monitor actually driving a desktop end-to-end.
+- The packaged monitor actually driving a desktop end-to-end on macOS (its env
+  smoke only proves launch + version + server paths; the HTTP / attach flow it
+  uses is covered at the MCP level by `desktop http-smoke`).
 - Windows Authenticode signing: blocked on a trusted code-signing certificate
   (no cert in either machine's Windows stores, no cert file/secrets entry, no
   `WIN_CSC_LINK`/`CSC_LINK`); rerun `npm run dist:win` with `WIN_CSC_LINK` +

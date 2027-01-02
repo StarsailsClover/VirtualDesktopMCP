@@ -1,0 +1,1 @@
+vdmcp-mcp 26.0.0-alpha.26 — Streamable HTTP listening on http://127.0.0.1:49319/mcp (POST JSON-RPC 2.0, GET SSE; Ctrl-C to stop)

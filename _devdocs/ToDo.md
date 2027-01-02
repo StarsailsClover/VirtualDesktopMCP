@@ -359,3 +359,20 @@
 完成记录（2027-01-02，Alpha 25，版本 `26.0.0-alpha.25`）：代码提交 `dcf0dc265227`；CI run `53296283068` 三 job 全绿且端到端冒烟一次通过——`desktop mcp-smoke` 18/18（vd_open → vd_launch pid 2995 / window 0x27 → vd_screenshot PNG 图像块 → vd_scan 5 控件 → vd_find 100 分 → vd_act invoke Increment `Count: 1` → 勾选框 `toggle_state: on` → set_value `from mcp` → vd_input `click 60 40 left` / `text hi` / `key 36` → 非法窗口拒绝 → 关闭后 vd_list 为空）；`desktop harness-smoke` 12/12（任务桌面 `vdmcp-harness-3081`，17 步计划全过，状态 19/19，截图写入 out_dir，关闭后 pid 3085 已消失）。证据在 `docs/evidence/alpha25-macos/`。
 
 局限：仍未在个人 Apple 硬件上运行；无 DMG、Developer ID 签名与公证；macOS 上尚未覆盖 `vd_attach` 跨会话附着、MCP over `--http`、打包版监视台端到端驱动桌面；Windows Authenticode 仍阻塞于受信任证书。
+
+## v26.0 Alpha 26（macOS Streamable HTTP + 跨会话 `vd_attach` 端到端）
+
+- [x] `vdmcpd` 新增 `desktop http-smoke`：极简阻塞 HTTP/1.1 客户端 + `HttpMcp` 会话助手，在随机回环端口拉起 `vdmcp-mcp --http` 与 `vdmcp-harness --http --server vdmcp-mcp`，Bearer token 经环境变量传入（不进 argv）
+- [x] MCP `--http` 守卫：无 token → 401 + `WWW-Authenticate: Bearer realm="vdmcp-mcp"`、错 token → 401、外来 `Origin` → 403、缺会话 → 400、未知会话 → 404、`DELETE` → 204 后再用 → 404
+- [x] 跨会话附着（同进程两个 `Server`）：会话 A `vd_open` / `vd_launch` / `vd_windows` / `vd_screenshot`；会话 B `vd_attach` → `attached:true` / 已验证 / 列表标记附着 / `vd_windows` / `vd_find` / `vd_act` invoke → A 读到 `Count: 1`；`Default`、不存在、重复附着均被拒；B 解除附着一律不杀进程，A 仍持有桌面、窗口与控件（再调用 → `Count: 2`）
+- [x] Harness `--http` + 任务桌面附着：无 token → 401 + `realm="vdmcp-harness"`、缺会话 400 / 未知 404、`tools/list`；`vd_task_start {}` → `task-1` / `vdmcp-<pid>-0`；会话 C（`vdmcp-mcp --http` 进程，与任务桌面属主是不同进程）在启动前 `vd_attach`（`windows: 0`）；6 步计划全过；C 看到任务窗口、扫描 `Count: 1` 并调用；Harness 计划 2 断言 `Count: 2` 通过；C 解除附着后任务仍打开；C `DELETE` 204/404；`vd_task_close` 杀掉探针（已回收）；H `DELETE` 204/404
+- [x] CI macOS job：`desktop http-smoke` 输出到 `docs/evidence/alpha26-macos/http`，日志 `http-smoke.log`，artifact `macos-http-smoke`
+- [x] 版本升至 `26.0.0-alpha.26`（Cargo.toml / Cargo.lock 7 处 / monitor package.json / package-lock 2 处 / mcp-client.cjs / harness-http.cjs）
+- [x] 顺带修复无关偶发测试：`parallel_tasks::set_max_running_changes_the_cap_at_runtime` 计划 sleep 1.5 s → 4 s、两处 wait 超时 5 s → 15 s（小内存 VM 上 1.5 s 计划会在后续调用前结束，`running_count` 0 ≠ 2；改后 5/5 定向重跑 + 2 次全量通过）
+- [x] 本机验证：Linux / `aarch64-apple-darwin` / `x86_64-pc-windows-msvc` `cargo check` 通过；Linux 放行守卫干跑确认全部传输层检查为真（并发现 harness `--server` 误传自身）；`cargo test --workspace` 56 通过；监视台 42/42
+- [x] CI 实跑首轮全绿：run `53297682796`（commit `0c9ae547cd0c9d29609092fc09cafbc8e22b240c`），linux 58 s / windows 1 m 48 s / macos 2 m 51 s（job `165056192419`，macos-26-arm64 20261215.0569.1，macOS 26.7.3 25G342）；release 构建 1 m 04 s，工作区测试 56，监视台 42/42，打包 env 烟测 `ok:true`（`26.0.0-alpha.26`）；`desktop http-smoke` PASS 44/44（桌面 `vdmcp-3324-0` / pid 3326 / 窗口 0x36；任务 `task-1` 于 `vdmcp-3340-0` / pid 3341 / 窗口 0x3f；探针日志 `button 1` / `button 2`）
+- [x] 文档与证据：`_devdocs/alpha26-macos-http-attach.md`、`docs/evidence/alpha26-macos/README.md` 及 13 个证据文件、CHANGELOG、README EN/ZH、ARCHITECTURE
+
+完成记录（2027-01-02，Alpha 26，版本 `26.0.0-alpha.26`）：无生产代码改动——新自测证明 macOS 注册表桌面的 `Desktop::open` + 实时 pid 列表重读、HTTP 传输守卫与会话生命周期、Harness 任务桌面被第三进程附着全部按设计工作。证据在 `docs/evidence/alpha26-macos/`（`http/http-report.json` 44/44，`task-1-1.png` 10065 B 为 `Count: 1`，`task-1-2.png` 10157 B 为 `Count: 2`）。
+
+局限：仍未在个人 Apple 硬件上运行；无 DMG、Developer ID 签名与公证；macOS 上打包版监视台端到端驱动桌面未覆盖（其 env 烟测只证明启动与版本/路径）；Windows Authenticode 仍阻塞于受信任证书。
