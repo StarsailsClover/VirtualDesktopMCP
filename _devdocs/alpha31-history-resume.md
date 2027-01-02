@@ -114,4 +114,39 @@ carry the task list; `resume_single_task` reads the raw `state.task.tasks`
 
 ## 5. CI run
 
-Pending.
+| Run | Commit | Result |
+| --- | --- | --- |
+| `53312679476` | `dafffe8` feat | linux 1 m 03 s (14:46:31→14:47:34Z) green, windows 1 m 58 s (14:46:18→14:48:16Z) green, monitor 81/81; **macos red** — `resume-light` timed out at `续跑完成（原任务 2/2）` |
+| `53313315734` | `67fbb60` test fix | linux 1 m 03 s (14:51:52→14:52:55Z) green, windows 1 m 38 s (14:51:52→14:53:30Z) green; macos first attempt (job `165105168715`) queued 15 m 02 s with no runner → cancelled → `rerun-failed-jobs` → job `165110751668` green 15:07:17→15:10:47Z (3 m 30 s) |
+
+First failure: step 7 of the E2E plan was a second `act Increment invoke`, so
+the full run ended with `Count: 2`; the resumed suffix started with
+`expect text Count: 1` and failed. `67fbb60` turns step 7 into `scan`
+(tests / docs only; product code unchanged since `dafffe8`).
+
+macOS runner: `macos-26-arm64`, macOS 26.7.3 (25G342), image `20261215.0569.1`,
+Electron 45.8.2 (Chrome 156.0.8078.159, Node 24.24.0); `cargo build --workspace
+--release` 56.00 s; workspace tests 56; monitor **81/81** on all three
+platforms; packaged env `ok: true` (`26.0.0-alpha.31`); doctor / macos / mcp /
+harness / http smoke PASS.
+
+**`packaged e2e: PASS 168/168`** — `main-light` 32/32, `main-dark` 33/33,
+`task-light` 23/23, `diag-light` 25/25, `rerun-light` 25/25, `resume-light`
+**30/30**:
+
+- `task-1` on `vdmcp-4836-0`: first run 7/7 ok (1782 ms).
+- Plan toggle → 7 rows, 7 enabled 从此步 buttons; labels
+  `launch …/target/release/vdmcp-target`, `windows`, `scan`, `find Increment`,
+  `act Increment invoke`, `expect text Count: 1`, `scan`.
+- 从此步 on step 6 (`data-step-index="5"`) → same `task-1` / `vdmcp-4836-0`
+  runs `[expect text Count: 1, scan]` 2/2 ok in 24 ms; one live task.
+- `history_count: 2`: original 7/7 (id `e24697e0-…`, 1782 ms) and resumed 2/2
+  (id `e9c1000d-…`, 24 ms), both `has_plan: true`, `plan_steps: 7`, full
+  7-step plan verbatim in `resume-light.history.json`; `last_resume =
+  {from_id: e24697e0-…, task_id: task-1, goal, from_step: 6, steps: 2,
+  total: 7}`.
+- `cursor: 7`, `step_count: 9`, `tasks_len: 1`, `goalRestored` /
+  `planRestored` true, `sse_state: connected`, `sse_events: 14`,
+  `reconcile_count: 1`; PNG 115271 B 1120×688.
+
+Evidence: `docs/evidence/alpha31-macos/` (28 files + README with SHA-256).

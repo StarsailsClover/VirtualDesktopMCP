@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "e9c1000d-3d4d-4841-9cee-acab6713eac4",
+      "task_id": "task-1",
+      "goal": "E2E：历史续跑：从第 6 步继续探针计划",
+      "desktop": "vdmcp-4836-0",
+      "ok": true,
+      "cancelled": false,
+      "executed": 2,
+      "total": 2,
+      "ms": 24,
+      "failed_step": null,
+      "plan": [
+        {
+          "op": "launch",
+          "path": "/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/target/release/vdmcp-target"
+        },
+        {
+          "op": "windows"
+        },
+        {
+          "op": "scan"
+        },
+        {
+          "op": "find",
+          "query": "Increment"
+        },
+        {
+          "op": "act",
+          "query": "Increment",
+          "action": "invoke"
+        },
+        {
+          "op": "expect",
+          "kind": "text",
+          "text": "Count: 1"
+        },
+        {
+          "op": "scan"
+        }
+      ],
+      "recorded_at": 1798902632741
+    },
+    {
+      "id": "e24697e0-1ac9-4a68-97e6-3ea15799baaa",
+      "task_id": "task-1",
+      "goal": "E2E：历史续跑：从第 6 步继续探针计划",
+      "desktop": "vdmcp-4836-0",
+      "ok": true,
+      "cancelled": false,
+      "executed": 7,
+      "total": 7,
+      "ms": 1782,
+      "failed_step": null,
+      "plan": [
+        {
+          "op": "launch",
+          "path": "/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/target/release/vdmcp-target"
+        },
+        {
+          "op": "windows"
+        },
+        {
+          "op": "scan"
+        },
+        {
+          "op": "find",
+          "query": "Increment"
+        },
+        {
+          "op": "act",
+          "query": "Increment",
+          "action": "invoke"
+        },
+        {
+          "op": "expect",
+          "kind": "text",
+          "text": "Count: 1"
+        },
+        {
+          "op": "scan"
+        }
+      ],
+      "recorded_at": 1798902631685
+    }
+  ]
+}

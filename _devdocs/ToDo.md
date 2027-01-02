@@ -454,3 +454,23 @@
 完成记录（2027-01-02，Alpha 30，版本 `26.0.0-alpha.30`）：监视台历史记录现在随每条运行保存净化后的计划；历史行「重跑」按钮一键用同一目标、同一份计划在新桌面会话新建任务并立即运行，输入区回填目标与计划 JSON，快照记录 `last_rerun`。打包版 macOS runner 实跑 `rerun-light` 25/25（`task-1` on `vdmcp-4089-0` 6/6 974 ms → `task-2` on `vdmcp-4122-0` 6/6 1075 ms，历史 2 条各带 6 步计划，`goalRestored`/`planRestored` 为真），整体 138/138。
 
 局限：仍未在个人 Apple 硬件上运行；无 DMG、Developer ID 签名与公证；Windows Authenticode 仍阻塞于受信任证书；计划只对渲染层提交的运行入历史（原始 harness HTTP 发起的运行与旧记录保留禁用态「重跑」按钮）；重跑从第 1 步按原计划重新开始，不支持从某一步继续或先编辑步骤。
+
+
+## v26.0 Alpha 31（历史任务按步续跑）
+
+- [x] 设计文档 `_devdocs/alpha31-history-resume.md`：范围（历史计划展开 + 每步「从此步」+ 原任务续跑 + 打包版 macOS E2E 校验）、检查矩阵（resume 30 项）、风险
+- [x] 新增 `monitor/src/planSummary.ts`：`describeStep`（按 op 固定字段顺序的步骤标签 + 未知 op 的 `k=v` 回退 + 畸形步骤返回空串）、`resumeSlice`（全校验保存的计划并切出后缀，返回 `{steps, from: 1-based, total}` 或 null）、`liveTaskForEntry`（同 `task_id` + 同 `desktop` 且 `state === "open"`、非运行中）
+- [x] `monitor/src/components/TaskPanel.tsx`：`openPlanId`、`lastResume`、`resumeOffsetsRef`；带计划的历史行「计划 N 步」开关（`data-action="task-history-steps"`，`aria-expanded`）→ `<ol class="task-history-plan">` 步骤行（`data-step-index`/`data-step-op`/标签/「从此步」按钮 `data-action="task-history-resume"`，无 live task / 运行中 / 忙 / 达并发上限时禁用并提示用重跑）；`handleResume` 校验后在原任务上 `vd_task_run {task_id, plan: slice.steps, wait:false}`，回填目标与完整计划，`runPlansRef` 保留完整计划，记录 `last_resume` 与日志；`settleFinished` 应用 cursor 偏移；`handleStart`/`handleRun`/`handleRerun` 清 `last_resume`；`EMPTY_SNAPSHOT` 与快照加 `last_resume`
+- [x] `monitor/src/styles/app.css`：`.task-history-plan-toggle`（row 3）、`.task-history-error` 移到 row 4、`.task-history-plan`（row 5 虚线顶边）、`.task-history-step`（序号 · 等宽标签省略 · 按钮）、`.task-history-resume`（20 px 细线按钮，含 hover / disabled / focus-visible）
+- [x] 新增 `monitor/scripts/prelude-resume-e2e.js`：任务标签 → 目标 `E2E：历史续跑：从第 6 步继续探针计划` + 7 步计划（launch / windows / scan / find Increment / act invoke / expect Count: 1 / scan）→ 开始 → 运行 7/7 → 等历史行带计划 → 点开计划 → 7 行 + 7 个可用按钮 → 点第 6 步从此步 → 等原任务 2/2 → 等第二条历史 → 回读目标/计划/`last_resume`/任务数 → 滚动到历史面板
+- [x] `monitor/scripts/verify-packaged-e2e.mjs` 新增运行类型 `resume`（30 项：8 公共 + 10 步骤标记 + 12 项 resume 检查），`parseRunSpec` 接受 `resume`，报告回显 `last_resume` 与 `tasks_len`
+- [x] 单测：新增 `monitor/tests/resume-plan.test.mjs`（5 项）；`verify-packaged-e2e.test.mjs` +2 项 resume 用例（有效 30/30 含 `--macos-copy`；失败场景：新任务、桌面不符、后缀失败、目标/计划未恢复、缺步骤行、按钮禁用、标签错、`last_resume` 错、多任务、缺第二条历史、后缀计划）；`VERSION` → alpha.31；监视台 `npm test` **81/81**
+- [x] CI macOS job：输出目录 `docs/evidence/alpha31-macos/`；新增 `run_smoke resume-light prelude-resume-e2e.js light`；verify 增加 `--run "resume-light:resume:light:$OUT_DIR/resume-light"`；步骤名更新；YAML 校验通过
+- [x] 版本升至 `26.0.0-alpha.31`（Cargo.toml / Cargo.lock 7 处 / monitor/package.json / package-lock 2 处 / mcp-client.cjs / harness-http.cjs / verify-packaged-e2e.test.mjs）
+- [x] 本机验证：`npm test` 81/81、`npm run build` 通过（2239 模块，JS 306.33 kB / gzip 95.08 kB、CSS 37.62 kB）、`cargo check --workspace` 通过（26.0.0-alpha.31）、`node --check` 通过、PyYAML 解析工作流通过
+- [x] CI 实跑：首跑 run `53312679476`（feat commit `dafffe8`）linux / windows 绿、macOS 仅 `resume-light` 超时（E2E 第 7 步又点了一次 Increment，首轮后计数为 2，续跑后缀的 `expect Count: 1` 失败）→ 修复 commit `67fbb60`（第 7 步改为只读 `scan`，仅测试）→ run `53313315734`：linux 1 分 03 秒（14:51:52→14:52:55Z）、windows 1 分 38 秒（→14:53:30Z）绿；macOS 首轮排队 15 分 02 秒无 runner 被取消（job `165105168715`）→ `rerun-failed-jobs` → job `165110751668` 绿（15:07:17→15:10:47Z，3 分 30 秒，macos-26-arm64、macOS 26.7.3 25G342、镜像 `20261215.0569.1`、Electron 45.8.2）；release 构建 56.00 s、工作区测试 56、监视台 81/81（三平台）、打包 env `ok: true`（`26.0.0-alpha.31`）、doctor / macos / mcp / harness / http smoke 全 PASS、**`packaged e2e: PASS 168/168`**（main-light 32/32、main-dark 33/33、task-light 23/23、diag-light 25/25、rerun-light 25/25、resume-light 30/30）
+- [x] 文档与证据：`docs/evidence/alpha31-macos/`（28 文件：README 含运行表 + SHA-256 表、`report.json`、`verify.log`、六组运行产物、`resume-light.history.json`、`rerun-light.history.json`、`task-light.history.json`、`exports/vdmcp-diagnostics-20270102-151013-424.zip` 3653 B、`packaged-env.*`、清洗后的 `macos-ci.log`）、CHANGELOG、README EN/ZH、ARCHITECTURE（新增 Alpha 31 节，Next layers 移除 per-step resume）、`_devdocs/alpha31-history-resume.md` §4/§5、经验库 `EXP-20270102-010`
+
+完成记录（2027-01-02，Alpha 31，版本 `26.0.0-alpha.31`）：监视台带计划的历史行可展开「计划 N 步」，每一步有「从此步」按钮，在原任务（同 task_id / 同桌面会话，保留窗口中计数状态）上只跑剩余后缀；回填目标与完整计划，续跑写入的历史仍带完整计划；`last_resume` 记录来源条目、起始步骤、后缀步数与总步数。打包版 macOS runner 实跑 `resume-light` 30/30（`task-1` on `vdmcp-4836-0` 7/7 1782 ms → 第 6 步从此步 → 同任务 2/2 24 ms，历史 2 条各带 7 步计划，`cursor: 7`、`step_count: 9`、`tasks_len: 1`），整体 168/168。
+
+局限：仍未在个人 Apple 硬件上运行；无 DMG、Developer ID 签名与公证；Windows Authenticode 仍阻塞于受信任证书；按步续跑限定在当前 harness 会话内（原任务须仍 open 且空闲，否则「从此步」禁用，回退到「重跑」）；计划列表是只读查看器，续跑前不能编辑步骤。

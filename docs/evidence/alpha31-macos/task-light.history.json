@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "909d5c08-553e-4695-a3ea-1e45d1ba1447",
+      "task_id": "task-1",
+      "goal": "E2E：启动探针，点击 Increment 并确认 Count: 1",
+      "desktop": "vdmcp-4279-0",
+      "ok": true,
+      "cancelled": false,
+      "executed": 6,
+      "total": 6,
+      "ms": 1304,
+      "failed_step": null,
+      "plan": [
+        {
+          "op": "launch",
+          "path": "/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/target/release/vdmcp-target"
+        },
+        {
+          "op": "windows"
+        },
+        {
+          "op": "scan"
+        },
+        {
+          "op": "find",
+          "query": "Increment"
+        },
+        {
+          "op": "act",
+          "query": "Increment",
+          "action": "invoke"
+        },
+        {
+          "op": "expect",
+          "kind": "text",
+          "text": "Count: 1"
+        }
+      ],
+      "recorded_at": 1798902607216
+    }
+  ]
+}

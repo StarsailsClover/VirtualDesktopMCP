@@ -1784,6 +1784,88 @@ certificate status instead of claiming an unsigned build is signed.
   green; fix `4528888` is CSS only (history header wrapping). Evidence:
   `docs/evidence/alpha30-macos/`; design: `_devdocs/alpha30-history-rerun.md`.
 
+## Alpha 31 — resume a history run from a saved plan step
+
+- `monitor/src/planSummary.ts` (pure, DOM/React free, importable by `node --test`):
+  `describeStep(step)` builds the compact row label from the step's `op` with a
+  fixed per-op field order (`open path`, `launch path args`, `windows`, `scan`,
+  `find query`, `act query action value`, `input action query text key`,
+  `screenshot path`, `sleep ms`, `expect kind text name equals contains state
+  automation_id path`, `close query`, `close_desktop`) and a generic `k=v`
+  fallback for unknown ops; strings are trimmed, numbers/booleans stringified,
+  arrays take their first non-empty scalar, non-objects and missing `op` give
+  `""`. `resumeSlice(plan, fromIndex)` validates the whole stored plan
+  (non-empty array, every step a plain object with a non-empty string `op`,
+  `fromIndex` an integer in range) and returns
+  `{steps: plan.slice(fromIndex), from: fromIndex + 1, total: plan.length}` or
+  `null`. `liveTaskForEntry(task_id, desktop, tasks)` returns the task in
+  `tasks` with the same `task_id` **and** `desktop`, `state === "open"` and not
+  running, else `null`.
+- `monitor/src/components/TaskPanel.tsx`: `openPlanId` (one expanded plan at a
+  time), `lastResume: TaskResumeInfo | null`, `resumeOffsetsRef: Map<task_id,
+  fromIndex>`. A history row with a plan renders a `计划 N 步` toggle
+  (`data-action="task-history-steps"`, `data-history-steps=<entry id>`,
+  `aria-expanded`) and, when open, `<ol class="task-history-plan">` with one
+  `<li class="task-history-step" data-step-index data-step-op>` per saved step:
+  1-based index, `describeStep` label and a `从此步` button
+  (`data-action="task-history-resume"`, `data-history-resume=<entry id>`,
+  `data-step-index`, Play icon, `aria-label="从第 N 步继续"`). The button is
+  disabled when there is no live task (`resumeWhy`: original task not in this
+  harness session / closed / running — title points at 重跑), while busy, or at
+  the concurrency cap. `handleResume(entry, fromIndex)` validates
+  `resumeSlice` and `liveTaskForEntry`, sets busy, clears last run / step /
+  shot, sets `cursor = fromIndex`, restores the goal and the **full** plan
+  JSON into the composer, selects the original task, clears its settled-run
+  signature, stores the **full** plan in `runPlansRef`, records the offset in
+  `resumeOffsetsRef`, calls `vd_task_run {task_id, plan: slice.steps,
+  wait:false}` on the existing task (never `vd_task_start`), marks
+  `prevRunning`, sets `last_resume {from_id, task_id, goal, from_step, steps,
+  total}`, logs `已从历史记录第 N 步继续任务 <id>（执行第 N–M 步，共 K 步）` and
+  refreshes; on a failed submit it drops the offset and reports
+  `续跑失败：…`. `settleFinished` reads the offset for the task, drops it, and
+  sets `cursor = fromIndex + res.executed` so 下一步 continues in composer
+  coordinates; `handleStart` / `handleRun` / `handleRerun` clear `last_resume`
+  and the run paths clear the offset. The snapshot adds `last_resume`.
+- History entry of a resumed run: the suffix run settles on the same task and
+  desktop, its signature (`ms`, `executed/total`, `ok`) differs from the full
+  run, so `recordHistory` stores it as a second entry (new id); both entries
+  keep `plan` = the full 7-step plan (`plan_steps: 7`) while the resumed entry's
+  `executed/total` are 2/2.
+- `monitor/src/styles/app.css`: `.task-history-plan-toggle` (grid row 3),
+  `.task-history-error` moved to row 4, `.task-history-plan` (row 5, dashed top
+  hairline), `.task-history-step` (index · mono ellipsis label · button),
+  `.task-history-resume` (20 px hairline button with hover / disabled /
+  focus-visible).
+- Verification: `prelude-resume-e2e.js` drives task tab → goal + 7-step plan
+  (`launch`, `windows`, `scan`, `find Increment`, `act Increment invoke`,
+  `expect text Count: 1`, `scan`) → start → run 7/7 → wait for the history row
+  → click 计划 N 步 → 7 step rows with 7 enabled buttons → click 从此步 on
+  step 6 → wait for the same task to settle 2/2 → wait for history count 2 →
+  read back composer goal / plan JSON, `last_resume`, task count, labels.
+  `verify-packaged-e2e.mjs` kind `resume` (30 checks): 8 common + 10 step
+  markers (`click:task-start`, `task-started`, `click:task-run`,
+  `task-run:7/7:ok`, `history-recorded`, `click:history-steps`,
+  `steps-expanded`, `click:history-resume`, `resume:2/2:ok`,
+  `history-recorded-2`) + `resume_task_same`, `resume_desktop`,
+  `resume_last_run_ok`, `resume_goal_restored`, `resume_plan_restored`,
+  `resume_steps_expanded`, `resume_buttons_enabled`, `resume_last_resume`,
+  `resume_single_task`, `resume_history_count`, `resume_history_has_plan`,
+  `resume_second_entry`; `parseRunSpec` accepts `resume`; report echoes
+  `state.task.last_resume` and `state.task.tasks_len`.
+- Unit tests: new `tests/resume-plan.test.mjs` (5), `tests/verify-packaged-e2e.test.mjs`
+  +2; monitor `npm test` 81/81.
+- Run `53313315734` (commit `67fbb60`): all three jobs green (linux 1 m 03 s,
+  windows 1 m 38 s, macos re-run 3 m 30 s after a 15 m runnerless queue),
+  **`packaged e2e: PASS 168/168`** — `resume-light` 30/30 (`task-1` on
+  `vdmcp-4836-0` 7/7 in 1782 ms → 从此步 on step 6 → same `task-1` /
+  `vdmcp-4836-0` 2/2 in 24 ms; `history_count: 2` with both `plan_steps: 7`;
+  `last_resume {from_step: 6, steps: 2, total: 7}`, `from_id` = original entry;
+  `cursor: 7`, `step_count: 9`; `tasks_len: 1`; `goalRestored` /
+  `planRestored` true). First run `53312679476` (commit `dafffe8`) failed only
+  `resume-light` because the E2E plan's step 7 clicked Increment again; `67fbb60`
+  made step 7 a read-only `scan` (tests only). Evidence:
+  `docs/evidence/alpha31-macos/`; design: `_devdocs/alpha31-history-resume.md`.
+
 ## Next layers (not yet implemented)
 - macOS real-hardware verification (TCC grants for a user-facing app, DMG,
   Developer ID signing + notarization); the backend and the MCP / Harness
@@ -1793,8 +1875,7 @@ certificate status instead of claiming an unsigned build is signed.
   `WIN_CSC_LINK`/`CSC_LINK`); rerun `npm run dist:win` with `WIN_CSC_LINK` +
   `CSC_KEY_PASSWORD` (or `win.signtoolOptions`) then
   `verify-win-signing.ps1 -RequireValid` until all 4 artifacts report `Valid`.
-- Optional: custom name / reuse for the harness host desktop, per-step
-  resume of a history run (Alpha 30 reruns restart from step 1), EN/ZH UI
+- Optional: custom name / reuse for the harness host desktop, EN/ZH UI
   switch.
 
 ## Measured quirks (Windows 11 10.0.28020, 125% scaling)
