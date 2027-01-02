@@ -326,3 +326,21 @@
 局限：macOS 桌面后端未实现（`vdmcp-core` / `vdmcp-uia` 在非 Windows 走 `stub.rs` 返回 `Unsupported`；`vdmcp-target` 为 Win32-only）；无 macOS 真机，无法自动授予 TCC（Accessibility / Screen Recording），也未验证 DMG、Developer ID 签名与公证；Windows Authenticode 仍阻塞于受信任证书。
 
 下一层候选：先定 macOS 语义（共享桌面 + TCC 授权，或虚拟化方案），再实现 macOS `vdmcp-core` 后端（窗口枚举 / 启动 / 截屏 / 输入 / 结束进程）、基于 AXUIElement 的 `vdmcp-uia` 与 AppKit 探针 App，最后在真机上按 `_devdocs/alpha23-macos.md` §4 清单验证。
+
+## v26.0 Alpha 24（macOS 共享桌面后端：Core / UIA / AppKit 探针 / macos-smoke / CI 实跑）
+
+- [x] `vdmcp-core` macOS 后端（`src/mac.rs`）：`$TMPDIR/vdmcp-desktops` 注册表 `Desktop`（create/open/verify/launch/windows/windows_of/wait_for_window/capture/kill/station_desktops）、`CGWindowListCopyWindowInfo` 过滤、`screencapture -l` + png 解码、`CGEventPostToPid` 输入；`platform_supported()` = windows || macos；新增 `Permissions` / `permissions()`
+- [x] 事件寻址修复：鼠标事件用私有 `CGEventSource` + 字段 40/45/51/58/91/92（目标 pid / HID 源状态 / 目标窗口 / 窗口寻址路由 / 指针下窗口与处理窗口），键盘事件带私有源、0 flags、字段 40；探针 view `acceptsFirstMouse` 返回 true
+- [x] `vdmcp-uia` macOS 层（`src/mac.rs`）：AXUIElement 树遍历、角色/type_id 映射、scan/find/probe/invoke(`AXPress`)/set_value/get_value/signature/match_control；未授权 Accessibility 时给出提示错误
+- [x] `vdmcp-target`：`build.rs` 在 macOS 目标用 `xcrun swiftc` 编译 `src/macos/main.swift` 为嵌入探针（其他目标写空占位）；`main.rs` 解包到 `$TMPDIR/vdmcp-target-probe/probe-<hash>` 并 `exec`（保持 pid）；AppKit 窗口含 Increment / Enable me / Count: 0 / Edit(id 101)，日志与 Win32 探针一致
+- [x] `vdmcpd`：`doctor` 报告 backend + `permissions()` + `partial` 判定；新增 `desktop macos-smoke`（必需项不依赖 TCC，TCC 门控 capture/ax/input，`passed = required_ok && tcc_ok`，输出 `macos-smoke-report.json` / `macos-target.log` / `macos-smoke-capture.png`）
+- [x] `vdmcp-mcp`：工具描述与 instructions 补充 macOS 共享桌面语义；unsupported 平台测试门控收窄为 `not(any(windows, macos))`
+- [x] `.github/workflows/ci.yml` macOS job：Doctor 改名并写 `docs/evidence/alpha24-macos/doctor.log`；新增 `macos-smoke` 步骤；新增 artifact `macos-desktop-smoke`
+- [x] 版本升至 `26.0.0-alpha.24`（Cargo.toml / Cargo.lock 7 处 / monitor package.json / package-lock 2 处 / mcp-client.cjs / harness-http.cjs）
+- [x] 本机验证：`cargo check --workspace --target aarch64-apple-darwin` 通过；Linux `cargo test --workspace` 56 项通过（一个 harness SSE 单测在负载下偶发失败，重跑通过）
+- [x] CI 实跑 3 轮：`53293299788`（af8842d，input 失败 → 定位为 CGEventPostToPid 无窗口地址）→ `53293975829`（26feeae，全部通过）→ `53294391691`（0990150，最终版：linux 51 s / windows 1 m 54 s / macos 1 m 59 s 全绿；macOS 26.7.3 runner 上 TCC accessibility=true screen_recording=true，6/6 必需项 + 截屏 480×352 579 色 + AX 5 控件 / AXPress → `button 1` / set_value `vdmcp ok` + 点击 `click 60 40 left` / 键入 `text vdmcp ok` 标题更新，`passed: true`）
+- [x] 文档与证据：`_devdocs/alpha24-macos-backend.md`、`docs/evidence/alpha24-macos/README.md` 及 9 个证据文件、CHANGELOG、README EN/ZH、ARCHITECTURE、ToDo 勾选
+
+完成记录（2027-01-02，Alpha 24，版本 `26.0.0-alpha.24`）：代码提交 `af8842d`（macOS 后端 + AppKit 探针 + macos-smoke + CI）、`26feeae`（窗口寻址 CGEvent 修复）、`0990150`（`passed` 门控 TCC 检查）；评审中发现两处过程失误已修正：一条坏提交 `a9b0c79` 误提交后由 `0990150` 修正（对应旧 CI 运行已取消），以及一次 `cargo check | tail` 掩盖了非零退出码。GitHub Actions run `53294391691` 三 job 全绿；macOS 打包版 env 烟测 `ok: true`（`appVersion 26.0.0-alpha.24`、`platform darwin`、`packaged true`），截图中“当前系统不支持私有桌面”横幅已消失，舞台显示“还没有私有桌面 / 新建私有桌面”。
+
+局限：未在个人 Apple 硬件上运行；无 DMG、Developer ID 签名与公证；指针寻址依赖未公开的 CGEvent 字段 51/58；Windows Authenticode 仍阻塞于受信任证书。

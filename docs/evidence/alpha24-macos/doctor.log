@@ -1,0 +1,6 @@
+platform_supported: true
+backend: macos shared desktop (CGWindowList + CGEventPostToPid + screencapture, AXUIElement UI trees)
+permissions: accessibility=true screen_recording=true
+station_desktops: 
+probe_desktop: vdmcp-doctor-2852-0 (verified: vdmcp-doctor-2852-0)
+verdict: ok

@@ -1,0 +1,19 @@
+permissions: accessibility=true screen_recording=true
+desktop: vdmcp-mac-2855-0 -> vdmcp-mac-2855-0
+pid: 2857
+window: 0x1e pid=2857 "VDMCP Target" 480x352 at (100,316)
+capture: 480x352 distinct_colours=579 -> /Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/docs/evidence/alpha24-macos/macos-smoke-capture.png
+ax scan: 5 controls: Button:"Increment", CheckBox:"Enable me", Text:"Count: 0", Edit:"", Text:"VDMCP Target"
+invoke: method=invoke ok=true
+ax checks: button=true checkbox=true text=true edit=true match=Some("Increment") invoked=Some(true) button_clicked=true set_value=true value="vdmcp ok"
+input: click_logged=true text_logged=true title="VDMCP Target | vdmcp ok" (checked) error=None
+report: /Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/docs/evidence/alpha24-macos/macos-smoke-report.json
+{
+  "desktop_verified": true,
+  "open_attached_verify": true,
+  "process_launched": true,
+  "registry_cleanup": true,
+  "window_found": true,
+  "window_listed_on_desktop": true
+}
+macos smoke: PASS (required checks + every TCC check that ran)

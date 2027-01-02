@@ -1476,7 +1476,7 @@ certificate status instead of claiming an unsigned build is signed.
   `packaged:true`. Evidence: `docs/evidence/alpha22/README.md`; design record:
   `_devdocs/alpha22-release.md`.
 
-## Alpha 23 — macOS CI baseline (in progress)
+## Alpha 23 — macOS CI baseline
 
 - `.github/workflows/ci.yml` adds a `macos` job on `macos-latest` (GitHub
   `macos-26-arm64`, macOS 26.7.3): `cargo build --workspace --release`,
@@ -1499,11 +1499,53 @@ certificate status instead of claiming an unsigned build is signed.
   `docs/evidence/alpha23-macos-runner/`.
 - Next layers text below is updated accordingly.
 
+## Alpha 24 — macOS shared-desktop backend
+
+- **Semantics**: macOS has no private-desktop object, so a VDMCP desktop is a
+  *shared-desktop session*. `vdmcp-core/src/mac.rs` keeps a registry under
+  `$TMPDIR/vdmcp-desktops/<name>.desk` (`owner <pid>` + one `pid` line per
+  launched app; stale owners are replaced; the owner's drop removes the file).
+  Apps launched on the session run on the current user desktop; `windows()`
+  filters `CGWindowListCopyWindowInfo` (layer 0, on-screen) to the session's
+  pids. No isolation is claimed.
+- **Capture**: `/usr/sbin/screencapture -x -o -t png -l <windowid>` decoded with
+  the `png` crate; gated by `CGPreflightScreenCaptureAccess` (Screen Recording).
+- **Input**: `CGEventPostToPid` from a private `CGEventSource`. Pointer events
+  are addressed to the window with CGEvent fields **40** (pid), **45** (HID
+  source state relabel), **51** (target window), **58** (window-addressed
+  routing), **91/92** (window under pointer / handler) — without 51+58 AppKit
+  silently drops them (found in CI run `53293299788`). Coordinates are the CG
+  window frame origin + client offsets (top-left). Keyboard text is Unicode
+  via `CGEventKeyboardSetUnicodeString` (private source, zero flags, field 40).
+- **UI trees (`vdmcp-uia/src/mac.rs`)**: `AXUIElementCreateApplication(pid)` →
+  `AXWindows` → recursive `AXChildren`; control types and Windows-compatible
+  `type_id`s mirror `win.rs`; `invoke` = `AXPress`, value via `AXValue`; needs
+  Accessibility (`AXIsProcessTrusted`), otherwise a hint error is returned.
+- **Probe**: `vdmcp-target/build.rs` compiles `src/macos/main.swift` with
+  `xcrun swiftc` into `$OUT_DIR/vdmcp-target-probe`; `main.rs` embeds and
+  exec's it so the launched pid is the window owner. The AppKit window has
+  `Increment`, `Enable me`, `Count: 0`, Edit id `101`, logs the same events as
+  the Win32 probe into `--log`, and accepts first mouse.
+- **`vdmcpd`**: `doctor` reports backend + `permissions()` (Accessibility /
+  Screen Recording) + `partial` verdict; new `desktop macos-smoke` runs the
+  TCC-free required checks plus TCC-gated capture / AX / input checks and gates
+  `passed` on both (`required_ok && tcc_ok`).
+- **CI**: macOS job runs doctor (log) → `desktop macos-smoke` → uploads
+  `macos-desktop-smoke`. Run `53294391691` (macOS 26.7.3 arm64, both TCC
+  permissions granted on the runner): 6/6 required, capture 480×352 / 579
+  colours, AX 5 controls + `AXPress` + `set_value`, click `click 60 40 left`,
+  text `text vdmcp ok` → title `VDMCP Target | vdmcp ok`; `passed: true`.
+  Workspace tests 56 on macOS and Linux. Evidence:
+  `docs/evidence/alpha24-macos/`; design: `_devdocs/alpha24-macos-backend.md`.
+- **Not covered**: no personal Mac hardware run; no DMG / Developer ID signing
+  or notarization; pointer routing depends on undocumented CGEvent fields;
+  `vdmcp-harness` keeps its no-op host `imp` on macOS (tasks use shared-desktop
+  sessions created through the embedded MCP server).
+
 ## Next layers (not yet implemented)
-- macOS desktop backend (Accessibility / CGEvent / screen capture) and
-  real-hardware verification with TCC grants (Accessibility + Screen
-  Recording) plus an AppKit probe app; no Mac is attached yet — CI baseline
-  only; Developer ID signing/notarization for a distributable DMG.
+- macOS real-hardware verification (TCC grants for a user-facing app, DMG,
+  Developer ID signing + notarization); the backend itself runs and passes
+  `desktop macos-smoke` on the GitHub macOS runner.
 - Windows Authenticode signing: blocked on a trusted code-signing certificate
   (no cert in either machine's Windows stores, no cert file/secrets entry, no
   `WIN_CSC_LINK`/`CSC_LINK`); rerun `npm run dist:win` with `WIN_CSC_LINK` +

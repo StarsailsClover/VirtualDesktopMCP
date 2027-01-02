@@ -30,6 +30,16 @@ session**:
   movement). Click coordinates are client-relative to the CG window frame
   (top-left origin). Text is sent as Unicode keyboard events
   (`CGEventKeyboardSetUnicodeString`), keys via macOS virtual key codes.
+  `CGEventPostToPid` skips the window server, so AppKit silently drops pointer
+  events that carry no window address: every mouse event is created from a
+  private `CGEventSource` and stamped with fields **40** (target pid), **45**
+  (source state relabelled to HID system state — a private state id is
+  dropped), **51** (target window number) and **58** (window-addressed
+  routing), **91/92** (window under pointer / handler window). 51 and 58 are
+  load-bearing (either alone delivers nothing); the location stays global
+  top-left. Keyboard events carry the private source, zero flags and field 40.
+  This is what turned the CI click/typing checks from failing (run
+  `53293299788`) into passing (run `53293975829`).
 - Screenshots use `/usr/sbin/screencapture -x -o -t png -l <windowid>` and are
   decoded with the `png` crate.
 - UI trees use Accessibility (`AXUIElementCreateApplication`), walking
@@ -103,19 +113,31 @@ permission is absent):
 - `cargo test --workspace` on Linux — 56 tests pass, including the `stub`
   paths and the new macOS-only unit tests compiled out.
 
-## 5. CI run (macOS runner)
+## 5. CI runs (macOS runner)
 
-_Filled in after the run — see `docs/evidence/alpha24-macos/README.md`._
+| Run | Commit | What it showed |
+| --- | --- | --- |
+| `53293299788` | `af8842d` | First green run of the new backend: `cargo check --target aarch64-apple-darwin` passed, Swift probe compiled on the runner, `doctor` → `platform_supported: true`, TCC `accessibility=true screen_recording=true` on the hosted runner (so both TCC checks ran for real!). Required checks 6/6 true; `capture` 480×352, 579 distinct colours; `ax` 5 controls, `AXPress` on Increment → `button 1`, `set_value("vdmcp ok")` round-tripped; **`input` failed** (`click_logged=false`, `text_logged=false`). |
+| `53293975829` | `26feeae` | After window-addressed mouse events + acceptsFirstMouse: everything passed — `input` `click_logged=true`, `text_logged=true`, window title `VDMCP Target | vdmcp ok`; AX, capture, input all `ok: true`. |
+| `53294391691` | `0990150` | Final: `passed` now also requires every TCC check that ran; all three jobs green (linux 51 s, windows 1 m 54 s, macos 1 m 59 s), workspace tests 56 on all platforms, packaged env smoke `ok: true` (`26.0.0-alpha.24`); evidence archived under `docs/evidence/alpha24-macos/`. |
+
+Runs `53293975829` and later also show the packaged macOS app on the runner:
+the "当前系统不支持私有桌面" banner is gone (the monitor now sees
+`platform_supported: true` and renders the normal "还没有私有桌面 / 新建私有桌面"
+stage), sidebar `监视台 · 26.0.0-alpha.24`, palette hint `⌘ K`.
 
 ## 6. Known limits / follow-ups
 
-- The `macos-*` branches (CoreFoundation / CoreGraphics / ApplicationServices
-  bindings, the Swift probe, and all runtime behaviour) are only compiled for
-  real on the macOS runner; they have never run on Apple hardware with TCC
-  permissions granted. Accessibility and Screen Recording need a user to grant
-  them in System Settings → Privacy & Security for the app running `vdmcp`
-  (terminal, Electron app, etc.); a headless CI runner normally has neither,
-  so the TCC checks will report `skipped` there.
+- Verified on the GitHub-hosted macOS runner (`macos-26-arm64`, macOS 26.7.x)
+  where Accessibility and Screen Recording were already granted to the runner
+  process. On a real Mac the user must grant Accessibility + Screen Recording
+  in System Settings → Privacy & Security for the app running `vdmcp`
+  (terminal, Electron app, …); without them the TCC checks report `skipped`
+  and the required checks still pass.
+- `CGEventPostToPid` pointer events rely on undocumented CGEvent fields
+  51/58 (found through public reverse-engineering reports, verified on the
+  runner). A future macOS release could change that; the smoke's `input`
+  check would catch it.
 - `screencapture -l` expects a CGWindowID; we pass the CG window number
   returned by `CGWindowListCopyWindowInfo`.
 - The AppKit probe's `keyDown` typing path and `AXPress` depend on the app

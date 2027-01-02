@@ -1,0 +1,66 @@
+{
+  "backend": "macos-shared-desktop",
+  "checks": {
+    "desktop_verified": true,
+    "open_attached_verify": true,
+    "process_launched": true,
+    "registry_cleanup": true,
+    "window_found": true,
+    "window_listed_on_desktop": true
+  },
+  "desktop": "vdmcp-mac-2855-0",
+  "log": "start\nwindow_created\ncontrols_created\nbutton 1\nclick 60 40 left\ntext vdmcp ok\n",
+  "passed": true,
+  "permissions": {
+    "accessibility": true,
+    "screen_recording": true
+  },
+  "pid": 2857,
+  "required_ok": true,
+  "tcc_checks": {
+    "ax": {
+      "button": true,
+      "button_clicked": true,
+      "checkbox": true,
+      "controls": 5,
+      "edit": true,
+      "edit_value": "vdmcp ok",
+      "invoked": true,
+      "match": "Increment",
+      "ok": true,
+      "ran": true,
+      "set_value": true,
+      "text": true
+    },
+    "capture": {
+      "distinct_colours": 579,
+      "height": 352,
+      "ok": true,
+      "ran": true,
+      "width": 480
+    },
+    "input": {
+      "click_logged": true,
+      "error": null,
+      "ok": true,
+      "ran": true,
+      "text_logged": true,
+      "title_check": "checked",
+      "title_updated": true
+    }
+  },
+  "tcc_ok": true,
+  "version": "26.0.0-alpha.24",
+  "window": {
+    "hwnd": 30,
+    "pid": 2857,
+    "rect": {
+      "bottom": 668,
+      "left": 100,
+      "right": 580,
+      "top": 316
+    },
+    "title": "VDMCP Target",
+    "visible": true
+  }
+}

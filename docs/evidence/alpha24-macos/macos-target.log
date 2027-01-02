@@ -1,0 +1,6 @@
+start
+window_created
+controls_created
+button 1
+click 60 40 left
+text vdmcp ok
