@@ -344,3 +344,18 @@
 完成记录（2027-01-02，Alpha 24，版本 `26.0.0-alpha.24`）：代码提交 `af8842d`（macOS 后端 + AppKit 探针 + macos-smoke + CI）、`26feeae`（窗口寻址 CGEvent 修复）、`0990150`（`passed` 门控 TCC 检查）；评审中发现两处过程失误已修正：一条坏提交 `a9b0c79` 误提交后由 `0990150` 修正（对应旧 CI 运行已取消），以及一次 `cargo check | tail` 掩盖了非零退出码。GitHub Actions run `53294391691` 三 job 全绿；macOS 打包版 env 烟测 `ok: true`（`appVersion 26.0.0-alpha.24`、`platform darwin`、`packaged true`），截图中“当前系统不支持私有桌面”横幅已消失，舞台显示“还没有私有桌面 / 新建私有桌面”。
 
 局限：未在个人 Apple 硬件上运行；无 DMG、Developer ID 签名与公证；指针寻址依赖未公开的 CGEvent 字段 51/58；Windows Authenticode 仍阻塞于受信任证书。
+
+## v26.0 Alpha 25（macOS 端到端：MCP + Harness 在共享桌面上的真实验证）
+
+- [x] `vdmcp-core` macOS：`Desktop::launch` 把 `Child` 交给独立等待线程 `child.wait()` 回收（SIGKILL 后不再以僵尸形式残留，`kill(pid, 0)` 报已消失；长会话不堆积僵尸）
+- [x] AppKit 探针：`keyDown` 记录 `key <keyCode>`（回车 36，对应 Win32 探针的 `key 13`）；Edit 字段每 100 ms 轮询（并在 `controlTextDidChange` 中）记录 `edit <value>`，AXValue 从外部写入也能被日志观察到
+- [x] `vdmcpd`：`desktop mcp-smoke` 在 macOS 期望 `key 36`；`desktop harness-smoke` 在 macOS 用 `shared_desktop_visible` 取代 `no_leak_to_user_desktop`
+- [x] `.github/workflows/ci.yml` macOS job：新增 `macOS MCP smoke` 与 `macOS harness smoke` 步骤，日志 `mcp-smoke.log` / `harness-smoke.log`，新增 artifact `macos-e2e-smoke`
+- [x] 版本升至 `26.0.0-alpha.25`（Cargo.toml / Cargo.lock 7 处 / monitor package.json / package-lock 2 处 / mcp-client.cjs / harness-http.cjs）
+- [x] 本机验证：`cargo check --workspace --target aarch64-apple-darwin` 通过；Linux `cargo test --workspace` 通过（`parallel_tasks` 一项在负载下偶发失败，重跑通过）
+- [x] CI 实跑一轮即全绿：run `53296283068`（commit `dcf0dc265227`），linux 1 m 0 s / windows 1 m 54 s / macos 2 m 26 s（job `165051743170`，macos-26-arm64 20261215.0569.1，macOS 26.7.3）；release 构建 56.04 s，工作区测试 56，监视台 42/42，打包 env 烟测 `ok: true`（`26.0.0-alpha.25`）；macOS：doctor ok → `desktop macos-smoke` PASS → `desktop mcp-smoke` PASS（18/18 项）→ `desktop harness-smoke` PASS（12/12 项，17 步计划 17/17，状态 19/19）
+- [x] 文档与证据：`_devdocs/alpha25-macos-e2e.md`、`docs/evidence/alpha25-macos/README.md` 及 mcp/、harness/、日志与打包 env 证据、CHANGELOG、README EN/ZH、ARCHITECTURE、ToDo 勾选
+
+完成记录（2027-01-02，Alpha 25，版本 `26.0.0-alpha.25`）：代码提交 `dcf0dc265227`；CI run `53296283068` 三 job 全绿且端到端冒烟一次通过——`desktop mcp-smoke` 18/18（vd_open → vd_launch pid 2995 / window 0x27 → vd_screenshot PNG 图像块 → vd_scan 5 控件 → vd_find 100 分 → vd_act invoke Increment `Count: 1` → 勾选框 `toggle_state: on` → set_value `from mcp` → vd_input `click 60 40 left` / `text hi` / `key 36` → 非法窗口拒绝 → 关闭后 vd_list 为空）；`desktop harness-smoke` 12/12（任务桌面 `vdmcp-harness-3081`，17 步计划全过，状态 19/19，截图写入 out_dir，关闭后 pid 3085 已消失）。证据在 `docs/evidence/alpha25-macos/`。
+
+局限：仍未在个人 Apple 硬件上运行；无 DMG、Developer ID 签名与公证；macOS 上尚未覆盖 `vd_attach` 跨会话附着、MCP over `--http`、打包版监视台端到端驱动桌面；Windows Authenticode 仍阻塞于受信任证书。

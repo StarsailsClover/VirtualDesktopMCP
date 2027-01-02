@@ -1,0 +1,11 @@
+start
+window_created
+controls_created
+button 1
+checkbox 1
+edit from harness
+click 60 40 left
+key 0
+text hi
+key 36
+text hi

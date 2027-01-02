@@ -1,0 +1,368 @@
+{
+  "checks": {
+    "close_ok": true,
+    "counter_text_updated": true,
+    "initialize_ok": true,
+    "negative_window_rejected": true,
+    "ping_ok": true,
+    "tools_list_ok": true,
+    "vd_act_checkbox_ok": true,
+    "vd_act_invoke_ok": true,
+    "vd_act_set_value_ok": true,
+    "vd_find_ok": true,
+    "vd_input_ok": true,
+    "vd_launch_ok": true,
+    "vd_list_ok": true,
+    "vd_open_ok": true,
+    "vd_scan_ok": true,
+    "vd_screenshot_ok": true,
+    "vd_status_ok": true,
+    "vd_windows_ok": true
+  },
+  "desktop": "vdmcp-2994-0",
+  "hwnd": 39,
+  "passed": true,
+  "pid": 2995,
+  "server": "/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/target/release/vdmcp-mcp",
+  "steps": [
+    {
+      "ok": true,
+      "response": {
+        "id": 1,
+        "jsonrpc": "2.0",
+        "result": {
+          "capabilities": {
+            "tools": {
+              "listChanged": false
+            }
+          },
+          "instructions": "VirtualDesktopMCP: create a virtual desktop with vd_open, launch programs on it with vd_launch, inspect with vd_windows / vd_screenshot / vd_scan / vd_find, act with vd_act or vd_input, and clean up with vd_close / vd_close_desktop. On Windows a desktop is a private hidden desktop object (WinSta0). On macOS a desktop is a shared-desktop session: apps appear on the current user desktop and need Accessibility + Screen Recording TCC permissions. vd_attach joins an existing vdmcp-<pid>-<n> desktop created by another session (for example a harness task desktop); vd_close_desktop only detaches from it.",
+          "protocolVersion": "2025-06-18",
+          "serverInfo": {
+            "name": "vdmcp-mcp",
+            "version": "26.0.0-alpha.25"
+          }
+        }
+      },
+      "step": "initialize"
+    },
+    {
+      "ok": true,
+      "step": "tools/list",
+      "tools": [
+        "vd_status",
+        "vd_open",
+        "vd_list",
+        "vd_attach",
+        "vd_windows",
+        "vd_launch",
+        "vd_screenshot",
+        "vd_scan",
+        "vd_find",
+        "vd_act",
+        "vd_input",
+        "vd_close",
+        "vd_close_desktop"
+      ]
+    },
+    {
+      "ok": true,
+      "result": {
+        "desktops": [],
+        "platform": "macos",
+        "platform_supported": true,
+        "server": "vdmcp-mcp",
+        "uia_supported": true,
+        "version": "26.0.0-alpha.25",
+        "window_count": 0
+      },
+      "step": "vd_status"
+    },
+    {
+      "ok": true,
+      "result": {
+        "attached": false,
+        "desktop": "vdmcp-2994-0",
+        "ok": true,
+        "qualified_name": "vdmcp-2994-0",
+        "verified": "vdmcp-2994-0"
+      },
+      "step": "vd_open"
+    },
+    {
+      "ok": true,
+      "result": {
+        "desktop": "vdmcp-2994-0",
+        "ok": true,
+        "pid": 2995,
+        "waited_ms": 563,
+        "window": {
+          "hwnd": 39,
+          "pid": 2995,
+          "rect": {
+            "bottom": 668,
+            "left": 100,
+            "right": 580,
+            "top": 316
+          },
+          "title": "VDMCP Target",
+          "visible": true
+        }
+      },
+      "step": "vd_launch"
+    },
+    {
+      "meta": {
+        "bytes": 10203,
+        "desktop": "vdmcp-2994-0",
+        "distinct_colours": 579,
+        "height": 352,
+        "ok": true,
+        "width": 480,
+        "window": 39
+      },
+      "ok": true,
+      "png_bytes": 10203,
+      "step": "vd_screenshot"
+    },
+    {
+      "controls": [
+        {
+          "automation_id": "",
+          "class_name": "AXButton",
+          "clipped": false,
+          "control_type": "Button",
+          "enabled": true,
+          "h": 34.0,
+          "invokable": true,
+          "legacy_default": false,
+          "name": "Increment",
+          "native_hwnd": 0,
+          "raw_h": 34.0,
+          "raw_w": 142.0,
+          "raw_x": 119.0,
+          "raw_y": 367.0,
+          "selection_item": false,
+          "toggle_state": "",
+          "toggleable": false,
+          "type_id": 50000,
+          "value": "",
+          "w": 142.0,
+          "x": 119.0,
+          "y": 367.0
+        },
+        {
+          "automation_id": "",
+          "class_name": "AXCheckBox",
+          "clipped": false,
+          "control_type": "CheckBox",
+          "enabled": true,
+          "h": 26.0,
+          "invokable": true,
+          "legacy_default": false,
+          "name": "Enable me",
+          "native_hwnd": 0,
+          "raw_h": 26.0,
+          "raw_w": 142.0,
+          "raw_x": 119.0,
+          "raw_y": 409.0,
+          "selection_item": false,
+          "toggle_state": "off",
+          "toggleable": true,
+          "type_id": 50002,
+          "value": "",
+          "w": 142.0,
+          "x": 119.0,
+          "y": 409.0
+        },
+        {
+          "automation_id": "",
+          "class_name": "AXStaticText",
+          "clipped": false,
+          "control_type": "Text",
+          "enabled": true,
+          "h": 26.0,
+          "invokable": false,
+          "legacy_default": false,
+          "name": "Count: 0",
+          "native_hwnd": 0,
+          "raw_h": 26.0,
+          "raw_w": 138.0,
+          "raw_x": 281.0,
+          "raw_y": 371.0,
+          "selection_item": false,
+          "toggle_state": "",
+          "toggleable": false,
+          "type_id": 50020,
+          "value": "",
+          "w": 138.0,
+          "x": 281.0,
+          "y": 371.0
+        },
+        {
+          "automation_id": "101",
+          "class_name": "AXTextField",
+          "clipped": false,
+          "control_type": "Edit",
+          "enabled": true,
+          "h": 28.0,
+          "invokable": false,
+          "legacy_default": false,
+          "name": "",
+          "native_hwnd": 0,
+          "raw_h": 28.0,
+          "raw_w": 262.0,
+          "raw_x": 119.0,
+          "raw_y": 447.0,
+          "selection_item": false,
+          "toggle_state": "",
+          "toggleable": false,
+          "type_id": 50004,
+          "value": "",
+          "w": 262.0,
+          "x": 119.0,
+          "y": 447.0
+        },
+        {
+          "automation_id": "",
+          "class_name": "AXStaticText",
+          "clipped": false,
+          "control_type": "Text",
+          "enabled": true,
+          "h": 16.0,
+          "invokable": false,
+          "legacy_default": false,
+          "name": "VDMCP Target",
+          "native_hwnd": 0,
+          "raw_h": 16.0,
+          "raw_w": 98.0,
+          "raw_x": 182.0,
+          "raw_y": 324.0,
+          "selection_item": false,
+          "toggle_state": "",
+          "toggleable": false,
+          "type_id": 50020,
+          "value": "",
+          "w": 98.0,
+          "x": 182.0,
+          "y": 324.0
+        }
+      ],
+      "count": 5,
+      "ok": true,
+      "step": "vd_scan"
+    },
+    {
+      "ok": true,
+      "result": {
+        "candidates": [
+          "点击increment按钮",
+          "increment按钮",
+          "increment"
+        ],
+        "found": "Increment",
+        "score": 100
+      },
+      "step": "vd_find"
+    },
+    {
+      "changed": true,
+      "method": "invoke",
+      "ok": true,
+      "probe": {
+        "moved_px": 0.0,
+        "reason": "stable",
+        "stable": true
+      },
+      "step": "vd_act invoke Increment"
+    },
+    {
+      "changed": true,
+      "method": "toggle",
+      "ok": true,
+      "step": "vd_act invoke Enable me",
+      "toggle_state_after": "on"
+    },
+    {
+      "changed": true,
+      "method": "value.set_value",
+      "ok": true,
+      "step": "vd_act set_value 101",
+      "value_after": "from mcp"
+    },
+    {
+      "key_log": "key 36",
+      "log": [
+        "start",
+        "window_created",
+        "controls_created",
+        "button 1",
+        "checkbox 1",
+        "edit from mcp",
+        "click 60 40 left",
+        "key 0",
+        "text hi",
+        "key 36",
+        "text hi"
+      ],
+      "ok": true,
+      "results": [
+        {
+          "desktop": "vdmcp-2994-0",
+          "detail": {
+            "button": "left",
+            "kind": "click",
+            "x": 60,
+            "y": 40
+          },
+          "ok": true,
+          "window": 39
+        },
+        {
+          "desktop": "vdmcp-2994-0",
+          "detail": {
+            "chars": 2,
+            "kind": "text"
+          },
+          "ok": true,
+          "window": 39
+        },
+        {
+          "desktop": "vdmcp-2994-0",
+          "detail": {
+            "key": "enter",
+            "kind": "key"
+          },
+          "ok": true,
+          "window": 39
+        }
+      ],
+      "step": "vd_input"
+    },
+    {
+      "ok": true,
+      "result": "window 0x1 is not on a managed virtual desktop (open one with vd_open and launch the app with vd_launch)",
+      "step": "negative vd_screenshot(window=1)"
+    },
+    {
+      "ok": true,
+      "step": "close",
+      "vd_close": {
+        "ok": true,
+        "pid": 2995
+      },
+      "vd_close_desktop": {
+        "attached": false,
+        "desktop": "vdmcp-2994-0",
+        "detached": false,
+        "killed": [],
+        "ok": true
+      },
+      "vd_list_after": {
+        "desktops": []
+      }
+    }
+  ],
+  "target": "/Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/target/release/vdmcp-target",
+  "version": "26.0.0-alpha.25"
+}

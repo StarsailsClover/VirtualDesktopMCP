@@ -1,0 +1,16 @@
+report: /Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/docs/evidence/alpha25-macos/harness/harness-report.json
+{
+  "close_ok": true,
+  "initialize_ok": true,
+  "launch_step_ok": true,
+  "negative_step_rejected": true,
+  "ping_ok": true,
+  "plan_ok": true,
+  "screenshot_ok": true,
+  "shared_desktop_visible": true,
+  "status_ok": true,
+  "task_start_ok": true,
+  "tools_list_ok": true,
+  "windows_step_ok": true
+}
+harness smoke: PASS

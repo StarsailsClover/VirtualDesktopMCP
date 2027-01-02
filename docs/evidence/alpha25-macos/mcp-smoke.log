@@ -1,0 +1,22 @@
+report: /Users/runner/work/VirtualDesktopMCP/VirtualDesktopMCP/docs/evidence/alpha25-macos/mcp/mcp-report.json
+{
+  "close_ok": true,
+  "counter_text_updated": true,
+  "initialize_ok": true,
+  "negative_window_rejected": true,
+  "ping_ok": true,
+  "tools_list_ok": true,
+  "vd_act_checkbox_ok": true,
+  "vd_act_invoke_ok": true,
+  "vd_act_set_value_ok": true,
+  "vd_find_ok": true,
+  "vd_input_ok": true,
+  "vd_launch_ok": true,
+  "vd_list_ok": true,
+  "vd_open_ok": true,
+  "vd_scan_ok": true,
+  "vd_screenshot_ok": true,
+  "vd_status_ok": true,
+  "vd_windows_ok": true
+}
+mcp smoke: PASS

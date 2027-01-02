@@ -1542,10 +1542,37 @@ certificate status instead of claiming an unsigned build is signed.
   `vdmcp-harness` keeps its no-op host `imp` on macOS (tasks use shared-desktop
   sessions created through the embedded MCP server).
 
+## Alpha 25 — macOS end-to-end (MCP + Harness)
+
+- `vdmcp-core/src/mac.rs`: `Desktop::launch` hands the `Child` to a detached
+  waiter thread, so SIGKILL'ed probes are reaped and `kill(pid, 0)` reports
+  them gone (no zombie build-up in long-lived `vdmcp-mcp` sessions).
+- AppKit probe (`vdmcp-target/src/macos/main.swift`): `keyDown` logs
+  `key <keyCode>` (return = 36) like the Win32 probe's `key <vk>`; the Edit
+  field is polled every 100 ms so AXValue writes log `edit <value>` too.
+- `vdmcpd`: `desktop mcp-smoke` expects `key 36` on macOS; `desktop
+  harness-smoke` checks `shared_desktop_visible` (probe on the user desktop —
+  the documented macOS semantics) instead of `no_leak_to_user_desktop`.
+- CI macOS job runs `desktop mcp-smoke` (18/18 checks: `vdmcp-mcp` over stdio,
+  handshake → 13 tools → open/launch/windows → screenshot PNG block → scan/find
+  → act invoke/toggle/set_value → input click/text/enter → negative window →
+  close) and `desktop harness-smoke` (12/12 checks: `vd_task_start` → launch /
+  windows steps → screenshot saved to `out_dir` → 17-step plan 17/17 → status
+  19/19 → unknown op rejected → `vd_task_close` kills target) and uploads
+  artifact `macos-e2e-smoke`. Run `53296283068` (commit `dcf0dc265227`): all
+  three jobs green (linux 1 m 0 s, windows 1 m 54 s, macos 2 m 26 s), both
+  smokes PASS on the first try, packaged env smoke `ok: true`
+  (`26.0.0-alpha.25`). Evidence: `docs/evidence/alpha25-macos/`; design:
+  `_devdocs/alpha25-macos-e2e.md`.
+- Not covered on macOS yet: `vd_attach` cross-session attach via the real MCP
+  server, MCP over Streamable HTTP, packaged monitor driving a desktop.
+
 ## Next layers (not yet implemented)
 - macOS real-hardware verification (TCC grants for a user-facing app, DMG,
-  Developer ID signing + notarization); the backend itself runs and passes
-  `desktop macos-smoke` on the GitHub macOS runner.
+  Developer ID signing + notarization); the backend and the MCP / Harness
+  end-to-end path run and pass on the GitHub macOS runner.
+- macOS coverage for `vd_attach` cross-session attach, MCP over `--http`, and
+  the packaged monitor actually driving a desktop end-to-end.
 - Windows Authenticode signing: blocked on a trusted code-signing certificate
   (no cert in either machine's Windows stores, no cert file/secrets entry, no
   `WIN_CSC_LINK`/`CSC_LINK`); rerun `npm run dist:win` with `WIN_CSC_LINK` +
