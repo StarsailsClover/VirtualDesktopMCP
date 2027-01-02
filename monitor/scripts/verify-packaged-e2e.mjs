@@ -13,18 +13,24 @@
 // drive the task console (vd_task_start → 6-step plan → task screenshot).
 //
 //   node scripts/verify-packaged-e2e.mjs --version <appVersion> \
-//        --run <label>:<main|task>:<light|dark>:<base path without extension>... \
+//        --run <label>:<main|task|diag>:<light|dark>:<base path without extension>... \
 //        [--out <summary.json>] [--min-width 1000] [--min-height 600] [--macos-copy]
 //
 // Alpha 28: --macos-copy additionally asserts the macOS platform copy captured
 // by the preludes (no Windows-only "私有桌面" / UIA / .exe / C:\ wording; AX
 // engine labels; shared-desktop-session note; POSIX path examples).
 //
+// Alpha 29: `diag` runs drive the diagnostics bundle export from the sidebar
+// footer; the verifier opens the exported zip (electron/diagnostics.cjs parse),
+// checks the five fixed entries, manifest/env/snapshot/log contents, that the
+// zip landed in `<base dir>/exports`, and that secret-looking keys were redacted.
+//
 // Exits non-zero if any check fails.
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import diagnostics from "../electron/diagnostics.cjs";
 
 export const PRELUDE_MARKER = "smoke prelude: ";
 
@@ -51,6 +57,21 @@ const TASK_STEPS = [
   "click:task-shot",
   "task-shot",
 ];
+
+const DIAG_STEPS = ["click:new-desktop", "tab:activity", "click:export-diagnostics", "diagnostics-exported"];
+
+const SECRET_KEY = /(token|secret|password|passwd|authorization|cookie|api[_-]?key|credential)/i;
+
+/** True when a parsed JSON document still carries an unredacted secret-looking key. */
+function hasUnredactedSecret(value, depth = 0) {
+  if (value === null || typeof value !== "object" || depth > 12) return false;
+  if (Array.isArray(value)) return value.some((v) => hasUnredactedSecret(v, depth + 1));
+  for (const [key, v] of Object.entries(value)) {
+    if (SECRET_KEY.test(key) && v !== diagnostics.REDACTED) return true;
+    if (hasUnredactedSecret(v, depth + 1)) return true;
+  }
+  return false;
+}
 
 /** Last `smoke prelude: {...}` JSON object in a stdout log, or null. */
 export function parsePreludeLine(logText) {
@@ -110,7 +131,7 @@ function readPng(file) {
  * Verify one run.
  * @param {{label: string, kind: "main"|"task", mode: "light"|"dark", base: string}} run
  * @param {string} version expected appVersion
- * @param {{minWidth?: number, minHeight?: number}} [opts]
+ * @param {{minWidth?: number, minHeight?: number, macosCopy?: boolean}} [opts]
  */
 export function verifyRun(run, version, opts = {}) {
   const minWidth = opts.minWidth ?? 1000;
@@ -120,6 +141,7 @@ export function verifyRun(run, version, opts = {}) {
   const add = (name, ok) => {
     checks[name] = !!ok;
   };
+  let diagDetail = null;
 
   const logText = readText(base + ".log");
   const prelude = parsePreludeLine(logText);
@@ -175,6 +197,77 @@ export function verifyRun(run, version, opts = {}) {
       add("copy_plan_placeholder_macos", plan.includes("/usr/bin/say") && !/app\.exe|C:\\|\.exe/i.test(plan));
       add("copy_task_start_title_session", (copy.startTitle ?? "").includes("桌面会话") && !(copy.startTitle ?? "").includes("私有桌面"));
     }
+  } else if (kind === "diag") {
+    for (const step of DIAG_STEPS) add(`step:${step}`, steps.includes(step));
+    add("prelude_log_seen", prelude !== null && prelude.logSeen === true);
+    const zipPath = typeof prelude?.path === "string" ? prelude.path : "";
+    const exportsDir = path.resolve(path.dirname(base), "exports");
+    const inExportsDir = zipPath !== "" && path.resolve(zipPath).startsWith(exportsDir + path.sep);
+    add("prelude_path", /^vdmcp-diagnostics-\d{8}-\d{6}-\d{3}(-\d+)?\.zip$/.test(path.basename(zipPath)));
+    add("diag_export_dir", inExportsDir);
+    let zipBuf = null;
+    try {
+      if (zipPath && fs.existsSync(zipPath)) zipBuf = fs.readFileSync(zipPath);
+    } catch {
+      zipBuf = null;
+    }
+    add("diag_zip_exists", zipBuf !== null && zipBuf.length > 0);
+    const parsed = zipBuf ? diagnostics.parseStoreZip(zipBuf) : null;
+    add("diag_zip_valid", parsed !== null);
+    const byName = {};
+    for (const e of parsed?.entries ?? []) byName[e.name] = e.data;
+    add(
+      "diag_entries",
+      diagnostics.BUNDLE_ENTRY_NAMES.every((n) => Buffer.isBuffer(byName[n])),
+    );
+    const readJson = (name) => {
+      try {
+        return byName[name] ? JSON.parse(byName[name].toString("utf8")) : null;
+      } catch {
+        return null;
+      }
+    };
+    const manifest = readJson("manifest.json");
+    const envJson = readJson("env.json");
+    const snapJson = readJson("snapshot.json");
+    const histJson = readJson("task-history.json");
+    add(
+      "diag_manifest",
+      manifest !== null &&
+        manifest.schema === diagnostics.BUNDLE_SCHEMA &&
+        manifest.tool === diagnostics.BUNDLE_TOOL &&
+        manifest.version === version &&
+        Array.isArray(manifest.files) &&
+        manifest.files.length === 4 &&
+        manifest.files.every((f) => f && byName[f.name] && byName[f.name].length === f.bytes),
+    );
+    add(
+      "diag_env",
+      envJson !== null && envJson.appVersion === version && envJson.packaged === true && typeof envJson.platform === "string",
+    );
+    if (opts.macosCopy) add("diag_env_platform_macos", envJson !== null && envJson.platform === "darwin");
+    add(
+      "diag_snapshot",
+      snapJson !== null &&
+        snapJson.app &&
+        snapJson.app.version === version &&
+        typeof snapJson.selected_desktop === "string" &&
+        snapJson.selected_desktop.startsWith("vdmcp-") &&
+        snapJson.selected_desktop === state?.selected_desktop,
+    );
+    add(
+      "diag_history",
+      histJson !== null && histJson.schema === 1 && Array.isArray(histJson.entries) && histJson.count === histJson.entries.length,
+    );
+    add("diag_main_log", Buffer.isBuffer(byName["main.log"]) && byName["main.log"].length > 0);
+    add("diag_no_secrets", parsed !== null && !hasUnredactedSecret(envJson) && !hasUnredactedSecret(snapJson));
+    diagDetail = parsed
+      ? {
+          path: path.basename(zipPath),
+          bytes: zipBuf.length,
+          entries: parsed.entries.map((e) => ({ name: e.name, bytes: e.bytes })),
+        }
+      : null;
   } else {
     add("known_kind", false);
   }
@@ -193,6 +286,7 @@ export function verifyRun(run, version, opts = {}) {
     steps,
     note: typeof prelude?.note === "string" ? prelude.note : null,
     copy: prelude?.copy && typeof prelude.copy === "object" ? prelude.copy : null,
+    diag: kind === "diag" ? diagDetail : null,
     state: state
       ? {
           theme: state.theme,
@@ -226,7 +320,7 @@ export function parseRunSpec(spec) {
   if (parts.length < 4) return null;
   const [label, kind, mode, ...rest] = parts;
   const base = rest.join(":");
-  if (!["main", "task"].includes(kind) || !["light", "dark"].includes(mode) || !base) return null;
+  if (!["main", "task", "diag"].includes(kind) || !["light", "dark"].includes(mode) || !base) return null;
   return { label, kind, mode, base };
 }
 
@@ -263,7 +357,7 @@ function parseArgs(argv) {
     else if (a === "--macos-copy") out.macosCopy = true;
     else if (a === "--help" || a === "-h") {
       console.log(
-        "usage: verify-packaged-e2e.mjs --version <ver> --run <label>:<main|task>:<light|dark>:<base> [...] [--out <json>] [--min-width N] [--min-height N] [--macos-copy]",
+        "usage: verify-packaged-e2e.mjs --version <ver> --run <label>:<main|task|diag>:<light|dark>:<base> [...] [--out <json>] [--min-width N] [--min-height N] [--macos-copy]",
       );
       process.exit(0);
     } else {

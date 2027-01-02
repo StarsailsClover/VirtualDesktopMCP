@@ -12,11 +12,15 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { createRequire } from "node:module";
 import { parsePreludeLine, parseRunSpec, pngInfo, verifyRun, summarize } from "../scripts/verify-packaged-e2e.mjs";
+
+const require = createRequire(import.meta.url);
+const diagnostics = require("../electron/diagnostics.cjs");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const script = path.join(here, "..", "scripts", "verify-packaged-e2e.mjs");
-const VERSION = "26.0.0-alpha.28";
+const VERSION = "26.0.0-alpha.29";
 
 function pngBuffer(width, height) {
   const b = Buffer.alloc(33);
@@ -90,11 +94,12 @@ function taskState(mode, over = {}) {
   };
 }
 
-function writeRun(dir, label, { state, steps, note, copy, pngWidth = 1120, pngHeight = 688, extraLog = "" }) {
+function writeRun(dir, label, { state, steps, note, copy, extra, pngWidth = 1120, pngHeight = 688, extraLog = "" }) {
   const base = path.join(dir, label);
   const prelude = { ok: true, steps };
   if (note !== undefined) prelude.note = note;
   if (copy !== undefined) prelude.copy = copy;
+  if (extra !== undefined) Object.assign(prelude, extra);
   fs.writeFileSync(base + ".log", `app started\nsmoke prelude: ${JSON.stringify(prelude)}\n${extraLog}`, "utf8");
   fs.writeFileSync(base + ".json", JSON.stringify(state), "utf8");
   fs.writeFileSync(base + ".png", pngBuffer(pngWidth, pngHeight));
@@ -136,6 +141,12 @@ test("parseRunSpec splits label/kind/mode/base and keeps colons in the base", ()
     base: "docs/evidence/a27/task-light",
   });
   assert.equal(parseRunSpec("main-light:main:light:C:\\tmp\\a27\\main-light").base, "C:\\tmp\\a27\\main-light");
+  assert.deepEqual(parseRunSpec("diag-light:diag:light:docs/evidence/a29/diag-light"), {
+    label: "diag-light",
+    kind: "diag",
+    mode: "light",
+    base: "docs/evidence/a29/diag-light",
+  });
   assert.equal(parseRunSpec("bad:main:light"), null);
   assert.equal(parseRunSpec("x:other:light:base"), null);
 });
@@ -379,4 +390,125 @@ test("macos-copy: task run checks the plan placeholder and task-start title", ()
   );
   assert.equal(cli.status, 0, cli.stderr + cli.stdout);
   assert.match(cli.stdout, /packaged e2e: PASS/);
+});
+
+
+const DIAG_STEPS = ["click:new-desktop", "tab:activity", "click:export-diagnostics", "diagnostics-exported"];
+
+function diagState(mode = "light", over = {}) {
+  return { theme: mode, bridge: true, version: VERSION, selected_desktop: "vdmcp-55-0", windows: 0, shot: null, controls: null, live: true, ...over };
+}
+
+/** Write a diag run whose exported bundle sits in `<dir>/exports` (smoke layout). */
+function writeDiagRun(dir, label, opts = {}) {
+  const built = diagnostics.buildBundle({
+    env: { appVersion: VERSION, platform: opts.platform ?? "darwin", packaged: true, node: "24.24.0" },
+    snapshot: { app: { version: VERSION }, selected_desktop: opts.desktop ?? "vdmcp-55-0" },
+    historyEntries: [{ task_id: "task-1", ok: true, day: "今天" }],
+    logs: ["2027-01-02T00:00:00.000Z [log] boot"],
+    now: Date.now(),
+  });
+  assert.equal(built.ok, true, built.error);
+  const exportsDir = path.join(dir, "exports");
+  fs.mkdirSync(exportsDir, { recursive: true });
+  const zipPath = opts.zipPath ?? path.join(exportsDir, built.filename);
+  if (opts.zipContent !== null) fs.writeFileSync(zipPath, opts.zipContent ?? built.buffer);
+  return writeRun(dir, label, {
+    state: diagState("light", { selected_desktop: opts.stateDesktop ?? opts.desktop ?? "vdmcp-55-0" }),
+    steps: opts.steps ?? DIAG_STEPS,
+    extra: { path: zipPath, logSeen: opts.logSeen ?? true },
+  });
+}
+
+test("diag run: valid bundle passes every check and reports its entries", () => {
+  const dir = tmpDir();
+  const base = writeDiagRun(dir, "diag-light");
+  const r = verifyRun({ label: "diag-light", kind: "diag", mode: "light", base }, VERSION, { macosCopy: true });
+  assert.equal(r.passed, true, `failed: ${r.failed.join(", ")}`);
+  assert.equal(r.checks.prelude_path, true);
+  assert.equal(r.checks.diag_export_dir, true);
+  assert.equal(r.checks.diag_zip_exists, true);
+  assert.equal(r.checks.diag_zip_valid, true);
+  assert.equal(r.checks.diag_entries, true);
+  assert.equal(r.checks.diag_manifest, true);
+  assert.equal(r.checks.diag_env, true);
+  assert.equal(r.checks.diag_env_platform_macos, true);
+  assert.equal(r.checks.diag_snapshot, true);
+  assert.equal(r.checks.diag_history, true);
+  assert.equal(r.checks.diag_main_log, true);
+  assert.equal(r.checks.diag_no_secrets, true);
+  assert.equal(r.checks.prelude_log_seen, true);
+  assert.equal(r.checks.selected_desktop, undefined);
+  assert.equal(r.diag.entries.length, 5);
+  assert.ok(r.diag.bytes > 100);
+  assert.match(r.diag.path, /^vdmcp-diagnostics-\d{8}-\d{6}-\d{3}\.zip$/);
+
+  const off = verifyRun({ label: "diag-light", kind: "diag", mode: "light", base }, VERSION);
+  assert.equal(off.passed, true);
+  assert.equal(off.checks.diag_env_platform_macos, undefined);
+});
+
+test("diag run: missing, corrupt, misplaced zips and wrong snapshot fail the right checks", () => {
+  const dir = tmpDir();
+  const missingBase = writeDiagRun(dir, "diag-missing", { zipContent: null });
+  const missing = verifyRun({ label: "diag-missing", kind: "diag", mode: "light", base: missingBase }, VERSION);
+  assert.equal(missing.passed, false);
+  for (const name of ["diag_zip_exists", "diag_zip_valid", "diag_entries", "diag_manifest", "diag_no_secrets"]) {
+    assert.equal(missing.checks[name], false, name);
+  }
+  assert.equal(missing.checks.prelude_path, true);
+  assert.equal(missing.diag, null);
+
+  const corruptBase = writeDiagRun(dir, "diag-corrupt", { zipContent: Buffer.from("this is not a zip archive") });
+  const corrupt = verifyRun({ label: "diag-corrupt", kind: "diag", mode: "light", base: corruptBase }, VERSION);
+  assert.equal(corrupt.passed, false);
+  assert.equal(corrupt.checks.diag_zip_exists, true);
+  assert.equal(corrupt.checks.diag_zip_valid, false);
+  assert.equal(corrupt.checks.diag_entries, false);
+
+  const outside = path.join(dir, "elsewhere.zip");
+  const misplacedBase = writeDiagRun(dir, "diag-misplaced", { zipPath: outside });
+  const misplaced = verifyRun({ label: "diag-misplaced", kind: "diag", mode: "light", base: misplacedBase }, VERSION);
+  assert.equal(misplaced.passed, false);
+  assert.equal(misplaced.checks.diag_export_dir, false);
+  assert.equal(misplaced.checks.diag_zip_exists, true);
+
+  const mismatchBase = writeDiagRun(dir, "diag-mismatch", { stateDesktop: "vdmcp-999-0" });
+  const mismatch = verifyRun({ label: "diag-mismatch", kind: "diag", mode: "light", base: mismatchBase }, VERSION);
+  assert.deepEqual(mismatch.failed, ["diag_snapshot"]);
+
+  const badLogBase = writeRun(dir, "diag-nolog", {
+    state: diagState(),
+    steps: DIAG_STEPS.filter((s) => s !== "click:export-diagnostics"),
+    extra: { path: outside, logSeen: false },
+  });
+  const badLog = verifyRun({ label: "diag-nolog", kind: "diag", mode: "light", base: badLogBase }, VERSION);
+  assert.equal(badLog.checks["step:click:export-diagnostics"], false);
+  assert.equal(badLog.checks.prelude_log_seen, false);
+});
+
+test("diag run: an unredacted secret in the bundle fails diag_no_secrets", () => {
+  const dir = tmpDir();
+  const now = Date.now();
+  const iso = new Date(now).toISOString();
+  const snap = '{"app":{"version":"' + VERSION + '"},"selected_desktop":"vdmcp-55-0","token":"raw-leak"}\n';
+  const env = JSON.stringify({ appVersion: VERSION, platform: "darwin", packaged: true }, null, 2) + "\n";
+  const manifest = JSON.stringify({ schema: 1, tool: "vdmcp-monitor", version: VERSION, generated_at: iso, platform: "darwin", files: [] }) + "\n";
+  const hist = JSON.stringify({ schema: 1, exported_at: iso, count: 0, entries: [] }) + "\n";
+  const zip = diagnostics.zipStore(
+    [
+      { name: "manifest.json", data: manifest },
+      { name: "env.json", data: env },
+      { name: "snapshot.json", data: snap },
+      { name: "task-history.json", data: hist },
+      { name: "main.log", data: "x\n" },
+    ],
+    now,
+  );
+  const base = writeDiagRun(dir, "diag-leak", { zipContent: zip });
+  const r = verifyRun({ label: "diag-leak", kind: "diag", mode: "light", base }, VERSION);
+  assert.equal(r.passed, false);
+  assert.equal(r.checks.diag_no_secrets, false);
+  // manifest.files is empty here, so diag_manifest fails too; everything else passes.
+  assert.deepEqual(r.failed.sort(), ["diag_manifest", "diag_no_secrets"]);
 });

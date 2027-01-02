@@ -4,7 +4,7 @@
 // Sidebar · Stage · Dock · Actions drawer · Command palette.
 
 import { useEffect, useRef, useState } from "react";
-import { callOp, callTask, errText, getEnv } from "./api";
+import { callOp, callTask, errText, exportDiagnostics, getEnv } from "./api";
 import type {
   ActResult,
   ActivityItem,
@@ -114,6 +114,9 @@ export default function App() {
   const [actionsOpen, setActionsOpen] = useState(false);
   const [actionsFocus, setActionsFocus] = useState<ActionsFocus | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // Alpha 29: diagnostics bundle export (sidebar button + palette command).
+  const [diagBusy, setDiagBusy] = useState(false);
+  const [diagPath, setDiagPath] = useState<string | null>(null);
   const paletteReturn = useRef<HTMLElement | null>(null);
   const openPalette = () => {
     const active = document.activeElement;
@@ -341,6 +344,36 @@ export default function App() {
       await selectWindow(ws[0].hwnd);
     }
     pushLog("info", "状态已刷新");
+  }
+
+  /** Alpha 29: collect a sanitized-on-the-main-side UI snapshot and export a diagnostics bundle. */
+  async function handleExportDiagnostics() {
+    if (diagBusy) return;
+    setDiagBusy(true);
+    const snapshot = {
+      app: {
+        version: env?.appVersion ?? status?.version ?? null,
+        theme,
+        live,
+        tab,
+        actions_open: actionsOpen,
+        palette_open: paletteOpen,
+      },
+      selected_desktop: desktop,
+      env,
+      status,
+      windows: windows.map((w) => ({ hwnd: w.hwnd, pid: w.pid, title: w.title, rect: w.rect, visible: w.visible })),
+      tasks,
+      activity: activity.slice(0, 60),
+    };
+    const r = await exportDiagnostics(snapshot);
+    setDiagBusy(false);
+    if (!r.ok || !r.path) {
+      pushLog("err", `导出诊断包失败：${r.error ?? "未知错误"}`);
+      return;
+    }
+    setDiagPath(r.path);
+    pushLog("ok", `诊断包已导出：${r.path}`);
   }
 
   async function handleNewDesktop() {
@@ -623,11 +656,12 @@ export default function App() {
       palette_open: paletteOpen,
       live,
       version: status?.version ?? null,
+      diagnostics: diagPath,
     });
     return () => {
       delete window.__VDMCP_SMOKE__;
     };
-  }, [desktop, windows.length, shot, controls, status, tasks, actionsOpen, paletteOpen, live]);
+  }, [desktop, windows.length, shot, controls, status, tasks, actionsOpen, paletteOpen, live, diagPath]);
 
   // ── Command palette entries: everything reachable without hunting for it ──
   const desktops = status?.desktops ?? [];
@@ -754,6 +788,14 @@ export default function App() {
       run: () => toggleLive(),
     },
     {
+      id: "diagnostics",
+      group: "工具",
+      label: "导出诊断包",
+      icon: "download",
+      keywords: "diagnostics bundle support zip 诊断 打包 日志 导出",
+      run: () => void handleExportDiagnostics(),
+    },
+    {
       id: "theme",
       group: "面板",
       label: theme === "dark" ? "切换到浅色" : "切换到深色",
@@ -804,6 +846,8 @@ export default function App() {
         onAttachTask={(name) => void handleAttachTask(name)}
         onRefresh={() => void handleRefresh()}
         onToggleTheme={() => applyTheme(theme === "dark" ? "light" : "dark")}
+        onExportDiagnostics={() => void handleExportDiagnostics()}
+        exportingDiagnostics={diagBusy}
       />
 
       <main className={`workbench${tab === "task" ? " is-tasks" : ""}${desktop ? "" : " no-desktop"}`}>

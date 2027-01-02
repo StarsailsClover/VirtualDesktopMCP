@@ -2,7 +2,7 @@
 // Copyright (c) 2026 StarsailsClover
 // Thin typed wrappers around the preload bridge (`window.vdmcp`).
 
-import type { ApiReply, EnvInfo } from "./types";
+import type { ApiReply, DiagnosticsExportReply, EnvInfo } from "./types";
 
 export const hasBridge = (): boolean => typeof window !== "undefined" && !!window.vdmcp;
 
@@ -37,6 +37,16 @@ export async function getEnv(): Promise<EnvInfo | null> {
     return await window.vdmcp.env();
   } catch {
     return null;
+  }
+}
+
+/** Alpha 29: export a diagnostics bundle via the preload diagnostics bridge. */
+export async function exportDiagnostics(snapshot: Record<string, unknown>): Promise<DiagnosticsExportReply> {
+  if (!window.vdmcp?.diagnostics) return { ok: false, error: "预加载桥不可用（window.vdmcp.diagnostics 缺失）" };
+  try {
+    return await window.vdmcp.diagnostics.export(snapshot);
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
 

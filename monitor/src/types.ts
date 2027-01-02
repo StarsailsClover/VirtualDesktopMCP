@@ -239,6 +239,16 @@ export interface TaskHistoryExportReply {
   count?: number;
 }
 
+/** Alpha 29: result of exporting a diagnostics bundle (one stored ZIP). */
+export interface DiagnosticsExportReply {
+  ok: boolean;
+  error?: string;
+  path?: string;
+  filename?: string;
+  bytes?: number;
+  entries?: Array<{ name: string; bytes: number }>;
+}
+
 export interface TaskStatusResult {
   ok: boolean;
   tasks?: TaskInfo[];
@@ -321,6 +331,9 @@ export interface VdmcpBridge {
   harness?: {
     subscribe(listener: (event: HarnessEvent) => void): () => void;
     state(): Promise<HarnessLinkState | "unknown">;
+  };
+  diagnostics?: {
+    export(snapshot: Record<string, unknown>): Promise<DiagnosticsExportReply>;
   };
   history?: {
     list(): Promise<TaskHistoryReply>;

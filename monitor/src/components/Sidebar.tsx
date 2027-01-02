@@ -3,7 +3,7 @@
 // Sidebar: brand, one flat list of private desktops + harness task desktops,
 // and the connection / theme controls at the bottom. Replaces TopBar + DesktopRail.
 
-import { Link2, LoaderCircle, Monitor, Moon, Plus, RefreshCw, Sun, Unplug, X } from "lucide-react";
+import { Download, Link2, LoaderCircle, Monitor, Moon, Plus, RefreshCw, Sun, Unplug, X } from "lucide-react";
 import type { EnvInfo, DesktopInfo, StatusInfo, TaskInfo } from "../types";
 import { hostPlatform, platformCopy } from "../copy";
 
@@ -25,6 +25,8 @@ interface Props {
   onAttachTask: (name: string) => void;
   onRefresh: () => void;
   onToggleTheme: () => void;
+  onExportDiagnostics: () => void;
+  exportingDiagnostics?: boolean;
 }
 
 export function Sidebar(props: Props) {
@@ -43,6 +45,8 @@ export function Sidebar(props: Props) {
     onAttachTask,
     onRefresh,
     onToggleTheme,
+    onExportDiagnostics,
+    exportingDiagnostics,
   } = props;
 
   const connected = !!status && !error;
@@ -173,6 +177,17 @@ export function Sidebar(props: Props) {
             <span className="side-status-text">{connected ? "已连接" : error ? "未连接" : "连接中…"}</span>
           </span>
           <span className="side-tools">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={onExportDiagnostics}
+              disabled={!!exportingDiagnostics}
+              data-action="export-diagnostics"
+              title="导出诊断包"
+              aria-label="导出诊断包"
+            >
+              {exportingDiagnostics ? <LoaderCircle size={14} className="spin" /> : <Download size={14} />}
+            </button>
             <button
               type="button"
               className="icon-btn"

@@ -39,6 +39,12 @@ const bridge = Object.freeze({
       return ipcRenderer.invoke("vdmcp:harness:state");
     },
   }),
+  /** Alpha 29: diagnostics bundle → `<exports>/vdmcp-diagnostics-<stamp>.zip`. */
+  diagnostics: Object.freeze({
+    export(snapshot) {
+      return ipcRenderer.invoke("vdmcp:diagnostics:export", snapshot ?? {});
+    },
+  }),
   /** Alpha 16: persisted task history (main-process JSON store). */
   history: Object.freeze({
     list() {

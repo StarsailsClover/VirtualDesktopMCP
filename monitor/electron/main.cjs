@@ -17,9 +17,11 @@
 const { app, BrowserWindow, ipcMain, nativeTheme, session } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
+const util = require("node:util");
 const { McpStdioClient, resolveServerPath, resolveHarnessPath } = require("./mcp-client.cjs");
 const { HarnessHttpClient } = require("./harness-http.cjs");
 const taskHistory = require("./task-history.cjs");
+const diagnostics = require("./diagnostics.cjs");
 const { isTrustedSender: isTrustedSenderEvent, isTrustedFrameUrl } = require("./policy.cjs");
 
 const DEV_URL = process.env.VDMCP_MONITOR_DEV_URL || "";
@@ -27,6 +29,22 @@ const REPO_ROOT = path.resolve(__dirname, "..", "..");
 const INDEX_HTML = path.join(__dirname, "..", "dist", "index.html");
 const RUNTIME_ICON = path.join(__dirname, "icon.png");
 const SMOKE_OUT = process.env.VDMCP_MONITOR_SMOKE_OUT || "";
+
+// Alpha 29: in-memory ring of the last main-process console lines, shipped in
+// the diagnostics bundle. Console output itself is untouched (smoke prelude
+// lines still go to stdout).
+const logRing = diagnostics.createLogRing();
+for (const level of ["log", "info", "warn", "error"]) {
+  const orig = console[level].bind(console);
+  console[level] = (...args) => {
+    try {
+      logRing.push(level, util.format(...args));
+    } catch {
+      /* never break logging */
+    }
+    orig(...args);
+  };
+}
 
 // electron-builder ships `vdmcp-mcp` and `vdmcp-harness` as extraResources in
 // `<resources>/bin`; in a packaged app that directory is their home. During
@@ -274,6 +292,43 @@ ipcMain.handle("vdmcp:history:clear", (event) => {
 ipcMain.handle("vdmcp:history:export", (event, format) => {
   if (!isTrustedSender(event)) return { ok: false, error: "拒绝来自不受信任页面的调用" };
   return taskHistory.exportHistory(historyFile(), format, { exportDir: historyExportDir() });
+});
+
+/** Alpha 29: main-process environment block of the diagnostics bundle. */
+function diagnosticsEnv() {
+  return {
+    appVersion: app.getVersion(),
+    electron: process.versions.electron ?? null,
+    chrome: process.versions.chrome ?? null,
+    node: process.versions.node ?? null,
+    v8: process.versions.v8 ?? null,
+    platform: process.platform,
+    arch: process.arch,
+    packaged: app.isPackaged,
+    serverPath: resolveServerPath(BINARY_LOOKUP),
+    harnessPath: resolveHarnessPath(BINARY_LOOKUP),
+    resourcesDir: RESOURCES_DIR,
+    userData: app.getPath("userData"),
+    exportDir: historyExportDir(),
+    historyFile: historyFile(),
+    smoke: !!SMOKE_OUT,
+    pid: process.pid,
+    logLines: logRing.stats().count,
+    logDropped: logRing.stats().dropped,
+  };
+}
+
+// Alpha 29: diagnostics bundle (fixed export directory + fixed file names;
+// the renderer only supplies a sanitized, size-bounded UI snapshot).
+ipcMain.handle("vdmcp:diagnostics:export", (event, snapshot) => {
+  if (!isTrustedSender(event)) return { ok: false, error: "拒绝来自不受信任页面的调用" };
+  return diagnostics.exportDiagnostics({
+    env: diagnosticsEnv(),
+    snapshot: snapshot ?? {},
+    historyEntries: taskHistory.loadHistory(historyFile()),
+    logs: logRing.lines(),
+    outDir: historyExportDir(),
+  });
 });
 
 function createWindow() {

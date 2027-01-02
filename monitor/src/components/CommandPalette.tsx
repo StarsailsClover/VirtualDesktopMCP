@@ -7,6 +7,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   Camera,
+  Download,
   History,
   Keyboard,
   Link2,
@@ -36,7 +37,8 @@ export type PaletteIcon =
   | "theme"
   | "desktop"
   | "attach"
-  | "detach";
+  | "detach"
+  | "download";
 
 export interface PaletteCommand {
   id: string;
@@ -68,6 +70,7 @@ const ICONS: Record<PaletteIcon, React.ReactNode> = {
   desktop: <Monitor size={15} />,
   attach: <Link2 size={15} />,
   detach: <Unplug size={15} />,
+  download: <Download size={15} />,
 };
 
 export function CommandPalette({ commands, onClose }: Props) {
