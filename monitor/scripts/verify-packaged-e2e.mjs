@@ -1,0 +1,289 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: LicenseRef-AGPLNC-3.0
+// Copyright (c) 2026 StarsailsClover
+//
+// Alpha 27: verifies packaged-monitor E2E runs produced by
+// `vdmcp desktop`-independent smoke hooks: the packaged Electron monitor writes
+//   <base>.log   stdout, containing one `smoke prelude: {...}` line
+//   <base>.json  the final `window.__VDMCP_SMOKE__()` state snapshot
+//   <base>.png   the captured monitor window
+// Each run is checked against the facts the renderer prelude reported and the
+// final state snapshot. `main` runs drive a desktop through the real DOM
+// (new desktop → launch probe → capture → scan → find → invoke); `task` runs
+// drive the task console (vd_task_start → 6-step plan → task screenshot).
+//
+//   node scripts/verify-packaged-e2e.mjs --version <appVersion> \
+//        --run <label>:<main|task>:<light|dark>:<base path without extension>... \
+//        [--out <summary.json>] [--min-width 1000] [--min-height 600]
+//
+// Exits non-zero if any check fails.
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const PRELUDE_MARKER = "smoke prelude: ";
+
+const MAIN_STEPS = [
+  "click:new-desktop",
+  "click:open-actions",
+  "click:launch",
+  "window-captured",
+  "drawer-closed",
+  "click:scan",
+  "controls-scanned",
+  "click:control-row",
+  "click:find",
+  "found",
+  "click:invoke",
+  "invoked",
+];
+
+const TASK_STEPS = [
+  "click:task-start",
+  "task-started",
+  "click:task-run",
+  "task-run:6/6:ok",
+  "click:task-shot",
+  "task-shot",
+];
+
+/** Last `smoke prelude: {...}` JSON object in a stdout log, or null. */
+export function parsePreludeLine(logText) {
+  if (typeof logText !== "string") return null;
+  let found = null;
+  for (const rawLine of logText.split(/\r?\n/)) {
+    const at = rawLine.indexOf(PRELUDE_MARKER);
+    if (at < 0) continue;
+    const payload = rawLine.slice(at + PRELUDE_MARKER.length).trim();
+    if (!payload.startsWith("{")) continue;
+    try {
+      const parsed = JSON.parse(payload);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) found = parsed;
+    } catch {
+      /* not the line we want */
+    }
+  }
+  return found;
+}
+
+/** PNG signature + IHDR dimensions, or null if not a PNG. */
+export function pngInfo(buf) {
+  if (!buf || buf.length < 24) return null;
+  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  for (let i = 0; i < sig.length; i++) if (buf[i] !== sig[i]) return null;
+  return { signature: true, bytes: buf.length, width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
+function readText(file) {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+function readState(file) {
+  const text = readText(file);
+  if (!text) return null;
+  try {
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function readPng(file) {
+  try {
+    return pngInfo(fs.readFileSync(file));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Verify one run.
+ * @param {{label: string, kind: "main"|"task", mode: "light"|"dark", base: string}} run
+ * @param {string} version expected appVersion
+ * @param {{minWidth?: number, minHeight?: number}} [opts]
+ */
+export function verifyRun(run, version, opts = {}) {
+  const minWidth = opts.minWidth ?? 1000;
+  const minHeight = opts.minHeight ?? 600;
+  const { label, kind, mode, base } = run;
+  const checks = {};
+  const add = (name, ok) => {
+    checks[name] = !!ok;
+  };
+
+  const logText = readText(base + ".log");
+  const prelude = parsePreludeLine(logText);
+  const steps = Array.isArray(prelude?.steps) ? prelude.steps : [];
+  const state = readState(base + ".json");
+  const png = readPng(base + ".png");
+
+  add("log_has_prelude_line", prelude !== null);
+  add("prelude_ok", prelude !== null && prelude.ok === true);
+  add("state_json", state !== null);
+  add("state_bridge", state !== null && state.bridge === true);
+  add("state_version", state !== null && state.version === version);
+  add("png_signature", png !== null && png.signature === true);
+  add("png_dimensions", png !== null && png.width >= minWidth && png.height >= minHeight);
+  add("theme_matches_mode", state !== null && state.theme === mode);
+
+  if (kind === "main") {
+    add("selected_desktop", typeof state?.selected_desktop === "string" && state.selected_desktop.startsWith("vdmcp-"));
+    add("windows", Number(state?.windows) >= 1);
+    add("shot_captured", Number(state?.shot?.width) > 0 && Number(state?.shot?.height) > 0);
+    add("controls", Number(state?.controls) >= 1);
+    for (const step of MAIN_STEPS) add(`step:${step}`, steps.includes(step));
+    if (mode === "dark") add("dark_activity_tab", steps.includes("tab:activity"));
+    add("result_note", typeof prelude?.note === "string" && prelude.note.includes("已变化"));
+  } else if (kind === "task") {
+    const task = state?.task ?? {};
+    add("task_id", typeof task.task_id === "string" && task.task_id.length > 0);
+    add("task_desktop", typeof task.desktop === "string" && task.desktop.startsWith("vdmcp-"));
+    add("task_state_open", task.state === "open");
+    add(
+      "task_last_run",
+      task.last_run && task.last_run.executed === 6 && task.last_run.total === 6 && task.last_run.ok === true,
+    );
+    add("task_shot_captured", Number(task.shot?.width) > 0 && Number(task.shot?.height) > 0);
+    add("task_sse_connected", task.sse_state === "connected");
+    add("task_sse_events", Number(task.sse_events) >= 1);
+    for (const step of TASK_STEPS) add(`step:${step}`, steps.includes(step));
+  } else {
+    add("known_kind", false);
+  }
+
+  const names = Object.keys(checks);
+  const failed = names.filter((n) => !checks[n]);
+  return {
+    label,
+    kind,
+    mode,
+    base,
+    passed: failed.length === 0,
+    total: names.length,
+    failed,
+    checks,
+    steps,
+    note: typeof prelude?.note === "string" ? prelude.note : null,
+    state: state
+      ? {
+          theme: state.theme,
+          version: state.version,
+          selected_desktop: state.selected_desktop ?? null,
+          windows: state.windows ?? 0,
+          shot: state.shot ?? null,
+          shot_seq: state.shot_seq ?? 0,
+          controls: state.controls ?? null,
+          task: state.task
+            ? {
+                task_id: state.task.task_id ?? null,
+                desktop: state.task.desktop ?? null,
+                state: state.task.state ?? null,
+                last_run: state.task.last_run ?? null,
+                shot: state.task.shot ?? null,
+                sse_state: state.task.sse_state ?? "unknown",
+                sse_events: state.task.sse_events ?? 0,
+                reconcile_count: state.task.reconcile_count ?? 0,
+              }
+            : null,
+        }
+      : null,
+    png: png ? { width: png.width, height: png.height, bytes: png.bytes } : null,
+  };
+}
+
+/** Parse `label:kind:mode:base` (base may contain `:` only on Windows paths; split from the left, max 4). */
+export function parseRunSpec(spec) {
+  const parts = String(spec).split(":");
+  if (parts.length < 4) return null;
+  const [label, kind, mode, ...rest] = parts;
+  const base = rest.join(":");
+  if (!["main", "task"].includes(kind) || !["light", "dark"].includes(mode) || !base) return null;
+  return { label, kind, mode, base };
+}
+
+export function summarize(results, version) {
+  const runs = results.map((r) => ({
+    label: r.label,
+    kind: r.kind,
+    mode: r.mode,
+    passed: r.passed,
+    checks_total: r.total,
+    checks_failed: r.failed,
+  }));
+  const total = results.reduce((n, r) => n + r.total, 0);
+  const failed = results.reduce((n, r) => n + r.failed.length, 0);
+  return {
+    version,
+    passed: results.length > 0 && results.every((r) => r.passed),
+    runs: results.length,
+    checks_total: total,
+    checks_failed: failed,
+    summary: runs,
+  };
+}
+
+function parseArgs(argv) {
+  const out = { version: "", runs: [], out: null, minWidth: 1000, minHeight: 600 };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--version") out.version = argv[++i] ?? "";
+    else if (a === "--run") out.runs.push(argv[++i] ?? "");
+    else if (a === "--out") out.out = argv[++i] ?? null;
+    else if (a === "--min-width") out.minWidth = Number(argv[++i]) || 1000;
+    else if (a === "--min-height") out.minHeight = Number(argv[++i]) || 600;
+    else if (a === "--help" || a === "-h") {
+      console.log(
+        "usage: verify-packaged-e2e.mjs --version <ver> --run <label>:<main|task>:<light|dark>:<base> [...] [--out <json>] [--min-width N] [--min-height N]",
+      );
+      process.exit(0);
+    } else {
+      console.error(`unknown argument: ${a}`);
+      process.exit(2);
+    }
+  }
+  return out;
+}
+
+function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (!args.version) {
+    console.error("--version is required");
+    process.exit(2);
+  }
+  if (args.runs.length === 0) {
+    console.error("at least one --run is required");
+    process.exit(2);
+  }
+  const runs = [];
+  for (const spec of args.runs) {
+    const parsed = parseRunSpec(spec);
+    if (!parsed) {
+      console.error(`bad --run spec: ${spec}`);
+      process.exit(2);
+    }
+    runs.push(parsed);
+  }
+  const results = runs.map((r) => verifyRun(r, args.version, { minWidth: args.minWidth, minHeight: args.minHeight }));
+  for (const r of results) {
+    const mark = r.passed ? "PASS" : "FAIL";
+    console.log(`packaged e2e ${r.label}: ${mark} (${r.total - r.failed.length}/${r.total} checks)`);
+    if (!r.passed) console.log(`  failed: ${r.failed.join(", ")}`);
+  }
+  const summary = summarize(results, args.version);
+  console.log(`packaged e2e: ${summary.passed ? "PASS" : "FAIL"} ${summary.checks_total - summary.checks_failed}/${summary.checks_total} checks`);
+  if (args.out) {
+    fs.mkdirSync(path.dirname(path.resolve(args.out)), { recursive: true });
+    fs.writeFileSync(args.out, JSON.stringify({ ...summary, details: results }, null, 2) + "\n", "utf8");
+  }
+  process.exit(summary.passed ? 0 : 1);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}

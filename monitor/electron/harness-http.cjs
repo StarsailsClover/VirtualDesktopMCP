@@ -51,7 +51,7 @@ class HarnessHttpClient {
     this.command = command;
     this.baseArgs = Array.isArray(args) ? args.slice() : [];
     this.clientName = options.clientName || "vdmcp-monitor";
-    this.clientVersion = options.clientVersion || "26.0.0-alpha.26";
+    this.clientVersion = options.clientVersion || "26.0.0-alpha.27";
     this.timeoutMs = options.timeoutMs || 60000;
     this.startupTimeoutMs = options.startupTimeoutMs || 20000;
     this.expectedServer = options.expectedServer || "vdmcp-harness";

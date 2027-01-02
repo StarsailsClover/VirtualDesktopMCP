@@ -56,7 +56,7 @@
 
   // 2. 填目标与 JSON 计划（只输入文本，随后点真实按钮）。
   const goalEl = await until("任务目标输入框", () => document.getElementById("vdmcp-task-goal"));
-  setValue(goalEl, "E2E：启动 vdmcp-target.exe，点击 Increment 并确认 Count: 1");
+  setValue(goalEl, "E2E：启动探针，点击 Increment 并确认 Count: 1");
   const plan = [
     { op: "launch", path: opts.target },
     { op: "windows" },

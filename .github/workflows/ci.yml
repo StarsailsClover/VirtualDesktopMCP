@@ -118,6 +118,51 @@ jobs:
           test -f "$OUT.png"
           test -f "$OUT.json"
           grep -q 'smoke prelude:' "$LOG"
+      - name: Packaged monitor E2E (macOS arm64 app — real DOM drives the probe on the shared desktop)
+        working-directory: monitor
+        run: |
+          set -euo pipefail
+          APP="$(find release -maxdepth 3 -name 'VirtualDesktopMCP.app' -print -quit)"
+          test -n "$APP"
+          EXE="$APP/Contents/MacOS/VirtualDesktopMCP"
+          TARGET="$GITHUB_WORKSPACE/target/release/vdmcp-target"
+          test -x "$EXE"
+          test -x "$TARGET"
+          OUT_DIR="$GITHUB_WORKSPACE/docs/evidence/alpha27-macos"
+          mkdir -p "$OUT_DIR"
+          echo "app: $APP"
+          run_smoke() {
+            local name="$1" prelude="$2" mode="$3"
+            VDMCP_MONITOR_SMOKE_OUT="$OUT_DIR/$name.png" \
+            VDMCP_MONITOR_SMOKE_INFO="$OUT_DIR/$name.json" \
+            VDMCP_MONITOR_SMOKE_DELAY=3200 \
+            VDMCP_MONITOR_DISABLE_GPU=1 \
+            VDMCP_MONITOR_SMOKE_PRELUDE="$PWD/scripts/$prelude" \
+            VDMCP_MONITOR_SMOKE_OPTS="{\"target\":\"$TARGET\",\"mode\":\"$mode\"}" \
+            "$EXE" >"$OUT_DIR/$name.log" 2>&1 || { echo "smoke $name failed"; cat "$OUT_DIR/$name.log"; return 1; }
+            cat "$OUT_DIR/$name.log"
+          }
+          run_smoke main-light prelude-e2e.js light
+          run_smoke main-dark prelude-e2e.js dark
+          run_smoke task-light prelude-task-e2e.js light
+      - name: Verify packaged monitor E2E reports (macOS)
+        working-directory: monitor
+        run: |
+          set -euo pipefail
+          OUT_DIR="$GITHUB_WORKSPACE/docs/evidence/alpha27-macos"
+          VERSION="$(node -p "require('./package.json').version")"
+          node scripts/verify-packaged-e2e.mjs --version "$VERSION" \
+            --run "main-light:main:light:$OUT_DIR/main-light" \
+            --run "main-dark:main:dark:$OUT_DIR/main-dark" \
+            --run "task-light:task:light:$OUT_DIR/task-light" \
+            --out "$OUT_DIR/report.json" | tee "$OUT_DIR/verify.log"
+      - name: Upload packaged monitor E2E evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-monitor-e2e
+          path: docs/evidence/alpha27-macos/
+          if-no-files-found: warn
       - name: Upload packaged env evidence
         if: always()
         uses: actions/upload-artifact@v4
