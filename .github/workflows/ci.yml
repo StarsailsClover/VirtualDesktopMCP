@@ -70,6 +70,11 @@ jobs:
           set -euo pipefail
           mkdir -p docs/evidence/alpha25-macos/harness
           ./target/release/vdmcp desktop harness-smoke --harness ./target/release/vdmcp-harness --target ./target/release/vdmcp-target --out docs/evidence/alpha25-macos/harness --timeout 20 | tee docs/evidence/alpha25-macos/harness-smoke.log
+      - name: macOS HTTP + cross-session attach smoke (Streamable HTTP, bearer token, vd_attach)
+        run: |
+          set -euo pipefail
+          mkdir -p docs/evidence/alpha26-macos/http
+          ./target/release/vdmcp desktop http-smoke --server ./target/release/vdmcp-mcp --harness ./target/release/vdmcp-harness --target ./target/release/vdmcp-target --out docs/evidence/alpha26-macos/http --timeout 20 | tee docs/evidence/alpha26-macos/http-smoke.log
 
       - uses: actions/setup-node@v4
         with:
@@ -136,6 +141,13 @@ jobs:
         with:
           name: macos-e2e-smoke
           path: docs/evidence/alpha25-macos/
+          if-no-files-found: warn
+      - name: Upload macOS HTTP + attach smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-http-smoke
+          path: docs/evidence/alpha26-macos/
           if-no-files-found: warn
 
   windows:

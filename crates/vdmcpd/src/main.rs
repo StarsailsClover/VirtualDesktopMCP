@@ -86,6 +86,29 @@ enum DesktopCommand {
         #[arg(long, default_value_t = 15)]
         timeout: u64,
     },
+    /// Streamable HTTP + cross-session attach self test: spawns
+    /// `vdmcp-mcp --http` and `vdmcp-harness --http` (bearer token), drives
+    /// them from independent MCP sessions over real sockets, attaches a second
+    /// session to a desktop opened by the first and to a harness task desktop,
+    /// and checks that detaching leaves the owner's desktop alive. Writes
+    /// `http-report.json` to `--out`.
+    HttpSmoke {
+        /// Path to the vdmcp-mcp executable.
+        #[arg(long)]
+        server: PathBuf,
+        /// Path to the vdmcp-harness executable.
+        #[arg(long)]
+        harness: PathBuf,
+        /// Path to the probe window executable (vdmcp-target.exe).
+        #[arg(long)]
+        target: PathBuf,
+        /// Directory for smoke artifacts (report, screenshots, service logs).
+        #[arg(long, default_value = ".")]
+        out: PathBuf,
+        /// Seconds to wait for the target window.
+        #[arg(long, default_value_t = 15)]
+        timeout: u64,
+    },
     /// macOS shared-desktop self test: open a desktop registry entry, launch
     /// the AppKit probe, discover its window via CGWindowList, and run the
     /// capture / Accessibility / CGEvent checks when the TCC permissions are
@@ -140,6 +163,9 @@ fn main() {
             }
             DesktopCommand::McpSmoke { server, target, out, timeout } => {
                 desktop_mcp_smoke(&server, &target, &out, timeout)
+            }
+            DesktopCommand::HttpSmoke { server, harness, target, out, timeout } => {
+                desktop_http_smoke(&server, &harness, &target, &out, timeout)
             }
             DesktopCommand::Smoke { target, out, keep, timeout } => {
                 desktop_smoke(&target, &out, keep, timeout)
@@ -1295,5 +1321,777 @@ fn desktop_macos_smoke(target: &PathBuf, out: &PathBuf, timeout_secs: u64) -> Re
         bail!("macos smoke checks failed (required_ok={required_ok}, tcc_ok={tcc_ok})");
     }
     println!("macos smoke: PASS (required checks + every TCC check that ran)");
+    Ok(())
+}
+
+
+// ---------------------------------------------------------------------------
+// Alpha 26: Streamable HTTP + cross-session attach self test
+//
+// Spawns `vdmcp-mcp --http` and `vdmcp-harness --http` on ephemeral loopback
+// ports, drives them from several independent MCP sessions over real HTTP
+// sockets (bearer token), attaches a second session to a desktop opened by the
+// first and to a harness task desktop, and checks that detaching leaves the
+// owner's desktop alive. A tiny blocking HTTP/1.1 client is enough: the
+// transport answers every response with `Connection: close`.
+// ---------------------------------------------------------------------------
+
+struct HttpResp {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+impl HttpResp {
+    fn header(&self, name: &str) -> Option<&str> {
+        let want = name.to_ascii_lowercase();
+        self.headers.iter().find(|(k, _)| *k == want).map(|(_, v)| v.as_str())
+    }
+
+    fn json(&self) -> Result<serde_json::Value> {
+        serde_json::from_slice(&self.body).with_context(|| {
+            format!("HTTP {} body is not JSON: {}", self.status, String::from_utf8_lossy(&self.body))
+        })
+    }
+}
+
+fn http_request(addr: &str, method: &str, path: &str, headers: &[(&str, &str)], body: Option<&[u8]>) -> Result<HttpResp> {
+    use std::io::{Read, Write};
+    let sock: std::net::SocketAddr = addr.parse().with_context(|| format!("bad loopback address {addr:?}"))?;
+    let mut stream =
+        std::net::TcpStream::connect_timeout(&sock, Duration::from_secs(5)).with_context(|| format!("connect {addr}"))?;
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(180)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
+    let payload = body.unwrap_or(&[]);
+    let mut req = format!(
+        "{method} {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\nContent-Length: {}\r\n",
+        payload.len()
+    );
+    for (k, v) in headers {
+        req.push_str(&format!("{k}: {v}\r\n"));
+    }
+    req.push_str("\r\n");
+    stream.write_all(req.as_bytes()).with_context(|| format!("write {method} {path} request"))?;
+    if !payload.is_empty() {
+        stream.write_all(payload)?;
+    }
+    stream.flush()?;
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).with_context(|| format!("read {method} {path} response"))?;
+    let split = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .with_context(|| format!("HTTP response to {method} {path} has no header terminator"))?;
+    let head = String::from_utf8_lossy(&raw[..split]).to_string();
+    let mut lines = head.split("\r\n");
+    let status_line = lines.next().unwrap_or("");
+    let status: u16 = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .with_context(|| format!("bad HTTP status line {status_line:?} for {method} {path}"))?;
+    let headers = lines
+        .filter_map(|l| l.split_once(':').map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string())))
+        .collect();
+    Ok(HttpResp { status, headers, body: raw[split + 4..].to_vec() })
+}
+
+/// One MCP client session over Streamable HTTP (`POST /mcp` with a bearer token
+/// and `Mcp-Session-Id`).
+struct HttpMcp {
+    addr: String,
+    token: String,
+    session: Option<String>,
+    next_id: i64,
+}
+
+impl HttpMcp {
+    fn new(addr: &str, token: &str) -> Self {
+        Self { addr: addr.to_string(), token: token.to_string(), session: None, next_id: 0 }
+    }
+
+    /// POST one JSON-RPC message. `session` overrides the session header (used
+    /// to probe the 400 / 404 paths and the 403 Origin guard).
+    fn post(&self, body: &serde_json::Value, session: Option<&str>, extra: &[(&str, &str)]) -> Result<HttpResp> {
+        let auth = format!("Bearer {}", self.token);
+        let mut headers: Vec<(&str, &str)> = vec![("Content-Type", "application/json"), ("Authorization", &auth)];
+        if let Some(sid) = session {
+            headers.push(("Mcp-Session-Id", sid));
+            headers.push(("MCP-Protocol-Version", "2025-06-18"));
+        }
+        headers.extend_from_slice(extra);
+        let payload = body.to_string();
+        http_request(&self.addr, "POST", "/mcp", &headers, Some(payload.as_bytes()))
+    }
+
+    /// `initialize` + `notifications/initialized`; stores the returned session
+    /// id. Returns `(ok, initialize response)` where `ok` also requires the
+    /// notification to be accepted with 202 and an empty body.
+    fn initialize(&mut self, expect_server: &str) -> Result<(bool, serde_json::Value)> {
+        self.next_id += 1;
+        let body = json!({
+            "jsonrpc": "2.0",
+            "id": self.next_id,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": { "name": "vdmcp-http-smoke", "version": env!("CARGO_PKG_VERSION") }
+            }
+        });
+        let resp = self.post(&body, None, &[])?;
+        if resp.status != 200 {
+            bail!("initialize over HTTP returned status {}: {}", resp.status, String::from_utf8_lossy(&resp.body));
+        }
+        let sid = resp
+            .header("mcp-session-id")
+            .context("initialize response has no Mcp-Session-Id header")?
+            .to_string();
+        let v = resp.json()?;
+        self.session = Some(sid);
+        let n = self.post(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }), self.session.as_deref(), &[])?;
+        let ok = v.pointer("/result/serverInfo/name").and_then(|x| x.as_str()) == Some(expect_server)
+            && v.pointer("/result/capabilities/tools").is_some()
+            && n.status == 202
+            && n.body.is_empty();
+        Ok((ok, v))
+    }
+
+    fn request(&mut self, method: &str, params: serde_json::Value) -> Result<serde_json::Value> {
+        self.next_id += 1;
+        let id = self.next_id;
+        let body = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
+        let resp = self.post(&body, self.session.as_deref(), &[])?;
+        if resp.status != 200 {
+            bail!("{method} over HTTP returned status {}: {}", resp.status, String::from_utf8_lossy(&resp.body));
+        }
+        let v = resp.json()?;
+        if v.get("id").and_then(|x| x.as_i64()) != Some(id) {
+            bail!("{method}: response id {} does not match request id {id}", v["id"]);
+        }
+        Ok(v)
+    }
+
+    /// `tools/call` → (is_error, raw result object, parsed text JSON or the raw string).
+    fn call(&mut self, name: &str, args: serde_json::Value) -> Result<(bool, serde_json::Value, serde_json::Value)> {
+        let v = self.request("tools/call", json!({ "name": name, "arguments": args }))?;
+        if let Some(err) = v.get("error") {
+            bail!("protocol error calling {name}: {err}");
+        }
+        let result = v.get("result").cloned().unwrap_or(serde_json::Value::Null);
+        let is_error = result.get("isError").and_then(|b| b.as_bool()).unwrap_or(false);
+        let text = result
+            .get("content")
+            .and_then(|c| c.as_array())
+            .and_then(|a| a.iter().find(|b| b.get("type").and_then(|t| t.as_str()) == Some("text")))
+            .and_then(|b| b.get("text").and_then(|t| t.as_str()))
+            .unwrap_or("");
+        let parsed: serde_json::Value = serde_json::from_str(text).unwrap_or_else(|_| json!(text));
+        Ok((is_error, result, parsed))
+    }
+
+    /// `DELETE /mcp` → HTTP status (204 closes the session).
+    fn delete(&self) -> Result<u16> {
+        let sid = self.session.clone().unwrap_or_default();
+        let auth = format!("Bearer {}", self.token);
+        let resp = http_request(&self.addr, "DELETE", "/mcp", &[("Authorization", &auth), ("Mcp-Session-Id", &sid)], None)?;
+        Ok(resp.status)
+    }
+}
+
+fn free_loopback_port() -> Result<u16> {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").context("bind an ephemeral loopback port")?;
+    Ok(l.local_addr()?.port())
+}
+
+fn wait_for_port(addr: &str, timeout: Duration) -> bool {
+    let Ok(sock) = addr.parse::<std::net::SocketAddr>() else { return false };
+    let deadline = std::time::Instant::now() + timeout;
+    while std::time::Instant::now() < deadline {
+        if std::net::TcpStream::connect_timeout(&sock, Duration::from_millis(200)).is_ok() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    false
+}
+
+/// A spawned HTTP service; killed and reaped on drop so a failed smoke never
+/// leaves `vdmcp-mcp` / `vdmcp-harness` behind.
+struct ServiceChild(std::process::Child);
+
+impl Drop for ServiceChild {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn spawn_http_service(bin: &std::path::Path, args: &[&str], envs: &[(&str, &str)], log_path: &std::path::Path) -> Result<ServiceChild> {
+    use std::process::{Command as Proc, Stdio};
+    let log = std::fs::File::create(log_path).with_context(|| format!("create {}", log_path.display()))?;
+    let err = log.try_clone()?;
+    let child = Proc::new(bin)
+        .args(args)
+        .envs(envs.iter().copied())
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(log))
+        .stderr(Stdio::from(err))
+        .spawn()
+        .with_context(|| format!("spawn {}", bin.display()))?;
+    Ok(ServiceChild(child))
+}
+
+/// Decode the PNG image block of a `vd_screenshot` / `vd_task_screenshot` result.
+fn image_block_png(raw: &serde_json::Value) -> (bool, Vec<u8>) {
+    let img_b64 = raw
+        .get("content")
+        .and_then(|c| c.as_array())
+        .and_then(|a| a.iter().find(|b| b["type"] == "image"))
+        .and_then(|b| b["data"].as_str())
+        .unwrap_or("");
+    let block_ok = img_b64.starts_with("iVBORw0KGgo")
+        && raw["content"]
+            .as_array()
+            .map(|a| a.iter().any(|b| b["mimeType"] == "image/png"))
+            .unwrap_or(false);
+    (block_ok, b64_decode(img_b64).unwrap_or_default())
+}
+
+/// Wait until `pid` can no longer be signalled: the process was killed and
+/// reaped (macOS reaper thread) / is gone (Windows).
+fn process_gone(pid: i64) -> bool {
+    let deadline = std::time::Instant::now() + Duration::from_secs(3);
+    while std::time::Instant::now() < deadline {
+        if Desktop::kill(pid as u32).is_err() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    false
+}
+
+fn desktop_http_smoke(server: &PathBuf, harness: &PathBuf, target: &PathBuf, out: &PathBuf, timeout_secs: u64) -> Result<()> {
+    if !platform_supported() {
+        bail!("unsupported on this platform (desktop backend supports Windows and macOS)");
+    }
+    let server = std::fs::canonicalize(server).with_context(|| format!("canonicalize server {}", server.display()))?;
+    let harness = std::fs::canonicalize(harness).with_context(|| format!("canonicalize harness {}", harness.display()))?;
+    let target = std::fs::canonicalize(target).with_context(|| format!("canonicalize target {}", target.display()))?;
+    std::fs::create_dir_all(out).with_context(|| format!("create out dir {}", out.display()))?;
+    let out = std::fs::canonicalize(out)?;
+    let probe_log = out.join("http-attach-target.log");
+    let task_log = out.join("http-harness-target.log");
+    let _ = std::fs::remove_file(&probe_log);
+    let _ = std::fs::remove_file(&task_log);
+    let _ = std::fs::remove_file(out.join("http-mcp-screenshot.png"));
+    let _ = std::fs::remove_file(out.join("http-report.json"));
+
+    let token = format!("vdmcp-http-smoke-{}", std::process::id());
+    let good_auth = format!("Bearer {token}");
+    let mcp_port = free_loopback_port()?;
+    let mcp_addr = format!("127.0.0.1:{mcp_port}");
+    let harness_port = free_loopback_port()?;
+    let harness_addr = format!("127.0.0.1:{harness_port}");
+    let mcp_log = out.join("http-mcp.log");
+    let harness_log = out.join("http-harness.log");
+
+    let _mcp_child = spawn_http_service(&server, &["--http", &mcp_addr], &[("VDMCP_HTTP_TOKEN", token.as_str())], &mcp_log)?;
+    let inner_server = server.to_string_lossy().to_string();
+    let _harness_child = spawn_http_service(
+        &harness,
+        &["--http", &harness_addr, "--server", &inner_server],
+        &[("VDMCP_HARNESS_HTTP_TOKEN", token.as_str())],
+        &harness_log,
+    )?;
+
+    let mcp_ready = wait_for_port(&mcp_addr, Duration::from_secs(15));
+    if !mcp_ready {
+        let text = std::fs::read_to_string(&mcp_log).unwrap_or_default();
+        bail!("vdmcp-mcp --http did not start listening on {mcp_addr}\nlog:\n{text}");
+    }
+    let harness_ready = wait_for_port(&harness_addr, Duration::from_secs(15));
+    if !harness_ready {
+        let text = std::fs::read_to_string(&harness_log).unwrap_or_default();
+        bail!("vdmcp-harness --http did not start listening on {harness_addr}\nlog:\n{text}");
+    }
+
+    let mut steps: Vec<serde_json::Value> = Vec::new();
+    let init_body = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": { "name": "vdmcp-http-smoke", "version": env!("CARGO_PKG_VERSION") }
+        }
+    });
+    let init_bytes = init_body.to_string();
+
+    // ---- Phase A1: HTTP guards on vdmcp-mcp --------------------------------
+    let no_auth = http_request(&mcp_addr, "POST", "/mcp", &[("Content-Type", "application/json")], Some(init_bytes.as_bytes()))?;
+    let mcp_auth_required = no_auth.status == 401
+        && no_auth.header("www-authenticate").map(|v| v.contains("Bearer realm=\"vdmcp-mcp\"")).unwrap_or(false);
+    let wrong_auth = http_request(
+        &mcp_addr,
+        "POST",
+        "/mcp",
+        &[("Content-Type", "application/json"), ("Authorization", "Bearer not-the-token")],
+        Some(init_bytes.as_bytes()),
+    )?;
+    let mcp_wrong_token_rejected = wrong_auth.status == 401;
+    let evil_origin = http_request(
+        &mcp_addr,
+        "POST",
+        "/mcp",
+        &[("Content-Type", "application/json"), ("Authorization", &good_auth), ("Origin", "http://evil.example")],
+        Some(init_bytes.as_bytes()),
+    )?;
+    let mcp_foreign_origin_rejected = evil_origin.status == 403;
+    steps.push(json!({
+        "step": "mcp http guards",
+        "no_auth_status": no_auth.status,
+        "wrong_token_status": wrong_auth.status,
+        "foreign_origin_status": evil_origin.status,
+        "auth_required": mcp_auth_required,
+        "wrong_token_rejected": mcp_wrong_token_rejected,
+        "foreign_origin_rejected": mcp_foreign_origin_rejected,
+    }));
+
+    // ---- Phase A2: session A opens a desktop over HTTP ---------------------
+    let mut a = HttpMcp::new(&mcp_addr, &token);
+    let (mcp_init_ok, init_v) = a.initialize("vdmcp-mcp")?;
+    let sid_a = a.session.clone().unwrap_or_default();
+    let mcp_session_id_shape = sid_a.len() == 32 && sid_a.chars().all(|c| c.is_ascii_hexdigit());
+    steps.push(json!({ "step": "mcp session A initialize", "ok": mcp_init_ok, "session": sid_a, "response": init_v }));
+
+    let v = a.request("tools/list", json!({}))?;
+    let mcp_names: Vec<String> = v
+        .pointer("/result/tools")
+        .and_then(|t| t.as_array())
+        .map(|arr| arr.iter().filter_map(|t| t.get("name").and_then(|n| n.as_str()).map(String::from)).collect())
+        .unwrap_or_default();
+    let mcp_tools_ok = [
+        "vd_status", "vd_open", "vd_list", "vd_windows", "vd_launch", "vd_screenshot", "vd_scan", "vd_find", "vd_act",
+        "vd_input", "vd_close", "vd_close_desktop", "vd_attach",
+    ]
+    .iter()
+    .all(|n| mcp_names.iter().any(|x| x == n));
+    steps.push(json!({ "step": "mcp session A tools/list", "ok": mcp_tools_ok, "tools": mcp_names }));
+
+    let probe_body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} });
+    let no_session = a.post(&probe_body, None, &[])?;
+    let unknown_session = a.post(&probe_body, Some("00000000000000000000000000000000"), &[])?;
+    let mcp_missing_session_400 = no_session.status == 400;
+    let mcp_unknown_session_404 = unknown_session.status == 404;
+
+    let (e, _, st) = a.call("vd_open", json!({}))?;
+    let desk = st["desktop"].as_str().unwrap_or("").to_string();
+    let open_ok = !e
+        && st["ok"] == true
+        && vdmcp_core::is_vdmcp_desktop_name(&desk)
+        && st["verified"] == st["desktop"]
+        && st["attached"] == false;
+    steps.push(json!({ "step": "vd_open (session A)", "ok": open_ok, "result": st }));
+
+    let (e, _, st) = a.call(
+        "vd_launch",
+        json!({ "desktop": desk, "path": target, "args": ["--log", probe_log], "wait": true, "timeout_ms": timeout_secs * 1000 }),
+    )?;
+    let pid = st["pid"].as_i64().unwrap_or(0);
+    let hwnd = st.pointer("/window/hwnd").and_then(|x| x.as_i64()).unwrap_or(0);
+    let launch_ok = !e && st["ok"] == true && pid > 0 && hwnd != 0;
+    steps.push(json!({ "step": "vd_launch (session A)", "ok": launch_ok, "pid": pid, "hwnd": hwnd }));
+
+    let (e, _, st) = a.call("vd_windows", json!({ "desktop": desk }))?;
+    let windows_ok = !e && st["windows"].as_array().map(|arr| arr.iter().any(|w| w["hwnd"] == hwnd)).unwrap_or(false);
+    steps.push(json!({ "step": "vd_windows (session A)", "ok": windows_ok, "result": st }));
+
+    let (e, raw, meta) = a.call("vd_screenshot", json!({ "window": hwnd }))?;
+    let (png_block_ok, png_bytes) = image_block_png(&raw);
+    let mut png_saved = 0usize;
+    if !png_bytes.is_empty() {
+        png_saved = png_bytes.len();
+        std::fs::write(out.join("http-mcp-screenshot.png"), &png_bytes)?;
+    }
+    let shot_ok = !e
+        && png_block_ok
+        && png_saved > 500
+        && meta["distinct_colours"].as_u64().unwrap_or(0) >= 2
+        && meta["width"].as_u64().unwrap_or(0) > 0;
+    steps.push(json!({ "step": "vd_screenshot (session A)", "ok": shot_ok, "meta": meta, "png_bytes": png_saved }));
+
+    // ---- Phase A3: session B attaches to session A's desktop ----------------
+    let mut b = HttpMcp::new(&mcp_addr, &token);
+    let (b_init_ok, _) = b.initialize("vdmcp-mcp")?;
+    let sid_b = b.session.clone().unwrap_or_default();
+    let attach_session_ok = b_init_ok && !sid_b.is_empty() && sid_b != sid_a;
+
+    let (e, _, st) = b.call("vd_attach", json!({ "desktop": desk }))?;
+    let attach_ok = !e
+        && st["ok"] == true
+        && st["attached"] == true
+        && st["desktop"] == desk.as_str()
+        && st["verified"] == desk.as_str()
+        && st["qualified_name"] == desk.as_str()
+        && st["windows"].as_u64().unwrap_or(0) >= 1;
+    steps.push(json!({ "step": "vd_attach (session B)", "ok": attach_ok, "result": st }));
+
+    let (e, _, st) = b.call("vd_list", json!({}))?;
+    let attach_listed_ok = !e
+        && st["desktops"]
+            .as_array()
+            .map(|arr| arr.len() == 1 && arr[0]["name"] == desk.as_str() && arr[0]["attached"] == true)
+            .unwrap_or(false);
+    steps.push(json!({ "step": "vd_list (session B)", "ok": attach_listed_ok, "result": st }));
+
+    let (e, _, st) = b.call("vd_windows", json!({ "desktop": desk }))?;
+    let attach_windows_ok = !e && st["windows"].as_array().map(|arr| arr.iter().any(|w| w["hwnd"] == hwnd)).unwrap_or(false);
+    steps.push(json!({ "step": "vd_windows (session B, attached)", "ok": attach_windows_ok, "result": st }));
+
+    let (e, _, st) = b.call("vd_find", json!({ "window": hwnd, "query": "点击 Increment 按钮" }))?;
+    let attach_find_ok = !e && st["found"]["name"] == "Increment" && st["score"] == 100;
+    steps.push(json!({ "step": "vd_find (session B, attached)", "ok": attach_find_ok, "found": st["found"]["name"], "score": st["score"] }));
+
+    let (e, _, st) = b.call("vd_act", json!({ "window": hwnd, "query": "点击 Increment 按钮" }))?;
+    let attach_invoke_ok = !e
+        && st["method"] == "invoke"
+        && st["changed"] == true
+        && st["probe"]["stable"] == true
+        && st["after_control"]["name"] == "Increment";
+    steps.push(json!({
+        "step": "vd_act invoke (session B, attached)", "ok": attach_invoke_ok,
+        "method": st["method"], "changed": st["changed"], "probe": st["probe"]
+    }));
+
+    let (e, _, st) = a.call("vd_scan", json!({ "window": hwnd }))?;
+    let owner_sees_attached_action = !e
+        && st["controls"].as_array().map(|arr| arr.iter().any(|c| c["name"] == "Count: 1")).unwrap_or(false);
+    steps.push(json!({ "step": "vd_scan (session A, after B invoked)", "ok": owner_sees_attached_action }));
+
+    let (e_bad, _, st_bad) = b.call("vd_attach", json!({ "desktop": "Default" }))?;
+    let attach_bad_name_rejected = e_bad && st_bad.as_str().map(|s| s.contains("cannot be attached")).unwrap_or(false);
+    let (e_missing, _, st_missing) = b.call("vd_attach", json!({ "desktop": "vdmcp-999999-9" }))?;
+    let attach_missing_rejected =
+        e_missing && st_missing.as_str().map(|s| s.contains("cannot open desktop")).unwrap_or(false);
+    let (e_dup, _, st_dup) = b.call("vd_attach", json!({ "desktop": desk }))?;
+    let attach_duplicate_rejected = e_dup && st_dup.as_str().map(|s| s.contains("already managed")).unwrap_or(false);
+    steps.push(json!({
+        "step": "vd_attach negatives (session B)",
+        "bad_name": st_bad, "missing": st_missing, "duplicate": st_dup
+    }));
+
+    // Detach from B: only drops B's handle, kills nothing.
+    let (e, _, st) = b.call("vd_close_desktop", json!({ "desktop": desk }))?;
+    let detach_ok = !e
+        && st["ok"] == true
+        && st["attached"] == true
+        && st["detached"] == true
+        && st["killed"].as_array().map(|k| k.is_empty()).unwrap_or(false);
+    let (e2, _, st2) = b.call("vd_list", json!({}))?;
+    let b_list_empty = !e2 && st2["desktops"].as_array().map(|arr| arr.is_empty()).unwrap_or(false);
+    let attach_detach_only = detach_ok && b_list_empty;
+    steps.push(json!({ "step": "vd_close_desktop (session B, detach)", "ok": attach_detach_only, "result": st }));
+
+    // Owner keeps the desktop and the probe.
+    let (e, _, st) = a.call("vd_list", json!({}))?;
+    let a_still_owns = !e
+        && st["desktops"]
+            .as_array()
+            .map(|arr| arr.len() == 1 && arr[0]["name"] == desk.as_str() && arr[0]["attached"] == false)
+            .unwrap_or(false);
+    let (e, _, st) = a.call("vd_windows", json!({ "desktop": desk }))?;
+    let a_windows_after_detach = !e && st["windows"].as_array().map(|arr| arr.iter().any(|w| w["hwnd"] == hwnd)).unwrap_or(false);
+    let (e, _, st) = a.call("vd_scan", json!({ "window": hwnd }))?;
+    let a_scan_after_detach = !e
+        && st["controls"].as_array().map(|arr| arr.iter().any(|c| c["name"] == "Count: 1")).unwrap_or(false);
+    let owner_desktop_survives_detach = a_still_owns && a_windows_after_detach && a_scan_after_detach;
+    steps.push(json!({
+        "step": "owner after detach", "ok": owner_desktop_survives_detach,
+        "still_owns": a_still_owns, "windows": a_windows_after_detach, "scan_count_1": a_scan_after_detach
+    }));
+
+    let (e, _, st) = a.call("vd_act", json!({ "window": hwnd, "query": "点击 Increment 按钮" }))?;
+    let a_act_ok = !e && st["changed"] == true;
+    let (e2, _, st2) = a.call("vd_scan", json!({ "window": hwnd }))?;
+    let owner_controls_after_detach =
+        a_act_ok && !e2 && st2["controls"].as_array().map(|arr| arr.iter().any(|c| c["name"] == "Count: 2")).unwrap_or(false);
+    steps.push(json!({ "step": "owner drives after detach", "ok": owner_controls_after_detach, "act_changed": a_act_ok }));
+
+    // B ends its session; reusing the id is 404.
+    let b_del = b.delete()?;
+    let b_reuse = b.post(&probe_body, Some(&sid_b), &[])?;
+    let session_delete_204_404 = b_del == 204 && b_reuse.status == 404;
+    steps.push(json!({ "step": "DELETE session B", "delete_status": b_del, "reuse_status": b_reuse.status }));
+
+    // A cleans up: kill the probe, close the desktop, end the session.
+    let (e1, _, st1) = a.call("vd_close", json!({ "pid": pid }))?;
+    let (e2, _, st2) = a.call("vd_close_desktop", json!({ "desktop": desk }))?;
+    let (e3, _, st3) = a.call("vd_list", json!({}))?;
+    let a_del = a.delete()?;
+    let target_gone = process_gone(pid);
+    let attach_cleanup_ok = !e1
+        && st1["ok"] == true
+        && !e2
+        && st2["ok"] == true
+        && st2["attached"] == false
+        && !e3
+        && st3["desktops"].as_array().map(|arr| arr.is_empty()).unwrap_or(false)
+        && a_del == 204
+        && target_gone;
+    steps.push(json!({
+        "step": "cleanup (session A)", "ok": attach_cleanup_ok,
+        "vd_close": st1, "vd_close_desktop": st2, "delete_status": a_del, "target_gone": target_gone
+    }));
+
+    // ---- Phase B: harness over HTTP + attaching to a task desktop ----------
+    let h_no_auth = http_request(&harness_addr, "POST", "/mcp", &[("Content-Type", "application/json")], Some(init_bytes.as_bytes()))?;
+    let harness_auth_required = h_no_auth.status == 401
+        && h_no_auth.header("www-authenticate").map(|v| v.contains("Bearer realm=\"vdmcp-harness\"")).unwrap_or(false);
+    steps.push(json!({ "step": "harness http guard", "no_auth_status": h_no_auth.status, "ok": harness_auth_required }));
+
+    let mut h = HttpMcp::new(&harness_addr, &token);
+    let (harness_init_ok, h_init_v) = h.initialize("vdmcp-harness")?;
+    let sid_h = h.session.clone().unwrap_or_default();
+    steps.push(json!({ "step": "harness initialize", "ok": harness_init_ok, "session": sid_h, "response": h_init_v }));
+
+    let h_no_session = h.post(&probe_body, None, &[])?;
+    let h_unknown = h.post(&probe_body, Some("00000000000000000000000000000000"), &[])?;
+    let harness_missing_session_400 = h_no_session.status == 400 && h_unknown.status == 404;
+
+    let v = h.request("tools/list", json!({}))?;
+    let h_names: Vec<String> = v
+        .pointer("/result/tools")
+        .and_then(|t| t.as_array())
+        .map(|arr| arr.iter().filter_map(|t| t.get("name").and_then(|n| n.as_str()).map(String::from)).collect())
+        .unwrap_or_default();
+    let harness_tools_ok = ["vd_task_start", "vd_task_run", "vd_task_step", "vd_task_status", "vd_task_screenshot", "vd_task_close"]
+        .iter()
+        .all(|n| h_names.iter().any(|x| x == n));
+    steps.push(json!({ "step": "harness tools/list", "ok": harness_tools_ok, "tools": h_names }));
+
+    let (e, _, st) = h.call(
+        "vd_task_start",
+        json!({ "goal": "an attached MCP session increments the counter of a harness task desktop", "out_dir": out }),
+    )?;
+    let task_id = st["task_id"].as_str().unwrap_or("").to_string();
+    let h_desk = st["desktop"].as_str().unwrap_or("").to_string();
+    let task_start_ok = !e
+        && st["ok"] == true
+        && !task_id.is_empty()
+        && vdmcp_core::is_vdmcp_desktop_name(&h_desk)
+        && h_desk != desk
+        && st["verified"] == true
+        && st.pointer("/server/name").and_then(|x| x.as_str()) == Some("vdmcp-mcp");
+    steps.push(json!({ "step": "vd_task_start (harness)", "ok": task_start_ok, "result": st }));
+
+    // Session C on the vdmcp-mcp process attaches to the task desktop before
+    // the task has launched anything.
+    let mut c = HttpMcp::new(&mcp_addr, &token);
+    let (c_init_ok, _) = c.initialize("vdmcp-mcp")?;
+    let sid_c = c.session.clone().unwrap_or_default();
+    let (e, _, st) = c.call("vd_attach", json!({ "desktop": h_desk }))?;
+    let attach_fresh_task_desktop = c_init_ok
+        && sid_c != sid_a
+        && !e
+        && st["ok"] == true
+        && st["attached"] == true
+        && st["desktop"] == h_desk.as_str()
+        && st["verified"] == h_desk.as_str()
+        && st["windows"] == 0;
+    steps.push(json!({ "step": "vd_attach to fresh task desktop (session C)", "ok": attach_fresh_task_desktop, "result": st }));
+
+    let plan1 = json!([
+        { "op": "launch", "path": target, "args": ["--log", task_log], "timeout_ms": timeout_secs * 1000 },
+        { "op": "windows" },
+        { "op": "find", "query": "点击 Increment 按钮" },
+        { "op": "act", "query": "点击 Increment 按钮", "action": "invoke" },
+        { "op": "expect", "kind": "text", "text": "Count: 1" },
+        { "op": "screenshot" }
+    ]);
+    let (e, _, run1) = h.call("vd_task_run", json!({ "task_id": task_id, "plan": plan1 }))?;
+    let failed1: Vec<serde_json::Value> = run1["steps"]
+        .as_array()
+        .map(|a| a.iter().filter(|s| s["ok"] != true).cloned().collect())
+        .unwrap_or_default();
+    let task_plan_ok = !e && run1["ok"] == true && run1["executed"] == 6 && run1["total"] == 6 && failed1.is_empty();
+    steps.push(json!({
+        "step": "vd_task_run plan 1 (harness)", "ok": task_plan_ok,
+        "executed": run1["executed"], "total": run1["total"], "failed": failed1
+    }));
+
+    let (e, _, st) = h.call("vd_task_status", json!({ "task_id": task_id }))?;
+    let task_pid = st["pid"].as_i64().unwrap_or(0);
+    let task_hwnd = st["window"].as_i64().unwrap_or(0);
+    let task_open_ok = !e
+        && st["ok"] == true
+        && st["state"] == "open"
+        && st["desktop"] == h_desk.as_str()
+        && task_pid > 0
+        && task_hwnd != 0
+        && st["failed_count"] == 0;
+    steps.push(json!({ "step": "vd_task_status (harness)", "ok": task_open_ok, "pid": task_pid, "window": task_hwnd }));
+
+    let (e, _, st) = c.call("vd_windows", json!({ "desktop": h_desk }))?;
+    let attached_sees_task_window = !e
+        && st["windows"]
+            .as_array()
+            .map(|arr| arr.iter().any(|w| w["hwnd"] == task_hwnd && w["pid"] == task_pid))
+            .unwrap_or(false);
+    steps.push(json!({ "step": "vd_windows on task desktop (session C)", "ok": attached_sees_task_window, "result": st }));
+
+    let (e, _, st) = c.call("vd_scan", json!({ "window": task_hwnd }))?;
+    let attached_scans_task = !e
+        && st["controls"].as_array().map(|arr| arr.iter().any(|c| c["name"] == "Count: 1")).unwrap_or(false)
+        && st["controls"].as_array().map(|arr| arr.iter().any(|c| c["name"] == "Increment")).unwrap_or(false);
+    steps.push(json!({ "step": "vd_scan on task window (session C)", "ok": attached_scans_task }));
+
+    let (e, _, st) = c.call("vd_act", json!({ "window": task_hwnd, "query": "点击 Increment 按钮" }))?;
+    let attached_invoke_on_task = !e && st["changed"] == true && st["after_control"]["name"] == "Increment";
+    steps.push(json!({
+        "step": "vd_act invoke on task window (session C)", "ok": attached_invoke_on_task,
+        "method": st["method"], "changed": st["changed"]
+    }));
+
+    let plan2 = json!([
+        { "op": "expect", "kind": "text", "text": "Count: 2" },
+        { "op": "screenshot" }
+    ]);
+    let (e, _, run2) = h.call("vd_task_run", json!({ "task_id": task_id, "plan": plan2 }))?;
+    let failed2: Vec<serde_json::Value> = run2["steps"]
+        .as_array()
+        .map(|a| a.iter().filter(|s| s["ok"] != true).cloned().collect())
+        .unwrap_or_default();
+    let task_sees_attached_action = !e && run2["ok"] == true && run2["executed"] == 2 && run2["total"] == 2 && failed2.is_empty();
+    steps.push(json!({
+        "step": "vd_task_run plan 2 (harness, expects Count: 2)", "ok": task_sees_attached_action,
+        "executed": run2["executed"], "total": run2["total"], "failed": failed2
+    }));
+
+    // C detaches; the harness task stays open with the same process/window.
+    let (e, _, st) = c.call("vd_close_desktop", json!({ "desktop": h_desk }))?;
+    let c_detach_ok = !e
+        && st["ok"] == true
+        && st["attached"] == true
+        && st["detached"] == true
+        && st["killed"].as_array().map(|k| k.is_empty()).unwrap_or(false);
+    let (e2, _, st2) = c.call("vd_list", json!({}))?;
+    let c_list_empty = !e2 && st2["desktops"].as_array().map(|arr| arr.is_empty()).unwrap_or(false);
+    let (e3, _, st3) = h.call("vd_task_status", json!({ "task_id": task_id }))?;
+    let task_still_open = !e3
+        && st3["ok"] == true
+        && st3["state"] == "open"
+        && st3["pid"] == task_pid
+        && st3["window"] == task_hwnd
+        && st3["failed_count"] == 0;
+    let task_survives_attach_detach = c_detach_ok && c_list_empty && task_still_open;
+    steps.push(json!({
+        "step": "detach from task desktop (session C)", "ok": task_survives_attach_detach,
+        "close_detached": c_detach_ok, "list_empty": c_list_empty, "task_still_open": task_still_open
+    }));
+
+    let c_del = c.delete()?;
+    let c_reuse = c.post(&probe_body, Some(&sid_c), &[])?;
+    let attach_task_session_ended = c_del == 204 && c_reuse.status == 404;
+
+    // H closes the task and ends its session.
+    let (e, _, st) = h.call("vd_task_close", json!({ "task_id": task_id }))?;
+    let close_killed = !e
+        && st["ok"] == true
+        && st["killed"].as_array().map(|a| a.iter().any(|p| p == &json!(task_pid))).unwrap_or(false);
+    let (e2, _, _) = h.call("vd_task_status", json!({ "task_id": task_id }))?;
+    let forgotten = e2;
+    let task_target_gone = process_gone(task_pid);
+    let harness_closes_task = close_killed && forgotten && task_target_gone;
+    steps.push(json!({
+        "step": "vd_task_close (harness)", "ok": harness_closes_task,
+        "killed": st["killed"], "forgotten": forgotten, "target_gone": task_target_gone
+    }));
+
+    let h_del = h.delete()?;
+    let h_reuse = h.post(&probe_body, Some(&sid_h), &[])?;
+    let harness_session_ended = h_del == 204 && h_reuse.status == 404;
+    steps.push(json!({ "step": "DELETE harness session", "delete_status": h_del, "reuse_status": h_reuse.status }));
+
+    let checks: Vec<(&str, bool)> = vec![
+        ("mcp_http_ready", mcp_ready),
+        ("mcp_auth_required", mcp_auth_required),
+        ("mcp_wrong_token_rejected", mcp_wrong_token_rejected),
+        ("mcp_foreign_origin_rejected", mcp_foreign_origin_rejected),
+        ("mcp_http_initialize", mcp_init_ok && mcp_session_id_shape),
+        ("mcp_http_tools_list", mcp_tools_ok),
+        ("mcp_missing_session_400", mcp_missing_session_400),
+        ("mcp_unknown_session_404", mcp_unknown_session_404),
+        ("mcp_http_vd_open", open_ok),
+        ("mcp_http_vd_launch", launch_ok),
+        ("mcp_http_vd_windows", windows_ok),
+        ("mcp_http_vd_screenshot", shot_ok),
+        ("attach_session_initialize", attach_session_ok),
+        ("attach_ok", attach_ok),
+        ("attach_listed_attached", attach_listed_ok),
+        ("attach_windows", attach_windows_ok),
+        ("attach_find", attach_find_ok),
+        ("attach_invoke", attach_invoke_ok),
+        ("owner_sees_attached_action", owner_sees_attached_action),
+        ("attach_bad_name_rejected", attach_bad_name_rejected),
+        ("attach_missing_desktop_rejected", attach_missing_rejected),
+        ("attach_duplicate_rejected", attach_duplicate_rejected),
+        ("attach_detach_only", attach_detach_only),
+        ("owner_desktop_survives_detach", owner_desktop_survives_detach),
+        ("owner_controls_after_detach", owner_controls_after_detach),
+        ("attach_session_delete_204_404", session_delete_204_404),
+        ("attach_cleanup", attach_cleanup_ok),
+        ("harness_http_ready", harness_ready),
+        ("harness_auth_required", harness_auth_required),
+        ("harness_missing_session_400", harness_missing_session_400),
+        ("harness_http_initialize", harness_init_ok),
+        ("harness_http_tools_list", harness_tools_ok),
+        ("harness_task_start", task_start_ok),
+        ("harness_task_plan", task_plan_ok),
+        ("harness_task_open", task_open_ok),
+        ("attach_fresh_task_desktop", attach_fresh_task_desktop),
+        ("attached_sees_task_window", attached_sees_task_window),
+        ("attached_scans_task", attached_scans_task),
+        ("attached_invoke_on_task", attached_invoke_on_task),
+        ("task_sees_attached_action", task_sees_attached_action),
+        ("task_survives_attach_detach", task_survives_attach_detach),
+        ("attach_task_session_ended", attach_task_session_ended),
+        ("harness_closes_task", harness_closes_task),
+        ("harness_session_ended", harness_session_ended),
+    ];
+    let mut map = serde_json::Map::new();
+    for (k, ok) in &checks {
+        map.insert((*k).to_string(), json!(ok));
+    }
+    let passed = checks.iter().all(|(_, ok)| *ok);
+    let report = json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "transport": "streamable-http",
+        "server": server,
+        "harness": harness,
+        "target": target,
+        "mcp_addr": mcp_addr,
+        "harness_addr": harness_addr,
+        "desktop": desk,
+        "pid": pid,
+        "hwnd": hwnd,
+        "task_id": task_id,
+        "task_desktop": h_desk,
+        "task_pid": task_pid,
+        "task_hwnd": task_hwnd,
+        "sessions": { "a": sid_a, "b": sid_b, "c": sid_c, "h": sid_h },
+        "checks": map,
+        "steps": steps,
+        "passed": passed,
+    });
+    let report_path = out.join("http-report.json");
+    std::fs::write(&report_path, serde_json::to_vec_pretty(&report)?)?;
+    println!("report: {}", report_path.display());
+    println!("{}", serde_json::to_string_pretty(&report["checks"])?);
+    if !passed {
+        bail!("http smoke checks failed");
+    }
+    println!("http smoke: PASS");
     Ok(())
 }
